@@ -1,5 +1,5 @@
 {
-  "catalog_sha256": "08a8190787e1b38d0592b85856d791fb0fe098d58eddce85ee98ecf88cc5a1a7",
+  "catalog_sha256": "e59321d89c191c0eaabfb4617153e8e61c106fdd96f5631d64c81e6213636230",
   "operations": {
     "agent.list": {
       "class": "read"
