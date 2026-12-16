@@ -342,7 +342,7 @@ struct TabOverview<Source: TabsDataSource>: View {
             // controls are drawn above the grid. At the top the system's soft scroll edge does it.
             .safeAreaBar(edge: .top, spacing: 0) { EdgeBand(height: edges.top) }
             .safeAreaBar(edge: .bottom, spacing: 0) { EdgeBand(height: edges.bottom, element: false) }
-            .scrollEdgeEffectStyle(.soft, for: .vertical)
+            .cmuxTabsScrollEdgeEffect(.soft, for: .vertical)
             .ignoresSafeArea()
             // At the bottom the grid fades into its own background under the controls
             // (`BottomEdgeFade`: iOS 27.2 draws no edge there).
@@ -667,7 +667,7 @@ struct TabOverview<Source: TabsDataSource>: View {
             }
             .foregroundStyle(theme.colors.label)
             .padding(.horizontal, 6)
-            .glassEffect(.regular.interactive(), in: .capsule)
+            .cmuxTabsGlassEffect(.regular.interactive(), in: .capsule)
             .fixedSize()
             // Leading edge 20 pt in (past the iPad window controls' corner, as the page's Back),
             // whatever the group's width at this size (inside a side inset).
@@ -678,7 +678,7 @@ struct TabOverview<Source: TabsDataSource>: View {
                     .frame(width: d, height: d).contentShape(.circle)
             }
             .buttonStyle(.plain)
-            .glassEffect(.regular.tint(theme.colors.accent).interactive(), in: .circle)
+            .cmuxTabsGlassEffect(.regular.tint(theme.colors.accent).interactive(), in: .circle)
             .position(x: layout.bandMaxX - 20 - d / 2, y: y)
             .accessibilityLabel("Done")
             if UIDevice.current.userInterfaceIdiom != .pad {
@@ -686,7 +686,7 @@ struct TabOverview<Source: TabsDataSource>: View {
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(theme.colors.label)
                     .padding(.horizontal, 12).frame(height: 28)
-                    .glassEffect(.regular, in: .capsule)
+                    .cmuxTabsGlassEffect(.regular, in: .capsule)
                     .position(x: layout.bandMidX, y: layout.top + 14)
             }
         }
@@ -706,7 +706,7 @@ struct TabOverview<Source: TabsDataSource>: View {
                     .frame(width: d, height: d)
                     .contentShape(.circle)
             }
-            .glassEffect(.regular.interactive(), in: .circle)
+            .cmuxTabsGlassEffect(.regular.interactive(), in: .circle)
             .position(x: layout.bandMaxX - 20 - d / 2, y: y)
             .accessibilityLabel("More")
             .accessibilityIdentifier("tabs.overview.more")
@@ -739,7 +739,7 @@ struct TabOverview<Source: TabsDataSource>: View {
             if !selecting {
             // Several kinds: (+) asks which.
             newTabButton
-                .glassEffect(.regular.interactive(), in: .circle)
+                .cmuxTabsGlassEffect(.regular.interactive(), in: .circle)
                 .position(x: layout.bandMinX + 38 + 24, y: bar.midY)
                 .accessibilityIdentifier("tabs.overview.new")
             }
@@ -757,7 +757,7 @@ struct TabOverview<Source: TabsDataSource>: View {
                 .foregroundStyle(theme.colors.label)
                 .padding(.horizontal, 22)
                 .frame(height: theme.metrics.overviewTopControl)
-                .glassEffect(.regular, in: .capsule)
+                .cmuxTabsGlassEffect(.regular, in: .capsule)
                 .position(x: layout.bandMidX, y: bar.midY)
                 // Safari swaps the count at once (no crossfade).
                 .contentTransition(.identity)
@@ -771,7 +771,7 @@ struct TabOverview<Source: TabsDataSource>: View {
                     .frame(width: theme.metrics.overviewTopControl, height: theme.metrics.overviewTopControl).contentShape(.circle)
             }
             .buttonStyle(.plain)
-            .glassEffect(.regular.tint(theme.colors.accent).interactive(), in: .circle)
+            .cmuxTabsGlassEffect(.regular.tint(theme.colors.accent).interactive(), in: .circle)
             .position(x: layout.bandMaxX - 38 - 24, y: bar.midY)
             .accessibilityLabel("Done")
             .accessibilityIdentifier("tabs.overview.done")

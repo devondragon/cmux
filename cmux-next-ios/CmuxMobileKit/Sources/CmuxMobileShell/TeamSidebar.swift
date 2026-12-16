@@ -133,7 +133,7 @@ struct TeamSidebar: View {
                     .frame(width: 44, height: 44)
                     .contentShape(.circle)
             }
-            .glassEffect(.regular.interactive(), in: .circle)
+            .cmuxMobileGlassEffect(.regular.interactive(), in: .circle)
             .accessibilityLabel("Add team")
         }
         .padding(.leading, cornerRoom)
@@ -191,7 +191,7 @@ struct TeamSidebar: View {
             .contentShape(.capsule)
         }
         .buttonStyle(.cmuxPressGlass)
-        .glassEffect(.regular.interactive(), in: .capsule)
+        .cmuxMobileGlassEffect(.regular.interactive(), in: .capsule)
         .disabled(shell.isFetchingInvite)
         .accessibilityLabel("Invite to \(team.name)")
         .accessibilityIdentifier("sidebar.invite")

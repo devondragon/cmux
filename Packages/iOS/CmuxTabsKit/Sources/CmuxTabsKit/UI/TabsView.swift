@@ -452,7 +452,7 @@ struct TabsScreen<Source: TabsDataSource>: View {
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 16)
                     .padding(.vertical, 10)
-                    .glassEffect(.regular, in: .rect(cornerRadius: 20))
+                    .cmuxTabsGlassEffect(.regular, in: .rect(cornerRadius: 20))
                     .padding(.horizontal, 24)
                     .padding(.leading, safeLeading)
                     .padding(.trailing, safeTrailing)

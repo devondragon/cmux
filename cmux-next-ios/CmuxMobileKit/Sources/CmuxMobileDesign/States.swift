@@ -419,7 +419,7 @@ private struct ToastHost: View {
             .padding(.horizontal, 14)
             .padding(.vertical, 8)
             .frame(minHeight: 36)
-            .glassEffect(.regular, in: .capsule)
+            .cmuxMobileGlassEffect(.regular, in: .capsule)
         } else {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 if let symbol = value.symbol { ToastSymbolImage(symbol) }
@@ -450,7 +450,7 @@ private struct ToastHost: View {
             .padding(.horizontal, 16)
             .padding(.vertical, 8)
             .frame(minHeight: 36)
-            .glassEffect(.regular, in: .rect(cornerRadius: theme.metrics.cardRadius, style: .continuous))
+            .cmuxMobileGlassEffect(.regular, in: .rect(cornerRadius: theme.metrics.cardRadius, style: .continuous))
             .accessibilityElement(children: .contain)
         }
     }

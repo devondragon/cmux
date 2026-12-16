@@ -102,7 +102,16 @@ final class TerminalViewController: UIViewController, UIScrollViewDelegate {
     /// Holds the key row; Hide Toolbar folds it to 0 and hides it. The row
     /// keeps its 28 pt layout pinned to the top.
     private let keyBarClip = UIView()
-    private let scrollToBottomButton = UIButton(configuration: .glass())
+    private lazy var scrollToBottomButton: UIButton = {
+        if #available(iOS 26, *) {
+            return UIButton(configuration: .glass())
+        }
+        let button = UIButton(type: .system)
+        button.backgroundColor = .secondarySystemBackground
+        button.layer.cornerRadius = 18
+        button.layer.cornerCurve = .continuous
+        return button
+    }()
     private var scrollButtonVisibility = JumpToBottomVisibility()
     private var keyBarHost: UIHostingController<TerminalKeyBar>!
     private var composerHost: UIHostingController<TerminalComposer>!

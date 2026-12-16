@@ -343,7 +343,7 @@ public struct WorkspaceScreen: View {
             .foregroundStyle(theme.colors.label.color)
             .padding(.horizontal, 16)
             .frame(minHeight: 40)
-            .glassEffect(.regular, in: .capsule)
+            .cmuxMobileGlassEffect(.regular, in: .capsule)
             .dynamicTypeSize(...DynamicTypeSize.accessibility3)
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.updatesFrequently)
@@ -360,7 +360,7 @@ public struct WorkspaceScreen: View {
             .padding(.horizontal, 16)
             .padding(.vertical, 10)
             .frame(minHeight: 40)
-            .glassEffect(.regular, in: .rect(cornerRadius: 20, style: .continuous))
+            .cmuxMobileGlassEffect(.regular, in: .rect(cornerRadius: 20, style: .continuous))
             .dynamicTypeSize(...DynamicTypeSize.accessibility3)
             .accessibilityElement(children: .combine)
             .cmuxMobileDismissibleToast(entry: placement.entry, announcement: text) {
@@ -615,7 +615,7 @@ struct WorkspaceGridHeader: View {
                         .contentShape(.circle)
                 }
                 .buttonStyle(.cmuxPressGlass)
-                .glassEffect(.regular.interactive(), in: .circle)
+                .cmuxMobileGlassEffect(.regular.interactive(), in: .circle)
                 .accessibilityLabel(splitDetail?.toggleLabel ?? "Workspaces")
                 Spacer()
             }

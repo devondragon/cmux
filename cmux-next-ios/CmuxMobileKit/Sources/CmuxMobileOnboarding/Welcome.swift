@@ -441,12 +441,12 @@ private struct ProviderGlass: ViewModifier {
     func body(content: Content) -> some View {
         if isPrimary {
             content
-                .buttonStyle(.glassProminent)
+                .cmuxMobileGlassButtonStyle(prominent: true)
                 .tint(theme.colors.neutralAccent.color)
         } else if #available(iOS 26.1, *) {
             content.buttonStyle(GlassButtonStyle(.regular.tint(theme.colors.fill.color)))
         } else {
-            content.buttonStyle(.glass)
+            content.cmuxMobileGlassButtonStyle()
         }
     }
 }
