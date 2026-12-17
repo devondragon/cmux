@@ -65,7 +65,7 @@ extension View {
 @ViewBuilder
 func cmuxTabsGlassContainer<Content: View>(spacing: CGFloat, @ViewBuilder content: () -> Content) -> some View {
     if #available(iOS 26, *) {
-        GlassEffectContainer(spacing: spacing, content: content)
+        GlassEffectContainer(spacing: spacing) { content() }
     } else {
         content()
     }
