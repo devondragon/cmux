@@ -48,3 +48,34 @@ extension View {
     }
 }
 #endif
+
+#if os(iOS)
+
+extension View {
+    @ViewBuilder
+    func cmuxTabsSafeAreaBar<Content: View>(edge: Edge, spacing: CGFloat = 0, @ViewBuilder content: @escaping () -> Content) -> some View {
+        if #available(iOS 26, *) {
+            self.safeAreaBar(edge: edge, spacing: spacing, content: content)
+        } else {
+            self.overlay(alignment: edge == .top ? .top : .bottom, content: content)
+        }
+    }
+}
+
+@ViewBuilder
+func cmuxTabsGlassContainer<Content: View>(spacing: CGFloat, @ViewBuilder content: () -> Content) -> some View {
+    if #available(iOS 26, *) {
+        GlassEffectContainer(spacing: spacing, content: content)
+    } else {
+        content()
+    }
+}
+
+func cmuxTabsTopLeadingCorner(_ geometry: GeometryProxy) -> CGSize {
+    if #available(iOS 26, *) {
+        return geometry.containerCornerInsets.topLeading
+    }
+    return .zero
+}
+
+#endif

@@ -340,8 +340,8 @@ struct TabOverview<Source: TabsDataSource>: View {
             // drawn band stopped at the top row and the bottom bar had none). The bars are the
             // bands the controls sit in, the top one holding only a stand-in element (`EdgeBand`): the
             // controls are drawn above the grid. At the top the system's soft scroll edge does it.
-            .safeAreaBar(edge: .top, spacing: 0) { EdgeBand(height: edges.top) }
-            .safeAreaBar(edge: .bottom, spacing: 0) { EdgeBand(height: edges.bottom, element: false) }
+            .cmuxTabsSafeAreaBar(edge: .top, spacing: 0) { EdgeBand(height: edges.top) }
+            .cmuxTabsSafeAreaBar(edge: .bottom, spacing: 0) { EdgeBand(height: edges.bottom, element: false) }
             .cmuxTabsScrollEdgeEffect(.soft, for: .vertical)
             .ignoresSafeArea()
             // At the bottom the grid fades into its own background under the controls
@@ -733,7 +733,7 @@ struct TabOverview<Source: TabsDataSource>: View {
         // One glass container for the bar: the controls share one backdrop
         // capture, re-rendered on every scroll frame (spacing 0: they never
         // blend into one shape).
-        return GlassEffectContainer(spacing: 0) {
+        return cmuxTabsGlassContainer(spacing: 0) {
         ZStack(alignment: .topLeading) {
             // Glass ignores inherited opacity: out of the hierarchy while selecting.
             if !selecting {

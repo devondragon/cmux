@@ -56,7 +56,7 @@ public struct TabsView<Source: TabsDataSource>: View {
                         // row starts past it, as a navigation bar's leading items do. A corner the
                         // side inset already clears (iPhone Duo's rounded screen corner) moves nothing.
                         .environment(\.tabsKitLeadingCorner,
-                                     theme.metrics.cornerToClear(full.containerCornerInsets.topLeading, room: cornerRoom))
+                                     theme.metrics.cornerToClear(cmuxTabsTopLeadingCorner(full), room: cornerRoom))
                         .onLeadingCornerRoomChange { cornerRoom = $0 }
                         .onToolbarTopInsetChange(metrics: theme.metrics) { top in
                             if theme.metrics.hostBar { windowTop = top }
