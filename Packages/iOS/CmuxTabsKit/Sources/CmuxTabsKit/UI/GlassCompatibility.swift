@@ -55,7 +55,7 @@ extension View {
     @ViewBuilder
     func cmuxTabsSafeAreaBar<Content: View>(edge: Edge, spacing: CGFloat = 0, @ViewBuilder content: @escaping () -> Content) -> some View {
         if #available(iOS 26, *) {
-            self.safeAreaBar(edge: edge, spacing: spacing, content: content)
+            self.safeAreaBar(edge: edge, spacing: spacing) { content() }
         } else {
             self.overlay(alignment: edge == .top ? .top : .bottom, content: content)
         }
