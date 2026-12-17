@@ -166,7 +166,7 @@ struct KeyRowScrollEdges: ViewModifier {
             .cmuxMobileScrollEdgeEffect(.soft, for: .trailing)
             // The system edge is hidden wherever classic's fade is drawn, so a row with both fades has the
             // same edge at both ends (the terminal's row, Aziz 2026-12-04: "the exact same scroll edge effect").
-            .scrollEdgeEffectHidden(true, for: hidden || trailingFade ? .horizontal : .leading)
+            .cmuxMobileScrollEdgeEffectHidden(true, for: hidden || trailingFade ? .horizontal : .leading)
             .overlay(alignment: .leading) {
                 KeyRowEdgeFade(edge: .leading, alpha: hidden ? 1 : fade.leadingEdgeAlpha(scrolled: edges.leading),
                                background: background, height: keyHeight)

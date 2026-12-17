@@ -79,6 +79,15 @@ extension View {
         }
     }
 
+    @ViewBuilder
+    public func cmuxMobileScrollEdgeEffectHidden(_ hidden: Bool, for edges: Edge.Set) -> some View {
+        if #available(iOS 26, *) {
+            self.scrollEdgeEffectHidden(hidden, for: edges)
+        } else {
+            self
+        }
+    }
+
     /// Applies Liquid Glass on iOS 26 and a material card with a subtle rim on
     /// earlier supported systems. The call site keeps one visual definition,
     /// while the fallback avoids referencing unavailable SwiftUI symbols.

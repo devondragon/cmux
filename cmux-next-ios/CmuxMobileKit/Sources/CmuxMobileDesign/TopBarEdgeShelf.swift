@@ -33,8 +33,7 @@ import UIKit
 /// Top only: at a bottom edge iOS 27.2 drew no edge for this stand-in element (nor for a clear label
 /// with text or an empty button), so the agent chat keeps its drawn bottom fade (`ChatKeyboardDock`).
 public final class TopBarEdgeShelf: UIView {
-    @available(iOS 26, *)
-    private let edge: UIScrollEdgeElementContainerInteraction?
+    private let edge: AnyObject?
 
     public init(scrollView: UIScrollView? = nil) {
         super.init(frame: .zero)
@@ -45,9 +44,10 @@ public final class TopBarEdgeShelf: UIView {
             self.scrollView = scrollView
             return
         }
-        self.edge = UIScrollEdgeElementContainerInteraction()
-        edge?.edge = .top
-        addInteraction(edge!)
+        let interaction = UIScrollEdgeElementContainerInteraction()
+        self.edge = interaction
+        interaction.edge = .top
+        addInteraction(interaction)
         let element = UILabel(frame: bounds)
         // A space: the label draws nothing.
         element.text = " "
@@ -64,12 +64,15 @@ public final class TopBarEdgeShelf: UIView {
     /// style when it is set (after the page's own setup, which asks for `.soft` for iOS 26).
     public var scrollView: UIScrollView? {
         get {
-            if #available(iOS 26, *) { return edge?.scrollView }
+            if #available(iOS 26, *) {
+                return (edge as? UIScrollEdgeElementContainerInteraction)?.scrollView
+            }
             return nil
         }
         set {
             guard #available(iOS 26, *) else { return }
-            edge?.scrollView = newValue
+            guard let interaction = edge as? UIScrollEdgeElementContainerInteraction else { return }
+            interaction.scrollView = newValue
             if #available(iOS 27, *) { newValue?.topEdgeEffect.style = .automatic }
         }
     }
