@@ -153,6 +153,7 @@ jobs:
         id: scope
         env:
           EVENT_NAME: ${{ github.event_name }}
+          CMUX_WEB_DIFF_BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
           WEB_SUBAREAS_BASE: ${{ inputs.sha != '' && 'all' || inputs.push_base }}
         run: python3 scripts/ci/web_subareas.py route
 
@@ -2732,8 +2733,8 @@ jobs:
           else
             reds=unknown
           fi
-          # Unknown results take the complete replay path too. Keep the
-          # checkout at HEAD^1 so the base and any head retry use one clone.
+          # Include unknown results. History keys, builds and any later head
+          # rerun all need the ordinary full working tree.
           if [ "$reds" != 0 ]; then
             git sparse-checkout disable
           fi
