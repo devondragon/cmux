@@ -1,4 +1,6 @@
 import CmuxFoundation
+import struct CmuxSettings.FileRouteSettingsStore
+import struct CmuxSettings.MarkdownCatalogSection
 import AppKit
 import Bonsplit
 import Combine
@@ -41,16 +43,48 @@ struct FileExternalOpenApplicationResolver: Sendable {
     var applicationURLs: @Sendable (URL) -> [URL]
     var displayName: @Sendable (URL) -> String
     var shouldIncludeApplication: @Sendable (URL) -> Bool
+    /// Fork (DMX-1): the app the user chose for this file
+    /// (`markdown.externalViewerApp`), which replaces the macOS default as the
+    /// primary app. `nil` keeps the macOS default.
+    var preferredApplicationURL: @Sendable (URL) -> URL? = { _ in nil }
 
     static let live = FileExternalOpenApplicationResolver(
         defaultApplicationURL: { NSWorkspace.shared.urlForApplication(toOpen: $0) },
         applicationURLs: { NSWorkspace.shared.urlsForApplications(toOpen: $0) },
         displayName: { Self.liveDisplayName(for: $0) },
-        shouldIncludeApplication: { Self.shouldIncludeLiveApplication($0) }
+        shouldIncludeApplication: { Self.shouldIncludeLiveApplication($0) },
+        preferredApplicationURL: { Self.livePreferredApplicationURL(for: $0) }
     )
 
+    /// The configured viewer's bundle identifier for `path`: the trimmed
+    /// `configured` value for markdown files, `nil` for other files or an
+    /// empty value.
+    static func preferredApplicationBundleIdentifier(forPath path: String, configured: String) -> String? {
+        let bundleIdentifier = configured.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !bundleIdentifier.isEmpty, FileRouteSettingsStore.isMarkdownPath(path) else { return nil }
+        return bundleIdentifier
+    }
+
+    private static func livePreferredApplicationURL(for fileURL: URL) -> URL? {
+        let configured = MarkdownCatalogSection().externalViewerApp.value(in: .standard)
+        guard let bundleIdentifier = preferredApplicationBundleIdentifier(
+            forPath: fileURL.path,
+            configured: configured
+        ) else { return nil }
+        return NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleIdentifier)
+    }
+
+    /// The app a single click opens: the configured app when it is installed
+    /// and allowed, otherwise the macOS default.
+    func primaryApplicationURL(for fileURL: URL) -> URL? {
+        if let preferred = preferredApplicationURL(fileURL), shouldIncludeApplication(preferred) {
+            return preferred
+        }
+        return defaultApplicationURL(fileURL)
+    }
+
     func applications(for fileURL: URL) -> [FileExternalOpenApplication] {
-        let defaultURL = defaultApplicationURL(fileURL).flatMap { url in
+        let defaultURL = primaryApplicationURL(for: fileURL).flatMap { url in
             shouldIncludeApplication(url) ? url : nil
         }
         let defaultIdentity = defaultURL.map(Self.applicationIdentity(for:))
@@ -99,7 +133,7 @@ enum FileExternalOpenAction {
     @discardableResult
     static func openDefault(fileURL: URL) -> Bool {
         let resolver = FileExternalOpenApplicationResolver.live
-        guard let defaultURL = resolver.defaultApplicationURL(fileURL) else {
+        guard let defaultURL = resolver.primaryApplicationURL(for: fileURL) else {
             return open(fileURL: fileURL, applicationURL: nil)
         }
         if resolver.shouldIncludeApplication(defaultURL) {

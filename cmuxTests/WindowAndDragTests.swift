@@ -3903,6 +3903,75 @@ final class FilePreviewPanelTextSavingTests: XCTestCase {
         XCTAssertEqual(applications.map(\.isDefault), [false])
     }
 
+    // Fork (DMX-1): `markdown.externalViewerApp` makes the configured app the
+    // open button's primary app for markdown files.
+    func testExternalOpenResolverMakesConfiguredAppPrimary() {
+        let fileURL = URL(fileURLWithPath: "/tmp/cmux-sample.md")
+        let textEditURL = URL(fileURLWithPath: "/System/Applications/TextEdit.app")
+        let markedURL = URL(fileURLWithPath: "/Applications/Marked.app")
+        let resolver = FileExternalOpenApplicationResolver(
+            defaultApplicationURL: { _ in textEditURL },
+            applicationURLs: { _ in [textEditURL, markedURL] },
+            displayName: { $0.deletingPathExtension().lastPathComponent },
+            shouldIncludeApplication: { _ in true },
+            preferredApplicationURL: { _ in markedURL }
+        )
+
+        let applications = resolver.applications(for: fileURL)
+
+        XCTAssertEqual(applications.map(\.displayName), ["Marked", "TextEdit"])
+        XCTAssertEqual(applications.map(\.isDefault), [true, false])
+    }
+
+    func testExternalOpenResolverFallsBackWhenConfiguredAppMissing() {
+        let fileURL = URL(fileURLWithPath: "/tmp/cmux-sample.md")
+        let textEditURL = URL(fileURLWithPath: "/System/Applications/TextEdit.app")
+        let markedURL = URL(fileURLWithPath: "/Applications/Marked.app")
+        let resolver = FileExternalOpenApplicationResolver(
+            defaultApplicationURL: { _ in textEditURL },
+            applicationURLs: { _ in [markedURL, textEditURL] },
+            displayName: { $0.deletingPathExtension().lastPathComponent },
+            shouldIncludeApplication: { _ in true },
+            preferredApplicationURL: { _ in nil }
+        )
+
+        let applications = resolver.applications(for: fileURL)
+
+        XCTAssertEqual(applications.map(\.displayName), ["TextEdit", "Marked"])
+        XCTAssertEqual(applications.map(\.isDefault), [true, false])
+    }
+
+    func testExternalOpenResolverFallsBackWhenConfiguredAppIsFiltered() {
+        let fileURL = URL(fileURLWithPath: "/tmp/cmux-sample.md")
+        let textEditURL = URL(fileURLWithPath: "/System/Applications/TextEdit.app")
+        let dmuxURL = URL(fileURLWithPath: "/Applications/dmux.app")
+        let resolver = FileExternalOpenApplicationResolver(
+            defaultApplicationURL: { _ in textEditURL },
+            applicationURLs: { _ in [dmuxURL, textEditURL] },
+            displayName: { $0.deletingPathExtension().lastPathComponent },
+            shouldIncludeApplication: { $0 != dmuxURL },
+            preferredApplicationURL: { _ in dmuxURL }
+        )
+
+        let applications = resolver.applications(for: fileURL)
+
+        XCTAssertEqual(applications.map(\.displayName), ["TextEdit"])
+        XCTAssertEqual(applications.map(\.isDefault), [true])
+    }
+
+    func testPreferredBundleIdentifierOnlyAppliesToMarkdown() {
+        XCTAssertEqual(
+            FileExternalOpenApplicationResolver.preferredApplicationBundleIdentifier(forPath: "/a/b.md", configured: " com.x "),
+            "com.x"
+        )
+        XCTAssertNil(
+            FileExternalOpenApplicationResolver.preferredApplicationBundleIdentifier(forPath: "/a/b.pdf", configured: "com.x")
+        )
+        XCTAssertNil(
+            FileExternalOpenApplicationResolver.preferredApplicationBundleIdentifier(forPath: "/a/b.md", configured: "  ")
+        )
+    }
+
     func testExternalOpenMenuKeepsFinderTopLevelAndOpenWithItemsSearchableByAppName() throws {
         let fileURL = URL(fileURLWithPath: "/tmp/cmux-sample.png")
         let previewURL = URL(fileURLWithPath: "/System/Applications/Preview.app")
