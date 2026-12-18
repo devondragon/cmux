@@ -6,6 +6,7 @@
 #     its previous-session backup and scrollback checkpoints
 #   - closed-item history, notification history, the agent journal and messages
 #   - browser history
+#   - the settings file, ~/.config/cmux/cmux.json to ~/.config/dmux/cmux.json
 #   - preferences (UserDefaults), then applies dmux's own choices:
 #       * forget upstream's cached remote feature flags and update-check state
 #       * keep the in-app browser available, but open links in the system browser
@@ -84,6 +85,11 @@ done
 echo "==> Copying browser history"
 run /bin/mkdir -p "$DST_BUNDLE_DIR"
 backup_then_copy "${SRC_BUNDLE_DIR}/browser_history.json" "${DST_BUNDLE_DIR}/browser_history.json"
+
+echo "==> Copying settings file to ~/.config/dmux"
+run /bin/mkdir -p "$HOME/.config/dmux"
+backup_then_copy "$HOME/.config/cmux/cmux.json" "$HOME/.config/dmux/cmux.json"
+backup_then_copy "$HOME/.config/cmux/settings.json" "$HOME/.config/dmux/settings.json"
 
 echo "==> Importing preferences"
 if [[ -n "$(/usr/bin/defaults read "$DST_ID" 2>/dev/null || true)" ]]; then
