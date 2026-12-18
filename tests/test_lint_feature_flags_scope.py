@@ -139,6 +139,26 @@ class FlagLinterScopeTests(unittest.TestCase):
             self.linter.errors,
         )
 
+    def test_past_review_date_is_not_a_violation(self):
+        """The fork keeps the 0.x flags as shipped, so expired review dates pass.
+
+        Upstream fails a flag once its reviewBy date passes. On the `classic`
+        branch nobody removes or extends upstream's flags, so that rule failed
+        every run after the dates went by. The date must still parse.
+        """
+        source = (
+            "// FLAG(key: expired-review-release, owner: someone,\n"
+            "//      reviewBy: 2000-01-01, defaultWhenUnavailable: false)\n"
+        )
+        parsed = self.linter.parse_swift_registry(source, "Example.swift")
+        self.linter.errors.clear()
+        grep_keys = lambda key: {"Example.swift"} if key == "expired-review-release" else set()
+        with mock.patch.object(self.linter, "parse_web_registry", return_value=parsed), \
+             mock.patch.object(self.linter, "swift_registry_files", return_value=[]), \
+             mock.patch.object(self.linter, "grep_key_files", side_effect=grep_keys), \
+             contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(self.linter.main(), 0, self.linter.errors)
+
 
 if __name__ == "__main__":
     unittest.main()
