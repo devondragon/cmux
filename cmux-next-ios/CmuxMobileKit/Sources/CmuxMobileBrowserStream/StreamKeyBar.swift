@@ -215,7 +215,7 @@ struct StreamKeyBarRow: View {
     @ViewBuilder private func keys(_ style: StreamKeyBarStyle) -> some View {
         switch style {
         case .groups:
-            GlassEffectContainer(spacing: StreamKeyBarMetrics.gap) {
+            cmuxMobileGlassContainer(spacing: StreamKeyBarMetrics.gap) {
                 HStack(spacing: StreamKeyBarMetrics.gap) {
                     // visible-only: three fixed groups of at most five keys, named by their first key
                     ForEach(StreamKeyBarItem.groups, id: \.first) { group in
@@ -224,11 +224,11 @@ struct StreamKeyBarRow: View {
                 }
             }
         case .capsule:
-            GlassEffectContainer {
+            cmuxMobileGlassContainer {
                 capsule(StreamKeyBarItem.all)
             }
         case .caps:
-            GlassEffectContainer(spacing: StreamKeyBarMetrics.capSpacing) {
+            cmuxMobileGlassContainer(spacing: StreamKeyBarMetrics.capSpacing) {
                 HStack(spacing: StreamKeyBarMetrics.capSpacing) {
                     // visible-only: the bar's eleven fixed keys
                     ForEach(StreamKeyBarItem.all, id: \.self) { item in

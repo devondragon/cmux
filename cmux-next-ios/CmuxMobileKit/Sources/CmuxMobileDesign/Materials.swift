@@ -25,7 +25,7 @@ public struct CmuxMobileGlassStyle: Sendable {
 
 extension View {
     @ViewBuilder
-    public func cmuxMobileGlassContainer<Content: View>(spacing: CGFloat, @ViewBuilder content: @escaping () -> Content) -> some View {
+    public func cmuxMobileGlassContainer<Content: View>(spacing: CGFloat = 0, @ViewBuilder content: @escaping () -> Content) -> some View {
         if #available(iOS 26, *) {
             let renderedContent = AnyView(content())
             GlassEffectContainer(spacing: spacing) { renderedContent }
