@@ -679,7 +679,7 @@ final class TerminalViewController: UIViewController, UIScrollViewDelegate {
         // edge container takes the edge's own glass style, which there drew a draft taller than about
         // 70 pt lighter with a bright rim (ComposerTallRimUITests). On iOS 27 the dock is the
         // container (BottomEdgeShelf.isNeeded).
-        if let edgeShelf = BottomEdgeShelf.bottomEdge(following: bottomStack, of: scrollView) {
+        if #available(iOS 26, *), let edgeShelf = BottomEdgeShelf.bottomEdge(following: bottomStack, of: scrollView) {
             edgeShelf.translatesAutoresizingMaskIntoConstraints = false
             bottomStack.insertSubview(edgeShelf, at: 0)
             NSLayoutConstraint.activate([

@@ -40,7 +40,7 @@ struct TerminalComposer: View {
                 // Find is on: its bar takes the composer's place until it is closed.
                 TerminalFindRow(model: model)
             } else {
-                GlassEffectContainer(spacing: 0) {
+                cmuxMobileGlassContainer(spacing: 0) {
                     HStack(alignment: .bottom, spacing: 8) {
                         // Each its own view: the composer redraws with every letter typed and every
                         // change to the send circle, and the voice button follows the tab's agent
@@ -419,7 +419,7 @@ extension View {
     /// row's field; the composer's field is `ComposerFieldSurface`). No opaque backing: the screen's own backing under the
     /// dock keeps scrolled rows from showing through (SPEC M3).
     func glassSurface(in shape: some Shape) -> some View {
-        glassEffect(.regular.interactive(), in: shape)
+        cmuxMobileGlassEffect(.regular.interactive(), in: shape)
     }
 }
 
