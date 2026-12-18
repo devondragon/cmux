@@ -142,7 +142,7 @@ public struct DiffFileScreen: View {
             if #available(iOS 26, *) {
                 ToolbarSpacer(.flexible, placement: .bottomBar)
             } else {
-                Spacer()
+                ToolbarItem(placement: .bottomBar) { Spacer() }
             }
             ToolbarItem(placement: .bottomBar) {
                 Button {
