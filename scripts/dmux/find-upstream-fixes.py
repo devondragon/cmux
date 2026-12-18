@@ -19,6 +19,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -31,6 +32,8 @@ EXCLUDED_PREFIXES = (".github/", "web/", "docs/", "scripts/ci/", ".claude/")
 APP_PREFIXES = ("Sources/", "CLI/", "Packages/", "Resources/")
 FIX_TITLE = re.compile(r"\b(bug|hot)?fix(e[sd])?\b", re.IGNORECASE)
 CHERRY_PICKED = re.compile(r"cherry picked from commit ([0-9a-f]{7,40})")
+SHA = re.compile(r"^[0-9a-f]{7,40}$")
+GITLINK_MODE = "160000"
 
 
 @dataclass
@@ -39,8 +42,11 @@ class Candidate:
     date: str
     title: str
     files: list[str]
+    added_files: int
     touches_app_code: bool
-    applies_cleanly: bool | None = None
+    touches_submodule: bool
+    # "clean", "conflict", or "already-applied" (the pick changes nothing).
+    status: str = ""
 
 
 def is_fix_title(title: str) -> bool:
@@ -48,11 +54,13 @@ def is_fix_title(title: str) -> bool:
     return FIX_TITLE.search(title) is not None
 
 
-def is_candidate(paths: list[str], classic_files: set[str]) -> bool:
-    """Every changed path exists on classic, and not every path is CI/web/docs."""
-    if not paths or not all(path in classic_files for path in paths):
+def is_candidate(changes: list[tuple[str, str]], classic_files: set[str]) -> bool:
+    """Every modified or deleted path exists on classic, at least one of them is
+    outside CI/web/docs, and added files (usually new tests) are allowed."""
+    existing = [path for status, path in changes if status != "A"]
+    if not existing or not all(path in classic_files for path in existing):
         return False
-    return not all(path.startswith(EXCLUDED_PREFIXES) for path in paths)
+    return not all(path.startswith(EXCLUDED_PREFIXES) for path in existing)
 
 
 def git(repo: Path, *args: str, check: bool = True) -> subprocess.CompletedProcess[str]:
@@ -60,18 +68,23 @@ def git(repo: Path, *args: str, check: bool = True) -> subprocess.CompletedProce
 
 
 def read_skip_list(path: Path) -> set[str]:
+    """SHAs (7 to 40 hex characters) from the first token of each line."""
     if not path.exists():
         return set()
     shas = set()
-    for line in path.read_text().splitlines():
-        line = line.split("#", 1)[0].strip()
-        if line:
-            shas.add(line)
+    for number, line in enumerate(path.read_text().splitlines(), start=1):
+        tokens = line.split("#", 1)[0].split()
+        if not tokens:
+            continue
+        if SHA.match(tokens[0].lower()):
+            shas.add(tokens[0].lower())
+        else:
+            print(f"warning: {path}:{number}: not a 7-40 character SHA, ignored: {tokens[0]}", file=sys.stderr)
     return shas
 
 
 def matches_any(sha: str, prefixes: set[str]) -> bool:
-    return any(sha.startswith(prefix) or prefix.startswith(sha) for prefix in prefixes)
+    return any(sha.startswith(prefix) for prefix in prefixes)
 
 
 def already_on_base(repo: Path, base: str, upstream: str) -> set[str]:
@@ -97,25 +110,48 @@ def upstream_commits(repo: Path, fork_point: str, upstream: str, since: str | No
     return rows
 
 
-def changed_paths(repo: Path, sha: str) -> list[str]:
-    output = git(repo, "diff-tree", "--no-commit-id", "-r", "--name-only", "--no-renames", sha).stdout
-    return [line for line in output.splitlines() if line]
+def commit_changes(repo: Path, sha: str) -> tuple[list[tuple[str, str]], bool]:
+    """(status, path) pairs with renames split into delete + add, and whether
+    any change is a submodule (gitlink) pin."""
+    output = git(repo, "diff-tree", "--no-commit-id", "-r", "--raw", "--no-renames", sha).stdout
+    changes = []
+    touches_submodule = False
+    for line in output.splitlines():
+        if not line.startswith(":"):
+            continue
+        meta, path = line.split("\t", 1)
+        old_mode, new_mode, _, _, status = meta[1:].split()
+        touches_submodule = touches_submodule or GITLINK_MODE in (old_mode, new_mode)
+        changes.append((status[0], path))
+    return changes, touches_submodule
 
 
 def try_cherry_picks(repo: Path, base: str, candidates: list[Candidate]) -> None:
-    """Set `applies_cleanly` on each candidate using a throwaway worktree of `base`."""
-    worktree = Path(tempfile.mkdtemp(prefix="dmux-upstream-fixes-"))
-    git(repo, "worktree", "add", "--quiet", "--detach", str(worktree), base)
+    """Set `status` on each candidate using a throwaway worktree of `base`."""
+    if not candidates:
+        return
+    parent = Path(tempfile.mkdtemp(prefix="dmux-upstream-fixes-"))
+    worktree = parent / "classic"
     try:
+        git(repo, "worktree", "add", "--quiet", "--detach", str(worktree), base)
         for candidate in candidates:
             result = git(worktree, "cherry-pick", "--no-commit", candidate.sha, check=False)
-            candidate.applies_cleanly = result.returncode == 0
+            if result.returncode != 0:
+                candidate.status = "conflict"
+            elif git(worktree, "diff", "--cached", "--quiet", "HEAD", check=False).returncode == 0:
+                candidate.status = "already-applied"
+            else:
+                candidate.status = "clean"
             git(worktree, "cherry-pick", "--quit", check=False)
             git(worktree, "reset", "--quiet", "--hard", "HEAD")
             git(worktree, "clean", "-fdq")
     finally:
-        git(repo, "worktree", "remove", "--force", str(worktree), check=False)
+        if worktree.exists():
+            removed = git(repo, "worktree", "remove", "--force", str(worktree), check=False)
+            if removed.returncode != 0:
+                print(f"warning: could not remove temporary worktree {worktree}: {removed.stderr.strip()}", file=sys.stderr)
         git(repo, "worktree", "prune", check=False)
+        shutil.rmtree(parent, ignore_errors=True)
 
 
 def find_candidates(
@@ -129,18 +165,22 @@ def find_candidates(
     for sha, date, title in upstream_commits(repo, fork_point, upstream, since):
         if not is_fix_title(title) or matches_any(sha, present) or matches_any(sha, skipped):
             continue
-        paths = changed_paths(repo, sha)
-        if not is_candidate(paths, classic_files):
+        changes, touches_submodule = commit_changes(repo, sha)
+        if not is_candidate(changes, classic_files):
             continue
+        paths = [path for _, path in changes]
         candidates.append(Candidate(
             sha=sha,
             date=date,
             title=title,
             files=paths,
+            added_files=sum(1 for status, _ in changes if status == "A"),
             touches_app_code=any(path.startswith(APP_PREFIXES) for path in paths),
+            touches_submodule=touches_submodule,
         ))
     try_cherry_picks(repo, base, candidates)
-    candidates.sort(key=lambda c: (not c.touches_app_code, not c.applies_cleanly, c.date))
+    order = {"clean": 0, "conflict": 1, "already-applied": 2}
+    candidates.sort(key=lambda c: (not c.touches_app_code, order.get(c.status, 3), c.date))
     return candidates
 
 
@@ -148,14 +188,14 @@ def print_table(candidates: list[Candidate]) -> None:
     if not candidates:
         print("No upstream fix candidates.")
         return
-    clean = sum(1 for c in candidates if c.applies_cleanly)
-    print(f"{len(candidates)} upstream fix candidates, {clean} apply cleanly to classic.")
+    clean = sum(1 for c in candidates if c.status == "clean")
+    print(f"{len(candidates)} upstream fix candidates, {clean} apply cleanly to classic (each tried alone).")
     print("App-code fixes first. Take one with: git cherry-pick -x <sha>\n")
-    print(f"{'SHA':<12} {'DATE':<10} {'APPLIES':<8} {'FILES':>5}  TITLE")
+    print(f"{'SHA':<12} {'DATE':<10} {'STATUS':<15} {'FILES':>9}  TITLE")
     for c in candidates:
-        applies = "clean" if c.applies_cleanly else "conflict"
-        app = "" if c.touches_app_code else "  [tooling]"
-        print(f"{c.sha[:12]:<12} {c.date:<10} {applies:<8} {len(c.files):>5}  {c.title}{app}")
+        files = f"{len(c.files)}" + (f" (+{c.added_files} new)" if c.added_files else "")
+        flags = ("" if c.touches_app_code else "  [tooling]") + ("  [submodule]" if c.touches_submodule else "")
+        print(f"{c.sha[:12]:<12} {c.date:<10} {c.status:<15} {files:>9}  {c.title}{flags}")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -169,11 +209,15 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--skip-file", type=Path, default=DEFAULT_SKIP_FILE, help="SHAs to leave out, one per line")
     args = parser.parse_args(argv)
 
-    if not args.no_fetch:
-        remote = args.upstream_ref.split("/", 1)[0]
-        git(args.repo, "fetch", "--quiet", remote)
-
-    candidates = find_candidates(args.repo, args.base_branch, args.upstream_ref, args.skip_file, args.since)
+    try:
+        if not args.no_fetch and "/" in args.upstream_ref:
+            remote = args.upstream_ref.split("/", 1)[0]
+            git(args.repo, "fetch", "--quiet", remote)
+        candidates = find_candidates(args.repo, args.base_branch, args.upstream_ref, args.skip_file, args.since)
+    except subprocess.CalledProcessError as error:
+        command = " ".join(error.cmd if isinstance(error.cmd, list) else [str(error.cmd)])
+        print(f"error: `{command}` failed: {(error.stderr or '').strip()}", file=sys.stderr)
+        return 1
     if args.json:
         print(json.dumps([asdict(c) for c in candidates], indent=2))
     else:

@@ -20,8 +20,14 @@ quick periodic check that lists upstream fixes worth cherry-picking onto
 - `scripts/dmux/find-upstream-fixes.py`. Fetches `upstream/main` unless
   `--no-fetch`; range is the fork point (`git merge-base classic upstream/main`)
   to `upstream/main`, non-merge commits, optional `--since <date>`.
-- Candidate: fix-like title; every changed path exists on `classic`; at least
-  one path outside `.github/`, `web/`, `docs/`, `scripts/ci/`, `.claude/`.
+- Candidate: fix-like title; every modified or deleted path exists on
+  `classic` (added files, usually new regression tests, are allowed; renames
+  count as delete plus add); at least one modified path outside `.github/`,
+  `web/`, `docs/`, `scripts/ci/`, `.claude/`. Changed after review: requiring
+  every path to exist dropped about a third of the relevant app fixes.
+- Each row shows clean, conflict, or already-applied (the pick changes
+  nothing), the count of new files, and flags submodule pin changes, which
+  move the fork's Ghostty or Bonsplit version.
 - Skips commits already on `classic` (same patch id, or named in a
   `(cherry picked from commit <sha>)` line) and SHAs listed in
   `scripts/dmux/upstream-skipped.txt` (one SHA per line, `#` comments).

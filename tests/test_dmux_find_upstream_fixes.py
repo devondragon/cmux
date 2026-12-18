@@ -56,11 +56,19 @@ class FindUpstreamFixesTests(unittest.TestCase):
             "Sources/b.swift": "b\n",
             "Sources/c.swift": "c\n",
             "Sources/d.swift": "d\n",
+            "Sources/e.swift": "e\n",
+            "Sources/f.swift": "f\n",
+            "Sources/g.swift": "g\n",
             ".github/ci.yml": "ci\n",
         })
+        sub_sha = git(self.repo, "rev-parse", "HEAD")
+        git(self.repo, "update-index", "--add", "--cacheinfo", f"160000,{sub_sha},vendor/sub")
+        git(self.repo, "commit", "-q", "-m", "add submodule pin")
         git(self.repo, "branch", "upstream-main")
         # classic diverges on b.swift so upstream's b fix conflicts.
         commit(self.repo, "dmux change to b", {"Sources/b.swift": "b dmux\n"})
+        # classic already has upstream's f change, made together with another edit.
+        commit(self.repo, "dmux: same f change plus g", {"Sources/f.swift": "f fixed\n", "Sources/g.swift": "g dmux\n"})
         git(self.repo, "checkout", "-q", "upstream-main")
         self.clean_fix = commit(self.repo, "Fix crash in a", {"Sources/a.swift": "a fixed\n"})
         self.ci_fix = commit(self.repo, "ci: fix flaky job", {".github/ci.yml": "ci fixed\n"})
@@ -69,8 +77,19 @@ class FindUpstreamFixesTests(unittest.TestCase):
         self.new_file_fix = commit(self.repo, "Fix with a new file", {"Sources/new.swift": "new\n"})
         self.picked_fix = commit(self.repo, "Fix c", {"Sources/c.swift": "c fixed\n"})
         self.skipped_fix = commit(self.repo, "Fix d", {"Sources/d.swift": "d fixed\n"})
+        self.fix_with_test = commit(self.repo, "Fix e and add a regression test", {
+            "Sources/e.swift": "e fixed\n",
+            "Tests/ETests.swift": "test\n",
+        })
+        self.already_applied_fix = commit(self.repo, "Fix f", {"Sources/f.swift": "f fixed\n"})
+        self.trailer_only_fix = commit(self.repo, "Fix g", {"Sources/g.swift": "g upstream\n"})
+        self.patch_only_fix = commit(self.repo, "Fix a second time", {"Sources/a.swift": "a fixed twice\n"})
+        git(self.repo, "update-index", "--cacheinfo", f"160000,{self.patch_only_fix},vendor/sub")
+        self.submodule_fix = commit(self.repo, "fix: bump the submodule", {"Sources/d.swift": "d fixed\n"})
         git(self.repo, "checkout", "-q", "classic")
         git(self.repo, "cherry-pick", "-x", self.picked_fix)
+        # Resolved by hand: different content, so only the -x trailer identifies it.
+        commit(self.repo, f"Fix g (dmux version)\n\n(cherry picked from commit {self.trailer_only_fix})", {"Sources/g.swift": "g resolved\n"})
         self.skip_file = Path(self.tmp.name) / "skipped.txt"
         self.skip_file.write_text(f"# not wanted\n{self.skipped_fix}\n")
         self.module = load_script()
@@ -95,11 +114,14 @@ class FindUpstreamFixesTests(unittest.TestCase):
         for title in ["Add a feature", "Prefix the label", "ci: bump runner"]:
             self.assertFalse(self.module.is_fix_title(title), title)
 
-    def test_candidate_requires_paths_on_classic(self):
+    def test_candidate_requires_changed_paths_on_classic(self):
         classic_files = {"Sources/a.swift", ".github/ci.yml"}
-        self.assertTrue(self.module.is_candidate(["Sources/a.swift"], classic_files))
-        self.assertFalse(self.module.is_candidate(["Sources/new.swift"], classic_files))
-        self.assertFalse(self.module.is_candidate([".github/ci.yml"], classic_files))
+        self.assertTrue(self.module.is_candidate([("M", "Sources/a.swift")], classic_files))
+        self.assertTrue(self.module.is_candidate([("M", "Sources/a.swift"), ("A", "Tests/ATests.swift")], classic_files))
+        self.assertFalse(self.module.is_candidate([("A", "Sources/new.swift")], classic_files))
+        self.assertFalse(self.module.is_candidate([("M", "Sources/gone.swift")], classic_files))
+        self.assertFalse(self.module.is_candidate([("D", "Sources/gone.swift"), ("A", "Sources/a2.swift")], classic_files))
+        self.assertFalse(self.module.is_candidate([("M", ".github/ci.yml")], classic_files))
         self.assertFalse(self.module.is_candidate([], classic_files))
 
     def test_skips_cherry_picked_and_skip_listed(self):
@@ -109,18 +131,59 @@ class FindUpstreamFixesTests(unittest.TestCase):
         self.assertNotIn(self.ci_fix, shas)
         self.assertNotIn(self.feature, shas)
         self.assertNotIn(self.new_file_fix, shas)
+        self.assertNotIn(self.trailer_only_fix, shas)
+
+    def test_patch_id_match_alone_counts_as_on_classic(self):
+        git(self.repo, "cherry-pick", self.clean_fix)  # no -x: only the patch id matches
+        shas = {row["sha"] for row in self.run_json()}
+        self.assertNotIn(self.clean_fix, shas)
+
+    def test_fix_that_adds_a_test_file_is_a_candidate(self):
+        rows = {row["sha"]: row for row in self.run_json()}
+        self.assertEqual(rows[self.fix_with_test]["status"], "clean")
+        self.assertEqual(rows[self.fix_with_test]["added_files"], 1)
+
+    def test_fix_already_present_is_reported_as_applied(self):
+        rows = {row["sha"]: row for row in self.run_json()}
+        self.assertEqual(rows[self.already_applied_fix]["status"], "already-applied")
+
+    def test_submodule_change_is_flagged(self):
+        rows = {row["sha"]: row for row in self.run_json()}
+        self.assertTrue(rows[self.submodule_fix]["touches_submodule"])
+        self.assertFalse(rows[self.clean_fix]["touches_submodule"])
+
+    def test_skip_file_takes_the_first_token_and_rejects_short_entries(self):
+        self.skip_file.write_text(f"{self.skipped_fix} not wanted\n{self.clean_fix[:1]}\nzzzzzzz\n")
+        errors = io.StringIO()
+        with contextlib.redirect_stderr(errors):
+            shas = {row["sha"] for row in self.run_json()}
+        self.assertNotIn(self.skipped_fix, shas)
+        self.assertIn(self.clean_fix, shas)
+        self.assertIn("zzzzzzz", errors.getvalue())
+
+    def test_git_error_prints_git_message_and_exits_1(self):
+        errors = io.StringIO()
+        with contextlib.redirect_stderr(errors), contextlib.redirect_stdout(io.StringIO()):
+            code = self.module.main([
+                "--no-fetch", "--repo", str(self.repo),
+                "--upstream-ref", "upstream-main", "--base-branch", "nosuch",
+            ])
+        self.assertEqual(code, 1)
+        self.assertIn("nosuch", errors.getvalue())
 
     def test_reports_clean_and_conflict(self):
         rows = {row["sha"]: row for row in self.run_json()}
-        self.assertEqual(set(rows), {self.clean_fix, self.conflict_fix})
-        self.assertTrue(rows[self.clean_fix]["applies_cleanly"])
-        self.assertFalse(rows[self.conflict_fix]["applies_cleanly"])
+        self.assertEqual(rows[self.clean_fix]["status"], "clean")
+        self.assertEqual(rows[self.conflict_fix]["status"], "conflict")
         self.assertEqual(git(self.repo, "status", "--porcelain"), "")
         self.assertEqual(git(self.repo, "rev-parse", "--abbrev-ref", "HEAD"), "classic")
         self.assertNotIn("dmux-upstream-fixes", git(self.repo, "worktree", "list"))
 
     def test_no_candidates_message(self):
-        self.skip_file.write_text(f"{self.skipped_fix}\n{self.clean_fix}\n{self.conflict_fix}\n")
+        self.skip_file.write_text("\n".join([
+            self.skipped_fix, self.clean_fix, self.conflict_fix, self.fix_with_test,
+            self.already_applied_fix, self.patch_only_fix, self.submodule_fix,
+        ]) + "\n")
         output = io.StringIO()
         with contextlib.redirect_stdout(output):
             code = self.module.main([
