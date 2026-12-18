@@ -402,5 +402,8 @@ extension UpdateController {
             || bundleIdentifier.hasPrefix("com.cmuxterm.app.debug.")
             || bundleIdentifier == "com.cmuxterm.app.staging"
             || bundleIdentifier.hasPrefix("com.cmuxterm.app.staging.")
+            // Fork: dmux (`DmuxIdentity.bundleIdentifier` in CmuxFoundation) is built
+            // locally and must never take updates from upstream cmux's appcast.
+            || bundleIdentifier == "com.devondragon.dmux"
     }
 }

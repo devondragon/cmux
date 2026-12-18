@@ -1,3 +1,4 @@
+import CmuxFoundation
 public import Darwin
 public import Foundation
 
@@ -431,6 +432,8 @@ public struct SocketControlSettings {
         guard let bundleIdentifier else { return false }
         return bundleIdentifier == "com.cmuxterm.app.staging"
             || bundleIdentifier.hasPrefix("com.cmuxterm.app.staging.")
+            // Fork: dmux is built locally and treated like a staging build.
+            || DmuxIdentity.matches(bundleIdentifier)
     }
 
     /// The directory holding the control socket and its marker files.
