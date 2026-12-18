@@ -169,9 +169,11 @@ public struct AppCatalogSection: SettingCatalogSection {
         userDefaultsKey: "workspaceAutoReorderOnNotification"
     )
 
+    // Fork: off by default, so dmux sends nothing to upstream's PostHog or Sentry
+    // projects unless the user opts in.
     public let sendAnonymousTelemetry = DefaultsKey<Bool>(
         id: "app.sendAnonymousTelemetry",
-        defaultValue: true,
+        defaultValue: false,
         userDefaultsKey: "sendAnonymousTelemetry"
     )
 

@@ -877,7 +877,7 @@ enum CmuxEmbeddedConfigSchema {
         },
         "sendAnonymousTelemetry": {
           "type": "boolean",
-          "default": true,
+          "default": false,
           "description": "Allow anonymous telemetry."
         },
         "confirmQuit": {
