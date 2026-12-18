@@ -10,7 +10,8 @@ enum FileExplorerDoubleClickAction: String, CaseIterable, Sendable {
     /// Open the built-in cmux file preview (historical default).
     case preview
     /// Open with the macOS default application for the file type — identical to
-    /// the file explorer context menu's "Open in <App>" action.
+    /// the file explorer context menu's "Open in <App>" action. Fork (DMX-1):
+    /// markdown files use `markdown.externalViewerApp` when it is set.
     case defaultEditor
     /// Open with the user's configured `app.preferredEditor` command, matching
     /// the terminal Cmd-click path (`PreferredEditorService.open(_:)`). Falls

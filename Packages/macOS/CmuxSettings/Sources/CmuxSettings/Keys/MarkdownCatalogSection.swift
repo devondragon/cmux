@@ -38,6 +38,18 @@ public struct MarkdownCatalogSection: SettingCatalogSection {
         userDefaultsKey: "markdown.maxWidth"
     )
 
+    /// Fork: the app the panel header's "open externally" button uses for
+    /// markdown files, as a bundle identifier (for example
+    /// `com.brettterpstra.marked`).
+    ///
+    /// Empty means the macOS default app for the file type. An app that is not
+    /// installed also falls back to the macOS default.
+    public let externalViewerApp = DefaultsKey<String>(
+        id: "markdown.externalViewerApp",
+        defaultValue: "",
+        userDefaultsKey: "markdown.externalViewerApp"
+    )
+
     /// Creates the markdown settings section with its default keys.
     public init() {}
 }

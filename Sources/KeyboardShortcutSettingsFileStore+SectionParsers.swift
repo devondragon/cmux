@@ -482,6 +482,14 @@ extension CmuxSettingsFileStore {
             logInvalid("markdown.fontFamily", sourcePath: sourcePath)
         }
 
+        // Fork: the app the open button uses for markdown files (DMX-1).
+        if let value = jsonString(section["externalViewerApp"]) {
+            snapshot.managedUserDefaults[MarkdownCatalogSection().externalViewerApp.userDefaultsKey] =
+                .string(value.trimmingCharacters(in: .whitespacesAndNewlines))
+        } else if section.keys.contains("externalViewerApp") {
+            logInvalid("markdown.externalViewerApp", sourcePath: sourcePath)
+        }
+
         if let value = jsonDouble(section["maxWidth"]) {
             if value >= MarkdownMaxWidthSettings.minimumCSSPixels,
                value <= MarkdownMaxWidthSettings.maximumCSSPixels {

@@ -1,4 +1,7 @@
 import CmuxFoundation
+// Fork (DMX-1): for markdown.externalViewerApp.
+import struct CmuxSettings.FileRouteSettingsStore
+import struct CmuxSettings.MarkdownCatalogSection
 import AppKit
 import Bonsplit
 import Combine
@@ -41,16 +44,56 @@ struct FileExternalOpenApplicationResolver: Sendable {
     var applicationURLs: @Sendable (URL) -> [URL]
     var displayName: @Sendable (URL) -> String
     var shouldIncludeApplication: @Sendable (URL) -> Bool
+    /// Fork (DMX-1): the app the user chose for this file
+    /// (`markdown.externalViewerApp`), which replaces the macOS default as the
+    /// primary app. `nil` keeps the macOS default.
+    var preferredApplicationURL: @Sendable (URL) -> URL? = { _ in nil }
 
     static let live = FileExternalOpenApplicationResolver(
         defaultApplicationURL: { NSWorkspace.shared.urlForApplication(toOpen: $0) },
         applicationURLs: { NSWorkspace.shared.urlsForApplications(toOpen: $0) },
         displayName: { Self.liveDisplayName(for: $0) },
-        shouldIncludeApplication: { Self.shouldIncludeLiveApplication($0) }
+        shouldIncludeApplication: { Self.shouldIncludeLiveApplication($0) },
+        preferredApplicationURL: { Self.livePreferredApplicationURL(for: $0) }
     )
 
+    /// The configured viewer's bundle identifier for `path`: the trimmed
+    /// `configured` value for markdown files, `nil` for other files or an
+    /// empty value.
+    static func preferredApplicationBundleIdentifier(forPath path: String, configured: String) -> String? {
+        let bundleIdentifier = configured.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !bundleIdentifier.isEmpty, FileRouteSettingsStore.isMarkdownPath(path) else { return nil }
+        return bundleIdentifier
+    }
+
+    private static func livePreferredApplicationURL(for fileURL: URL) -> URL? {
+        let configured = MarkdownCatalogSection().externalViewerApp.value(in: .standard)
+        guard let bundleIdentifier = preferredApplicationBundleIdentifier(
+            forPath: fileURL.path,
+            configured: configured
+        ) else { return nil }
+        return NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleIdentifier)
+    }
+
+    /// Fork (DMX-1): the app one click opens without showing the menu: the
+    /// configured viewer when it is installed and allowed, otherwise `nil`
+    /// (the button shows its menu, as upstream does).
+    func directOpenApplicationURL(for fileURL: URL) -> URL? {
+        guard let preferred = preferredApplicationURL(fileURL), shouldIncludeApplication(preferred) else {
+            return nil
+        }
+        return preferred
+    }
+
+    /// Fork (DMX-1): the menu's first app and `openDefault`'s target: the
+    /// configured viewer when usable, otherwise the macOS default.
+    func primaryApplicationURL(for fileURL: URL) -> URL? {
+        directOpenApplicationURL(for: fileURL) ?? defaultApplicationURL(fileURL)
+    }
+
     func applications(for fileURL: URL) -> [FileExternalOpenApplication] {
-        let defaultURL = defaultApplicationURL(fileURL).flatMap { url in
+        // Fork (DMX-1): was `defaultApplicationURL(fileURL)`.
+        let defaultURL = primaryApplicationURL(for: fileURL).flatMap { url in
             shouldIncludeApplication(url) ? url : nil
         }
         let defaultIdentity = defaultURL.map(Self.applicationIdentity(for:))
@@ -99,7 +142,8 @@ enum FileExternalOpenAction {
     @discardableResult
     static func openDefault(fileURL: URL) -> Bool {
         let resolver = FileExternalOpenApplicationResolver.live
-        guard let defaultURL = resolver.defaultApplicationURL(fileURL) else {
+        // Fork (DMX-1): was `defaultApplicationURL(fileURL)`.
+        guard let defaultURL = resolver.primaryApplicationURL(for: fileURL) else {
             return open(fileURL: fileURL, applicationURL: nil)
         }
         if resolver.shouldIncludeApplication(defaultURL) {
@@ -236,6 +280,11 @@ struct FileExternalOpenMenu: View {
     var style: FileExternalOpenMenuStyle = .header
 
     @State private var resolvedApplications: [FileExternalOpenApplication] = []
+    // Fork (DMX-1): the configured viewer for this file, opened by one click.
+    @State private var directOpenApplication: FileExternalOpenApplication?
+    // Fork (DMX-1): re-resolve when the viewer setting changes, so an open
+    // panel picks it up without being rebuilt.
+    @AppStorage("markdown.externalViewerApp") private var markdownExternalViewerApp = ""
 
     var body: some View {
         let applications = resolvedApplications
@@ -252,11 +301,17 @@ struct FileExternalOpenMenu: View {
                     fileURL: fileURL,
                     primaryApplication: primaryApplication,
                     otherApplications: otherApplications,
+                    directOpenApplication: directOpenApplication,
                     helpText: helpText,
                     isDisabled: isDisabled
                 )
             case .chrome:
                 Button {
+                    // Fork (DMX-1): one click opens the configured viewer.
+                    if let directOpenApplication {
+                        FileExternalOpenAction.open(fileURL: fileURL, applicationURL: directOpenApplication.url)
+                        return
+                    }
                     presentMenu(
                         applications: applications,
                         currentPrimaryApplication: primaryApplication,
@@ -269,9 +324,21 @@ struct FileExternalOpenMenu: View {
                 .disabled(isDisabled)
                 .help(helpText)
                 .accessibilityLabel(helpText)
+                .overlay {
+                    // Fork (DMX-1): right-click keeps the menu reachable.
+                    if directOpenApplication != nil, !isDisabled {
+                        FileExternalOpenRightClickView { _, _ in
+                            presentMenu(
+                                applications: applications,
+                                currentPrimaryApplication: primaryApplication,
+                                otherApplications: otherApplications
+                            )
+                        }
+                    }
+                }
             }
         }
-        .task(id: fileURL) {
+        .task(id: "\(fileURL.path)|\(markdownExternalViewerApp)") {
             await refreshApplications()
         }
     }
@@ -280,9 +347,10 @@ struct FileExternalOpenMenu: View {
     private var label: some View {
         switch style {
         case .header:
-            PanelHeaderIconGlyph(systemName: "square.and.arrow.up")
+            // Fork: an "open in app" icon; the Share-style arrow hid what this button does.
+            PanelHeaderIconGlyph(systemName: "arrow.up.forward.app")
         case .chrome:
-            Image(systemName: "square.and.arrow.up")
+            Image(systemName: "arrow.up.forward.app")
                 .cmuxFont(size: 16, weight: .semibold)
                 .foregroundStyle(.secondary)
                 .frame(width: style.buttonSize.width, height: style.buttonSize.height)
@@ -309,12 +377,18 @@ struct FileExternalOpenMenu: View {
     @MainActor
     private func refreshApplications() async {
         resolvedApplications = []
+        directOpenApplication = nil
         let url = fileURL
-        let applications = await Task.detached(priority: .userInitiated) {
-            FileExternalOpenApplicationResolver.live.applications(for: url)
+        let (applications, directURL) = await Task.detached(priority: .userInitiated) {
+            let resolver = FileExternalOpenApplicationResolver.live
+            return (resolver.applications(for: url), resolver.directOpenApplicationURL(for: url))
         }.value
         guard !Task.isCancelled else { return }
         resolvedApplications = applications
+        // Fork (DMX-1): the configured viewer is the list's primary entry.
+        directOpenApplication = directURL.flatMap { directURL in
+            applications.first { $0.isDefault && $0.url == directURL }
+        }
     }
 
     private func presentMenu(
@@ -361,18 +435,33 @@ private struct FileExternalOpenHeaderMenuButton: View {
     let fileURL: URL
     let primaryApplication: FileExternalOpenApplication?
     let otherApplications: [FileExternalOpenApplication]
+    // Fork (DMX-1): when set, one click opens it and right-click shows the menu.
+    let directOpenApplication: FileExternalOpenApplication?
     let helpText: String
     let isDisabled: Bool
 
     var body: some View {
-        Button(action: presentMenu) {
-            PanelHeaderIconGlyph(systemName: "square.and.arrow.up")
+        Button(action: handleClick) {
+            PanelHeaderIconGlyph(systemName: "arrow.up.forward.app")
         }
         .buttonStyle(.plain)
         .foregroundColor(.secondary)
         .disabled(isDisabled)
         .help(helpText)
         .accessibilityLabel(helpText)
+        .overlay {
+            if directOpenApplication != nil, !isDisabled {
+                FileExternalOpenRightClickView { _, _ in presentMenu() }
+            }
+        }
+    }
+
+    private func handleClick() {
+        if let directOpenApplication {
+            FileExternalOpenAction.open(fileURL: fileURL, applicationURL: directOpenApplication.url)
+            return
+        }
+        presentMenu()
     }
 
     private func presentMenu() {
@@ -4832,5 +4921,36 @@ private final class FilePreviewPointerObserverView: NSView {
 
     override func hitTest(_ point: NSPoint) -> NSView? {
         nil
+    }
+}
+
+// Fork (DMX-1): right-click target over the open button when one click opens
+// the configured viewer directly. Same pattern as the titlebar split button.
+private struct FileExternalOpenRightClickView: NSViewRepresentable {
+    let onRightMouseDown: (NSView, NSEvent) -> Void
+
+    func makeNSView(context: Context) -> FileExternalOpenRightClickNSView {
+        let view = FileExternalOpenRightClickNSView()
+        view.onRightMouseDown = onRightMouseDown
+        return view
+    }
+
+    func updateNSView(_ nsView: FileExternalOpenRightClickNSView, context: Context) {
+        nsView.onRightMouseDown = onRightMouseDown
+    }
+}
+
+private final class FileExternalOpenRightClickNSView: NSView {
+    var onRightMouseDown: ((NSView, NSEvent) -> Void)?
+
+    override var mouseDownCanMoveWindow: Bool { false }
+
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        guard bounds.contains(point), NSApp.currentEvent?.type == .rightMouseDown else { return nil }
+        return self
+    }
+
+    override func rightMouseDown(with event: NSEvent) {
+        onRightMouseDown?(self, event)
     }
 }
