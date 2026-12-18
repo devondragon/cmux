@@ -1244,10 +1244,10 @@ class Workflow(unittest.TestCase):
         steps = yaml.safe_load(WORKFLOW.read_text())["jobs"]["react-apps-base-check"]["steps"]
         by_name = {s["name"]: s for s in steps}
         checkout = by_name["Checkout the merge commit"]["with"]
-        self.assertEqual(checkout["filter"], "blob:none")
+        self.assertEqual(checkout["sparse-checkout"], "${{ steps.plan.outputs.paths }}")
         self.assertIs(checkout["sparse-checkout-cone-mode"], False)
         self.assertEqual(by_name["Download the early base results"]["if"], "${{ steps.head.outputs.reds != '0' }}")
-        for data, count in [('{"a.ts": true}', "0"), ('{"a.ts": false}', "1"), ("{", "unknown")]:
+        for data, count in [("{}", "0"), ('{"a.ts": true}', "0"), ('{"a.ts": false}', "1"), ("{", "unknown")]:
             with self.subTest(count=count), tempfile.TemporaryDirectory() as tmp:
                 root = git_fixture_env.init_repo(Path(tmp) / "repo")
                 env = git_fixture_env.fixture_env(dict(os.environ, RUNNER_TEMP=tmp, GITHUB_OUTPUT=tmp + "/outputs"))
@@ -1268,7 +1268,15 @@ class Workflow(unittest.TestCase):
                 (root / "webviews/a.ts").write_text("head")
                 git("commit", "-qam", "head")
                 env["GITHUB_SHA"] = git("rev-parse", "HEAD")
-                git("sparse-checkout", "set", "--no-cone", *checkout["sparse-checkout"].splitlines())
+                raw = Path(tmp) / "head-shards"
+                raw.mkdir()
+                (raw / "webviews-head-results.json").write_text(data)
+                subprocess.run(["bash", "-e", "-c", by_name["Plan the replay checkout"]["run"]], cwd=root, env=env,
+                               capture_output=True, check=True)
+                lines = Path(env["GITHUB_OUTPUT"]).read_text().splitlines()
+                self.assertEqual(bool(lines), count == "0")
+                if lines:
+                    git("sparse-checkout", "set", "--no-cone", *lines[1:-1])
                 self.assertTrue((root / ".github/actions/ci-infra-lay/action.yml").exists())
                 results = Path(tmp) / "head-results"
                 results.mkdir()
