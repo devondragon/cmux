@@ -134,7 +134,11 @@ public struct ArtifactsBrowser: View {
                     .accessibilityIdentifier("artifacts.layout")
                 }
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("Done", systemImage: "checkmark", role: .confirm) { dismiss() }
+                    if #available(iOS 26, *) {
+                        Button("Done", systemImage: "checkmark", role: .confirm) { dismiss() }
+                    } else {
+                        Button("Done", systemImage: "checkmark") { dismiss() }
+                    }
                 }
             }
         }
