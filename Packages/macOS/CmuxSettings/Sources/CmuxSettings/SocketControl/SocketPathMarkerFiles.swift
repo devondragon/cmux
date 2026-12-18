@@ -1,3 +1,4 @@
+import CmuxFoundation
 public import Foundation
 
 public enum SocketPathMarkerFiles {
@@ -49,6 +50,10 @@ public enum SocketPathMarkerFiles {
         baseDebugBundleIdentifier: String = defaultBaseDebugBundleIdentifier
     ) -> SocketPathVariant {
         let bundleId = bundleIdentifier?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        // Fork: dmux gets its own isolated channel instead of the stable socket.
+        if DmuxIdentity.matches(bundleId) {
+            return .staging(slug: DmuxIdentity.channelSlug)
+        }
         if bundleId == nightlyBundleIdentifier {
             return .nightly(slug: nil)
         }

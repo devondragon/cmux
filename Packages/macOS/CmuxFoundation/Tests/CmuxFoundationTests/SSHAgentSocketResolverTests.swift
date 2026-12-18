@@ -3,9 +3,10 @@ import Testing
 
 @Suite("OpenSSH option parsing")
 struct SSHAgentSocketResolverTests {
-    /// Verifies that copying a literal agent never corrupts OpenSSH's inherited environment references.
-    @Test("identity agent subprocess environments preserve OpenSSH references", arguments: [
-        ([], "/tmp/inherited.sock" as String?),
+    /// Declared with an explicit element type: inferred inline, this tuple
+    /// array exceeds the type checker's time limit (Swift 6.4, Xcode 27.3).
+    static let identityAgentCases: [([String], String?)] = [
+        ([], "/tmp/inherited.sock"),
         (["IdentityAgent="], "/tmp/inherited.sock"),
         (["IdentityAgent=\"\"", "IdentityAgent=/tmp/later.sock"], "/tmp/inherited.sock"),
         (["IdentityAgent=SSH_AUTH_SOCK"], "/tmp/inherited.sock"),
@@ -20,7 +21,10 @@ struct SSHAgentSocketResolverTests {
         (["IdentityAgent=/tmp/configured.sock"], "/tmp/configured.sock"),
         (["identityagent = \"/tmp/agent socket\""], "/tmp/agent socket"),
         (["IdentityAgent=/tmp/first.sock", "IdentityAgent=/tmp/later.sock"], "/tmp/first.sock"),
-    ])
+    ]
+
+    /// Verifies that copying a literal agent never corrupts OpenSSH's inherited environment references.
+    @Test("identity agent subprocess environments preserve OpenSSH references", arguments: identityAgentCases)
     func identityAgentEnvironment(options: [String], expectedSocket: String?) {
         let inherited = ["SSH_AUTH_SOCK": "/tmp/inherited.sock", "OTHER_AGENT": "/tmp/other.sock", "PATH": "/usr/bin"]
         var expected = inherited
@@ -70,12 +74,12 @@ struct SSHAgentSocketResolverTests {
             "RequestTTY=yes",
             "ProxyJump=bastion",
             "RequestTTY=force",
-        ]
+    ]
 
         let expected = [
             "ProxyJump=bastion",
             "RequestTTY=no",
-        ]
+    ]
         #expect(resolver.nonInteractiveOptions(from: options) == expected)
         #expect(resolver.moshManagementOptions(from: options) == expected)
     }

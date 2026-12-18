@@ -1,3 +1,4 @@
+import CmuxFoundation
 import Foundation
 
 /// Conventional on-disk locations for the cmux JSON config.
@@ -12,7 +13,8 @@ import Foundation
 /// let store = JSONConfigStore(fileURL: locations.userConfigFile)
 /// ```
 public struct CmuxConfigLocation: Sendable, Hashable {
-    /// The primary cmux config file: `<home>/.config/cmux/cmux.json`.
+    /// The primary cmux config file: `<home>/.config/cmux/cmux.json`
+    /// (`<home>/.config/dmux/cmux.json` for the dmux fork).
     public let userConfigFile: URL
 
     /// The legacy fallback: `<home>/.config/cmux/settings.json`. The app's
@@ -21,13 +23,29 @@ public struct CmuxConfigLocation: Sendable, Hashable {
 
     /// Creates a location bundle anchored at the given home directory.
     ///
-    /// - Parameter home: The home directory to anchor paths to. Defaults to
-    ///   `FileManager.default.homeDirectoryForCurrentUser`. Pass a temp URL
-    ///   in tests.
-    public init(home: URL = FileManager.default.homeDirectoryForCurrentUser) {
+    /// - Parameters:
+    ///   - home: The home directory to anchor paths to. Defaults to
+    ///     `FileManager.default.homeDirectoryForCurrentUser`. Pass a temp URL
+    ///     in tests.
+    ///   - bundleIdentifier: The app the config belongs to. The dmux fork keeps
+    ///     its own config directory so it never shares settings with the
+    ///     official cmux app. Defaults to the running app's identifier.
+    public init(
+        home: URL = FileManager.default.homeDirectoryForCurrentUser,
+        bundleIdentifier: String? = Bundle.main.bundleIdentifier
+    ) {
         // `URL.appending(path:)` is the modern Foundation API (macOS 13+);
         // returns a non-optional URL without the legacy `isDirectory` flag.
-        self.userConfigFile = home.appending(path: ".config/cmux/cmux.json")
-        self.legacyFallbackFile = home.appending(path: ".config/cmux/settings.json")
+        let directory = Self.configDirectoryRelativePath(bundleIdentifier: bundleIdentifier)
+        self.userConfigFile = home.appending(path: "\(directory)/cmux.json")
+        self.legacyFallbackFile = home.appending(path: "\(directory)/settings.json")
+    }
+
+    /// The config directory relative to the home directory: `.config/dmux`
+    /// for the dmux fork, `.config/cmux` for every cmux build.
+    public static func configDirectoryRelativePath(
+        bundleIdentifier: String? = Bundle.main.bundleIdentifier
+    ) -> String {
+        DmuxIdentity.matches(bundleIdentifier) ? ".config/dmux" : ".config/cmux"
     }
 }

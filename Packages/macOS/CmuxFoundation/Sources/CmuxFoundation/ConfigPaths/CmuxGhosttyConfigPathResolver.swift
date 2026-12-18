@@ -144,9 +144,11 @@ public struct CmuxGhosttyConfigPathResolver {
     }
 
     private func allowsReleaseFallback(_ bundleIdentifier: String) -> Bool {
-        Self.releaseFallbackChannelSuffixes.contains { channelSuffix in
-            matchesChannelBundleIdentifier(bundleIdentifier, channelSuffix: channelSuffix)
-        }
+        // Fork: dmux reads the official cmux config until it saves its own.
+        DmuxIdentity.matches(bundleIdentifier)
+            || Self.releaseFallbackChannelSuffixes.contains { channelSuffix in
+                matchesChannelBundleIdentifier(bundleIdentifier, channelSuffix: channelSuffix)
+            }
     }
 
     private func matchesChannelBundleIdentifier(

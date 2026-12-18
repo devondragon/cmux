@@ -12817,7 +12817,7 @@ struct CMUXCLI {
     /// dev build regardless of bundle id. No running app required: the value is
     /// read/written directly on disk via the store on this no-socket early path.
     private func runWindowDefaultDisplayCommand(commandArgs: [String], jsonOutput: Bool) throws {
-        let store = JSONConfigStore(fileURL: CmuxConfigLocation().userConfigFile)
+        let store = JSONConfigStore(fileURL: CmuxConfigLocation(bundleIdentifier: CLISocketPathResolver.currentAppBundleIdentifier()).userConfigFile)
         let key = SettingCatalog().app.devWindowDisplay
 
         // Bridge the actor-backed store to this synchronous CLI: run the async

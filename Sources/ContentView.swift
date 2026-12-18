@@ -15768,13 +15768,8 @@ struct SidebarFooterButtons: View {
                (showModifierHoldHints && modifierKeyMonitor.isModifierPressed) || isShortcutPopoverPresented {
                 ShortcutDiscoveryButton(isPopoverPresented: $isShortcutPopoverPresented)
             }
-            if shows(.upgrade),
-               SidebarFooterPresentationPolicy.isUpgradeVisible(
-                   isProActive: accountFlow?.planTier?.includesPro == true,
-                   isProStatusKnown: isProStatusKnownForUpgrade
-               ) {
-                SidebarProBadge()
-            }
+            // Fork: no Upgrade badge. dmux is not sold, so the footer never
+            // shows upstream's Pro upsell.
             // The puzzle button opens the extensions browser; it only shows
             // while the experimental Extensions feature is enabled.
             if shows(.extensions), extensionsExperimentalEnabled {

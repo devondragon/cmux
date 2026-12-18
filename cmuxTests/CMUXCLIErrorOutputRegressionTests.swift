@@ -2854,6 +2854,34 @@ import Testing
         #expect(responder.receivedRequests.isEmpty)
     }
 
+    /// The dmux fork runs beside the official cmux app. Its CLI must never
+    /// fall back to the official app's sockets, or `dmux` commands run while
+    /// dmux is down would silently control official cmux instead.
+    @Test func testDmuxCLINeverFallsBackToTheOfficialAppSocket() throws {
+        let home = try makeTemporaryHome()
+        defer { try? FileManager.default.removeItem(at: home) }
+        let stateDirectory = CmuxStateDirectory.url(homeDirectory: home)
+        let officialSocketPath = stateDirectory.appendingPathComponent("cmux.sock", isDirectory: false).path
+
+        let resolver = CLISocketPathResolver(
+            environment: [:],
+            bundleIdentifier: "com.devondragon.dmux",
+            currentUserID: getuid(),
+            inspectSocketPathEntry: { _ in .socket(ownerUserID: getuid()) },
+            socketAcceptsConnections: { $0 == officialSocketPath },
+            stateDirectory: stateDirectory
+        )
+        let resolution = resolver.resolve(
+            requestedPath: "/tmp/cmux-staging-dmux.sock",
+            source: .implicitDefault
+        )
+
+        #expect(resolution.candidatePaths.first == "/tmp/cmux-staging-dmux.sock")
+        #expect(!resolution.candidatePaths.contains(officialSocketPath))
+        #expect(!resolution.candidatePaths.contains(CLISocketPathResolver.legacyDefaultSocketPath))
+        #expect(resolution.selectedPath == nil)
+    }
+
     @Test func testExplicitStableSocketEnvironmentIsNeverReroutedByTaggedCLI() throws {
         let cliPath = try bundledCLIPath()
         let tagSlug = "cli-explicit-stable-\(UUID().uuidString.lowercased())"

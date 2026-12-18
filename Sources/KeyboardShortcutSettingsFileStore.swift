@@ -15,14 +15,13 @@ final class CmuxSettingsFileStore {
     private static let importedManagedDefaultsDefaultsKey = "cmux.settingsFile.importedManagedDefaults.v1"
     fileprivate static let socketPasswordBackupIdentifier = "automation.socketPassword"
 
+    // Fork: both resolve under `~/.config/dmux/` when running as dmux.
     static var defaultPrimaryPath: String {
-        let home = FileManager.default.homeDirectoryForCurrentUser.path
-        return (home as NSString).appendingPathComponent(".config/cmux/cmux.json")
+        CmuxConfigLocation().userConfigFile.path
     }
 
     static var defaultFallbackPath: String? {
-        let home = FileManager.default.homeDirectoryForCurrentUser.path
-        return (home as NSString).appendingPathComponent(".config/cmux/settings.json")
+        CmuxConfigLocation().legacyFallbackFile.path
     }
 
     static var defaultApplicationSupportFallbackPath: String? {
