@@ -314,9 +314,10 @@ struct FileExternalOpenMenu: View {
     private var label: some View {
         switch style {
         case .header:
-            PanelHeaderIconGlyph(systemName: "square.and.arrow.up")
+            // Fork: an "open in app" icon; the Share-style arrow hid what this button does.
+            PanelHeaderIconGlyph(systemName: "arrow.up.forward.app")
         case .chrome:
-            Image(systemName: "square.and.arrow.up")
+            Image(systemName: "arrow.up.forward.app")
                 .cmuxFont(size: 16, weight: .semibold)
                 .foregroundStyle(.secondary)
                 .frame(width: style.buttonSize.width, height: style.buttonSize.height)
@@ -400,7 +401,7 @@ private struct FileExternalOpenHeaderMenuButton: View {
 
     var body: some View {
         Button(action: presentMenu) {
-            PanelHeaderIconGlyph(systemName: "square.and.arrow.up")
+            PanelHeaderIconGlyph(systemName: "arrow.up.forward.app")
         }
         .buttonStyle(.plain)
         .foregroundColor(.secondary)
