@@ -2353,6 +2353,12 @@
           "description": "Default body font family for newly opened markdown viewers. Leave empty for the system markdown font stack.",
           "descriptionKey": "schemaDescriptions.markdown.fontFamily"
         },
+        "externalViewerApp": {
+          "type": "string",
+          "default": "",
+          "description": "Bundle identifier of the app the open button uses for markdown files, for example com.brettterpstra.marked. Leave empty for the macOS default app.",
+          "descriptionKey": "schemaDescriptions.markdown.externalViewerApp"
+        },
         "maxWidth": {
           "type": "integer",
           "minimum": 320,

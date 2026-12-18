@@ -13,6 +13,7 @@ private enum SettingsJSONPathFallbackCatalog {
         "app.preferredEditor",
         "markdown.fontSize",
         "markdown.fontFamily",
+        "markdown.externalViewerApp",
         "markdown.maxWidth",
         "fileEditor.wordWrap",
         "fileEditor.syntaxHighlighting",

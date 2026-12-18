@@ -218,6 +218,7 @@ extension CmuxSettingsFileStore {
         "mobile.browserTunnel.allowOtherHosts",
         "markdown.fontSize",
         "markdown.fontFamily",
+        "markdown.externalViewerApp",
         "markdown.maxWidth",
         "customSidebars.renderer",
         "canvas.paneGap",
