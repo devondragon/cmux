@@ -38,6 +38,9 @@ public struct AppSection: View {
     @State private var globalFontMagnification: DefaultsValueModel<Int>
     @State private var markdownFontSize: DefaultsValueModel<Int>
     @State private var markdownFontFamily: DefaultsValueModel<String>
+    // Fork (DMX-1): the app the open button uses for markdown files.
+    @State private var markdownExternalViewerApp: DefaultsValueModel<String>
+    @State private var markdownViewerAppChoices: [MarkdownViewerAppChoice] = []
     @State private var markdownMaxWidth: DefaultsValueModel<Int>
     @State private var canvasPaneGap: DefaultsValueModel<Int>
     @State private var canvasSnapping: DefaultsValueModel<Bool>
@@ -112,6 +115,7 @@ public struct AppSection: View {
         _globalFontMagnification = State(initialValue: DefaultsValueModel(store: defaultsStore, key: catalog.app.globalFontMagnification))
         _markdownFontSize = State(initialValue: DefaultsValueModel(store: defaultsStore, key: catalog.markdown.fontSize))
         _markdownFontFamily = State(initialValue: DefaultsValueModel(store: defaultsStore, key: catalog.markdown.fontFamily))
+        _markdownExternalViewerApp = State(initialValue: DefaultsValueModel(store: defaultsStore, key: catalog.markdown.externalViewerApp))
         _markdownMaxWidth = State(initialValue: DefaultsValueModel(store: defaultsStore, key: catalog.markdown.maxWidth))
         _canvasPaneGap = State(initialValue: DefaultsValueModel(store: defaultsStore, key: catalog.canvas.paneGap))
         _canvasSnapping = State(initialValue: DefaultsValueModel(store: defaultsStore, key: catalog.canvas.snappingEnabled))
@@ -174,7 +178,7 @@ public struct AppSection: View {
             mainCard
         }
         .task {
-            startSettingsObservation([language, appIcon, placement, inheritDir, minimalMode, keepWorkspaceOpen, firstClick, focusHistoryIncludesPanesAndTabs, equalizeSplitsOnCreate, fileDrop, preferredEditor, openSupported, openMarkdown, globalFontMagnification, markdownFontSize, markdownFontFamily, markdownMaxWidth, canvasPaneGap, canvasSnapping, fileEditorWordWrap, fileEditorSyntaxHighlighting, fileEditorLineNumbers, fileEditorIndentGuides, fileEditorCurrentLineHighlight, fileEditorTabWidth, iMessage, reorder, dockBadge, menuBarOnly, showInMenuBar, paneRing, paneFlash, paneFlashDoubleBlink, paneFlashOnTyping, paneFlashThemeColor, desktopNotifications, agentPermissionPrompt, agentTurnComplete, agentIdleReminder, soundName, soundWhenFocused, soundCommand, customSoundFile, soundOverrides, telemetry, confirmQuit, warnCloseTab, warnCloseAgentSession, warnCloseX, warnCloseWorkspace, warnCloseWindow, hideCloseButton, renameSelects, paletteAllSurfaces])
+            startSettingsObservation([language, appIcon, placement, inheritDir, minimalMode, keepWorkspaceOpen, firstClick, focusHistoryIncludesPanesAndTabs, equalizeSplitsOnCreate, fileDrop, preferredEditor, openSupported, openMarkdown, globalFontMagnification, markdownFontSize, markdownFontFamily, markdownExternalViewerApp, markdownMaxWidth, canvasPaneGap, canvasSnapping, fileEditorWordWrap, fileEditorSyntaxHighlighting, fileEditorLineNumbers, fileEditorIndentGuides, fileEditorCurrentLineHighlight, fileEditorTabWidth, iMessage, reorder, dockBadge, menuBarOnly, showInMenuBar, paneRing, paneFlash, paneFlashDoubleBlink, paneFlashOnTyping, paneFlashThemeColor, desktopNotifications, agentPermissionPrompt, agentTurnComplete, agentIdleReminder, soundName, soundWhenFocused, soundCommand, customSoundFile, soundOverrides, telemetry, confirmQuit, warnCloseTab, warnCloseAgentSession, warnCloseX, warnCloseWorkspace, warnCloseWindow, hideCloseButton, renameSelects, paletteAllSurfaces])
             await soundAgentCache.loadIfNeeded { await hostActions.notificationSoundAgentOptions() }
             if languageAtAppear == nil { languageAtAppear = language.current }; if telemetryAtAppear == nil { telemetryAtAppear = telemetry.current }
         }
@@ -532,6 +536,33 @@ public struct AppSection: View {
                 .textFieldStyle(.roundedBorder)
                 .frame(width: 200)
                 .accessibilityIdentifier("SettingsMarkdownFontFamilyTextField")
+            }
+            SettingsCardDivider()
+
+            // Fork (DMX-1): Markdown Viewer App
+            SettingsCardRow(
+                configurationReview: .json("markdown.externalViewerApp"),
+                String(localized: "settings.app.markdownExternalViewerApp", defaultValue: "Markdown Viewer App"),
+                subtitle: String(localized: "settings.app.markdownExternalViewerApp.subtitle", defaultValue: "App the open button uses for markdown files. System default follows macOS.")
+            ) {
+                Picker("", selection: Binding(get: { markdownExternalViewerApp.current }, set: { markdownExternalViewerApp.set($0) })) {
+                    Text(String(localized: "settings.app.markdownExternalViewerApp.systemDefault", defaultValue: "System default")).tag("")
+                    ForEach(MarkdownViewerAppChoices.pickerChoices(installed: markdownViewerAppChoices, saved: markdownExternalViewerApp.current)) { choice in
+                        if choice.isInstalled {
+                            Text(choice.displayName).tag(choice.bundleIdentifier)
+                        } else {
+                            Text(String(
+                                format: String(localized: "settings.app.markdownExternalViewerApp.notInstalled", defaultValue: "%@ (not installed)"),
+                                choice.displayName
+                            )).tag(choice.bundleIdentifier)
+                        }
+                    }
+                }
+                .labelsHidden()
+                .pickerStyle(.menu)
+                .frame(width: 200)
+                .accessibilityIdentifier("SettingsMarkdownExternalViewerAppPicker")
+                .onAppear { markdownViewerAppChoices = MarkdownViewerAppChoices.liveInstalledChoices() }
             }
             SettingsCardDivider()
 
