@@ -1,5 +1,30 @@
 # cmux agent notes
 
+## Fork notes (devondragon/cmux)
+
+This repository is a personal fork that keeps the cmux 0.x line (pre-2.0) alive.
+These notes take precedence over the upstream rules below wherever they conflict.
+
+- Base all work on `classic`, the default branch. It starts at upstream tag
+  `v0.65.2.2`. Branch from `classic` and open PRs into `classic`.
+- `main` mirrors upstream manaflow-ai/cmux and carries the 2.0 direction. Never
+  merge `main` or `upstream/main` into `classic`, and do not run
+  `scripts/merge-main.sh`, which merges main into the current branch.
+- To take an upstream fix, run `git fetch upstream` and cherry-pick the specific
+  commit onto a branch off `classic`. The `upstream` remote is fetch-only and
+  fetches only `main`.
+- Where tooling takes a base ref, pass `origin/classic` instead of `origin/main`,
+  for example `python3 scripts/verify-local.py --affected origin/classic`.
+- Upstream team process does not apply here: the cmuxterm-hq fleet and its links,
+  `dev-build` and `full-ci` labels, `gh-merge-green`, the review-subagent merge gate,
+  merge freezes, CLA Assistant, searching or crediting upstream PRs, and
+  `cmux notify`. Merging into `classic` is the fork owner's call.
+- Still follow: scoped local verification, tagged dev builds, never touching the
+  running `/Applications/cmux.app`, Swift 6.0 compatibility, localization, the
+  test-wiring rules and the area skills.
+
+## Upstream notes
+
 Keep repo-wide decisions here; procedures belong in [CONTRIBUTING.md](CONTRIBUTING.md),
 [area instructions](#area-instructions) and [task skills](skills/README.md).
 Read the matching skill before changing an area, then only the references needed.
