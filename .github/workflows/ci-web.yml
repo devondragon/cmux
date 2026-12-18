@@ -2624,6 +2624,15 @@ jobs:
         timeout-minutes: 20
         with:
           fetch-depth: 2
+          # A green join still compares results from webviews/ on the merge
+          # parent. Fetch the tools and a directory anchor for that comparison.
+          filter: blob:none
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /.github/actions/
+            /.node-version
+            /scripts/ci/
+            /webviews/package.json
           persist-credentials: false
 
       # Each head shard's artifact in a folder of its own name (no merge-multiple: every shard has the same file names).
@@ -2643,15 +2652,6 @@ jobs:
           # react-apps-check-shard's matrix: the shards this pull request ran (tests/test_webviews_test_history.py).
           HEAD_SHARDS: ${{ needs.web-subarea-scope.outputs.react_shards }}
         run: python3 scripts/ci/webviews_test_history.py heads "$RUNNER_TEMP/head-shards" --matrix "$HEAD_SHARDS" --out "$RUNNER_TEMP/head-results"
-
-      # Every early shard's verdicts (react-apps-base-early): any shard's head reds may be any early shard's files.
-      - name: Download the early base results
-        continue-on-error: true
-        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
-        with:
-          pattern: react-apps-base-early-shard*
-          merge-multiple: true
-          path: ${{ runner.temp }}/base-early
 
       - name: Download the head bundles from R2
         if: ${{ needs.react-apps-head-bundles.outputs.web_bundle_transport == 'r2' }}
@@ -2705,8 +2705,23 @@ jobs:
           else
             reds=unknown
           fi
+          # Unknown results take the complete replay path too. Keep the
+          # checkout at HEAD^1 so the base and any head retry use one clone.
+          if [ "$reds" != 0 ]; then
+            git sparse-checkout disable
+          fi
           echo "head shard reds: $reds"
           echo "reds=$reds" >> "${GITHUB_OUTPUT:-/dev/null}"
+
+      # Every early shard's verdicts (react-apps-base-early): any shard's head reds may be any early shard's files.
+      - name: Download the early base results
+        if: ${{ steps.head.outputs.reds != '0' }}
+        continue-on-error: true
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          pattern: react-apps-base-early-shard*
+          merge-multiple: true
+          path: ${{ runner.temp }}/base-early
 
       # The base's recent push verdicts (the webviews-test-history artifact its newest push
       # uploaded). A test whose verdict flipped by itself there passed this replay by chance
@@ -3098,7 +3113,9 @@ jobs:
       # two); the base replay passed every one. A change with more than 25 is not flaking.
       - name: Check out the head again
         if: ${{ steps.base.outputs.rerun == 'true' }}
-        run: git checkout -q --detach "$GITHUB_SHA"
+        run: |
+          git sparse-checkout disable
+          git checkout -q --detach "$GITHUB_SHA"
 
       - name: Use the head's bun
         if: ${{ steps.base.outputs.rerun == 'true' }}

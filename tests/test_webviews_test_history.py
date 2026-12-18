@@ -1239,6 +1239,53 @@ class SharedBaseReplay(unittest.TestCase):
 
 
 class Workflow(unittest.TestCase):
+    def test_base_materializes_only_for_replay_or_unreadable_results(self):
+        import yaml
+        steps = yaml.safe_load(WORKFLOW.read_text())["jobs"]["react-apps-base-check"]["steps"]
+        by_name = {s["name"]: s for s in steps}
+        checkout = by_name["Checkout the merge commit"]["with"]
+        self.assertEqual(checkout["filter"], "blob:none")
+        self.assertIs(checkout["sparse-checkout-cone-mode"], False)
+        self.assertEqual(by_name["Download the early base results"]["if"], "${{ steps.head.outputs.reds != '0' }}")
+        for data, count in [('{"a.ts": true}', "0"), ('{"a.ts": false}', "1"), ("{", "unknown")]:
+            with self.subTest(count=count), tempfile.TemporaryDirectory() as tmp:
+                root = git_fixture_env.init_repo(Path(tmp) / "repo")
+                env = git_fixture_env.fixture_env(dict(os.environ, RUNNER_TEMP=tmp, GITHUB_OUTPUT=tmp + "/outputs"))
+
+                def git(*args):
+                    return subprocess.check_output(["git", "-c", "user.name=test", "-c", "user.email=test@example.org",
+                                                    *args], cwd=root, env=env, text=True).strip()
+
+                for path in (".node-version", ".github/actions/ci-infra-lay/action.yml", "webviews/package.json",
+                             "webviews/a.ts", "scripts/ci/pin-browser-test-font.sh", "scripts/ci/apt-no-service-restarts.sh",
+                             "scripts/ci/playwright-install.sh", "scripts/ci/compile_preflight.py", "scripts/ci/ci_process_tree.py"):
+                    (root / path).parent.mkdir(parents=True, exist_ok=True)
+                    (root / path).write_text("base")
+                (root / "scripts/ci/webviews_test_results.py").write_bytes(SCRIPT.with_name("webviews_test_results.py").read_bytes())
+                git("add", ".")
+                git("commit", "-qm", "base")
+                base = git("rev-parse", "HEAD")
+                (root / "webviews/a.ts").write_text("head")
+                git("commit", "-qam", "head")
+                env["GITHUB_SHA"] = git("rev-parse", "HEAD")
+                git("sparse-checkout", "set", "--no-cone", *checkout["sparse-checkout"].splitlines())
+                self.assertTrue((root / ".github/actions/ci-infra-lay/action.yml").exists())
+                results = Path(tmp) / "head-results"
+                results.mkdir()
+                (results / "webviews-head-results.json").write_text(data)
+
+                def run(name):
+                    subprocess.run(["bash", "-e", "-c", by_name[name]["run"]], cwd=root, env=env,
+                                   capture_output=True, check=True)
+
+                run("Use the merge parent as the base")
+                self.assertIn("reds=" + count, Path(env["GITHUB_OUTPUT"]).read_text().splitlines())
+                self.assertEqual(git("rev-parse", "HEAD"), base)
+                self.assertTrue((root / "webviews/package.json").exists())
+                self.assertEqual((root / "webviews/a.ts").exists(), count != "0")
+                run("Check out the head again")
+                self.assertEqual((root / "webviews/a.ts").read_text(), "head")
+
     def job(self, name):
         text = WORKFLOW.read_text(encoding="utf-8")
         start = text.index(f"\n  {name}:\n") + 1
