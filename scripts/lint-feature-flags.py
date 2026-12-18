@@ -10,8 +10,9 @@ Enforced rules:
   1. Naming: kebab-case, a type suffix (-release / -experiment /
      -permission), positive phrasing (no not/disable/hidden negations).
   2. Ownership: every flag names an owner.
-  3. Zombie-flag guard: every flag has a reviewBy date (YYYY-MM-DD); a past
-     date fails CI until the flag is removed or consciously extended.
+  3. Review date: every flag has a valid reviewBy date (YYYY-MM-DD). Upstream
+     also fails a flag once that date passes; this fork's `classic` branch
+     keeps upstream's 0.x flags as shipped, so a past date is allowed here.
   4. Safe defaults: every flag declares defaultWhenUnavailable.
   5. Single evaluation site: each key literal appears in at most one
      non-registry source file per surface (web, Swift), so removal is a
@@ -129,7 +130,6 @@ def main() -> int:
         print("lint-feature-flags: no flags declared")
         return 0
 
-    today = datetime.date.today()
     seen: dict[str, str] = {}
     # git grep returns repo-relative paths.
     registries = set(registry_files)
@@ -167,16 +167,11 @@ def main() -> int:
         if not review or not DATE_RE.match(review):
             fail(f"{where}: '{key}' needs reviewBy: YYYY-MM-DD")
         else:
+            # Fork: validate the date but do not fail once it has passed.
             try:
-                review_date = datetime.date.fromisoformat(review)
+                datetime.date.fromisoformat(review)
             except ValueError:
                 fail(f"{where}: '{key}' needs reviewBy: YYYY-MM-DD")
-            else:
-                if review_date < today:
-                    fail(
-                        f"{where}: '{key}' reviewBy {review} has passed — remove the "
-                        "zombie flag or consciously extend the date"
-                    )
         if not flag.get("hasDefault"):
             fail(f"{where}: '{key}' must declare defaultWhenUnavailable")
         if key in retired:
