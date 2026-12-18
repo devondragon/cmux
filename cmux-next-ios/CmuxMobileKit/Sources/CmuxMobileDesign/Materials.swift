@@ -23,15 +23,18 @@ public struct CmuxMobileGlassStyle: Sendable {
     }
 }
 
-extension View {
-    @ViewBuilder
-    public func cmuxMobileSharedBackgroundVisibility(hidden: Bool) -> some View {
+extension ToolbarContent {
+    @ToolbarContentBuilder
+    public func cmuxMobileSharedBackgroundVisibility(hidden: Bool) -> some ToolbarContent {
         if #available(iOS 26, *) {
             self.sharedBackgroundVisibility(hidden ? .hidden : .automatic)
         } else {
             self
         }
     }
+}
+
+extension View {
 
     @ViewBuilder
     public func cmuxMobileGlassContainer<Content: View>(spacing: CGFloat = 0, @ViewBuilder content: @escaping () -> Content) -> some View {
