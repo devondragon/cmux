@@ -211,7 +211,7 @@ public struct WelcomeView: View {
         let apple = BuildCapabilities.current.appleSignIn
         let icon = min(scaledIcon, 28)
         // One container so the rows' glass samples together; spacing 0 keeps them apart.
-        return GlassEffectContainer(spacing: 0) {
+        return cmuxMobileGlassContainer(spacing: 0) {
             VStack(spacing: theme.metrics.ctaWelcomeGap) {
                 if apple {
                     ProviderButton(title: "Continue with Apple", isPrimary: true, isBusy: auth.busyProvider == .apple, signInBusy: auth.isBusy) {

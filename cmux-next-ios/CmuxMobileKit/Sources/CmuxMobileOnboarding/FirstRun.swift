@@ -73,7 +73,7 @@ struct IntroStep: View {
                         .accessibilityHidden(last)
                 }
             }
-            .sharedBackgroundVisibility(pageAfter == nil ? .hidden : .automatic)
+            .cmuxMobileSharedBackgroundVisibility(hidden: pageAfter == nil)
         }
         .toolbarVisibility(.visible, for: .navigationBar)
         #if DEBUG
