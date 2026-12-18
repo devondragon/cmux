@@ -10,8 +10,9 @@ with one click, and the app should be a setting so anyone can pick their own.
 
 The markdown panel header already has an "open externally" button
 (`FileExternalOpenMenu`, `Sources/Panels/FilePreviewPanel.swift`). Clicking it
-opens the file in the macOS default app for the file type; its dropdown lists
-the other apps that can open the file. Its icon (`square.and.arrow.up`) reads as
+pops up a menu: "Open in <macOS default app>" first, then the other apps that
+can open the file and Finder. (Corrected after review: an earlier draft said a
+click opened the default app directly.) Its icon (`square.and.arrow.up`) reads as
 Share, so its purpose is easy to miss.
 
 ## Approaches
@@ -26,10 +27,15 @@ Share, so its purpose is easy to miss.
 
 - New setting `markdown.externalViewerApp`: an app bundle identifier, empty by
   default. Empty means the macOS default app (today's behavior).
-- When set and the app is installed, the button's one click opens markdown
-  files in that app, its tooltip reads "Open in <App name>", and that app is
-  listed first in the dropdown. When the app is not installed, the button falls
-  back to the macOS default.
+- When set and the app is installed, one click on the button opens markdown
+  files in that app directly (decided by Devon after review), its tooltip reads
+  "Open in <App name>", and right-click shows the full menu with that app
+  first. When the app is not installed or not set, the button behaves as
+  today: a click shows the menu with the macOS default first.
+- Other file types keep today's click-for-menu behavior.
+- The setting also applies where dmux opens markdown files in the default app
+  outside the header button (file explorer double-click with the default-app
+  action, and the explorer's "Open in" item).
 - Applies to markdown files wherever the button appears (the markdown panel
   and the file preview panel). Other file types are unaffected.
 - Settings window: a picker listing "System default" and the installed apps

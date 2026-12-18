@@ -542,27 +542,28 @@ public struct AppSection: View {
             // Fork (DMX-1): Markdown Viewer App
             SettingsCardRow(
                 configurationReview: .json("markdown.externalViewerApp"),
-                String(localized: "settings.app.markdownExternalViewerApp", defaultValue: "Markdown Viewer App"),
-                subtitle: String(localized: "settings.app.markdownExternalViewerApp.subtitle", defaultValue: "App the open button uses for markdown files. System default follows macOS.")
+                MarkdownViewerAppText.title,
+                subtitle: MarkdownViewerAppText.subtitle
             ) {
-                Picker("", selection: Binding(get: { markdownExternalViewerApp.current }, set: { markdownExternalViewerApp.set($0) })) {
-                    Text(String(localized: "settings.app.markdownExternalViewerApp.systemDefault", defaultValue: "System default")).tag("")
-                    ForEach(MarkdownViewerAppChoices.pickerChoices(installed: markdownViewerAppChoices, saved: markdownExternalViewerApp.current)) { choice in
-                        if choice.isInstalled {
-                            Text(choice.displayName).tag(choice.bundleIdentifier)
-                        } else {
-                            Text(String(
-                                format: String(localized: "settings.app.markdownExternalViewerApp.notInstalled", defaultValue: "%@ (not installed)"),
-                                choice.displayName
-                            )).tag(choice.bundleIdentifier)
-                        }
+                let savedViewerApp = markdownExternalViewerApp.current.trimmingCharacters(in: .whitespacesAndNewlines)
+                Picker("", selection: Binding(get: { savedViewerApp }, set: { markdownExternalViewerApp.set($0) })) {
+                    Text(MarkdownViewerAppText.systemDefault).tag("")
+                    ForEach(MarkdownViewerAppChoices.pickerChoices(installed: markdownViewerAppChoices, saved: savedViewerApp)) { choice in
+                        Text(choice.isInstalled ? choice.displayName : MarkdownViewerAppText.notInstalled(choice.displayName))
+                            .tag(choice.bundleIdentifier)
                     }
                 }
                 .labelsHidden()
                 .pickerStyle(.menu)
                 .frame(width: 200)
                 .accessibilityIdentifier("SettingsMarkdownExternalViewerAppPicker")
-                .onAppear { markdownViewerAppChoices = MarkdownViewerAppChoices.liveInstalledChoices() }
+                .task {
+                    // Scan installed apps once, off the main thread.
+                    guard markdownViewerAppChoices.isEmpty else { return }
+                    markdownViewerAppChoices = await Task.detached(priority: .utility) {
+                        MarkdownViewerAppChoices.liveInstalledChoices()
+                    }.value
+                }
             }
             SettingsCardDivider()
 

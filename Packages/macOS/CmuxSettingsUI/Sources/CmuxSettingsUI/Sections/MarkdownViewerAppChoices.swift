@@ -15,14 +15,22 @@ struct MarkdownViewerAppChoice: Hashable, Identifiable, Sendable {
 /// "System default" entry.
 enum MarkdownViewerAppChoices {
     /// Installed apps that can open markdown files, deduplicated by bundle
-    /// identifier, sorted by name, without the running app itself.
+    /// identifier, sorted by name, without the running app itself or any cmux
+    /// app (the open button refuses those, matching
+    /// `FileExternalOpenApplicationResolver.shouldIncludeLiveApplication`).
     static func installedChoices(
         from apps: [MarkdownViewerAppChoice],
         excludingBundleIdentifier excluded: String?
     ) -> [MarkdownViewerAppChoice] {
         var seen: Set<String> = []
         return apps
-            .filter { $0.bundleIdentifier != excluded && seen.insert($0.bundleIdentifier).inserted }
+            .filter { app in
+                let lowered = app.bundleIdentifier.lowercased()
+                return app.bundleIdentifier != excluded
+                    && !lowered.hasPrefix("com.cmuxterm.")
+                    && !lowered.hasPrefix("dev.cmux.")
+                    && seen.insert(app.bundleIdentifier).inserted
+            }
             .sorted { $0.displayName.localizedCaseInsensitiveCompare($1.displayName) == .orderedAscending }
     }
 
@@ -36,9 +44,8 @@ enum MarkdownViewerAppChoices {
         return installed + [MarkdownViewerAppChoice(bundleIdentifier: saved, displayName: saved, isInstalled: false)]
     }
 
-    /// The installed markdown apps on this Mac.
-    @MainActor
-    static func liveInstalledChoices(workspace: NSWorkspace = .shared) -> [MarkdownViewerAppChoice] {
+    /// The installed markdown apps on this Mac. Safe off the main thread.
+    nonisolated static func liveInstalledChoices(workspace: NSWorkspace = .shared) -> [MarkdownViewerAppChoice] {
         let markdownType = UTType(filenameExtension: "md") ?? .plainText
         let apps = workspace.urlsForApplications(toOpen: markdownType).compactMap { url -> MarkdownViewerAppChoice? in
             guard let bundle = Bundle(url: url), let bundleIdentifier = bundle.bundleIdentifier else { return nil }
@@ -48,5 +55,36 @@ enum MarkdownViewerAppChoices {
             return MarkdownViewerAppChoice(bundleIdentifier: bundleIdentifier, displayName: name)
         }
         return installedChoices(from: apps, excludingBundleIdentifier: Bundle.main.bundleIdentifier)
+    }
+}
+
+/// Fork (DMX-1): the Markdown Viewer App picker's text. The keys live in this
+/// package's catalog, so every lookup uses ``catalogBundle``; the main bundle
+/// does not carry them.
+enum MarkdownViewerAppText {
+    /// The bundle holding this package's string catalog.
+    static var catalogBundle: Bundle { .module }
+
+    static var title: String {
+        String(localized: "settings.app.markdownExternalViewerApp", defaultValue: "Markdown Viewer App", bundle: catalogBundle)
+    }
+
+    static var subtitle: String {
+        String(
+            localized: "settings.app.markdownExternalViewerApp.subtitle",
+            defaultValue: "App that opens markdown files from the open button and the file explorer. System default follows macOS.",
+            bundle: catalogBundle
+        )
+    }
+
+    static var systemDefault: String {
+        String(localized: "settings.app.markdownExternalViewerApp.systemDefault", defaultValue: "System default", bundle: catalogBundle)
+    }
+
+    static func notInstalled(_ name: String) -> String {
+        String(
+            format: String(localized: "settings.app.markdownExternalViewerApp.notInstalled", defaultValue: "%@ (not installed)", bundle: catalogBundle),
+            name
+        )
     }
 }

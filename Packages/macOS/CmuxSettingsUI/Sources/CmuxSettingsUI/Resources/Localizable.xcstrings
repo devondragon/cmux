@@ -15615,55 +15615,55 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "App the open button uses for markdown files. System default follows macOS."
+            "value": "App that opens markdown files from the open button and the file explorer. System default follows macOS."
           }
         },
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "التطبيق الذي يستخدمه زر الفتح لملفات Markdown. «الافتراضي للنظام» يتبع macOS."
+            "value": "التطبيق الذي يفتح ملفات Markdown من زر الفتح ومستكشف الملفات. «الافتراضي للنظام» يتبع macOS."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "App, die die Öffnen-Taste für Markdown-Dateien verwendet. „Systemstandard“ folgt macOS."
+            "value": "App, die Markdown-Dateien über die Öffnen-Taste und den Datei-Explorer öffnet. „Systemstandard“ folgt macOS."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "App que usa el botón de abrir para los archivos Markdown. «Predeterminada del sistema» sigue a macOS."
+            "value": "App que abre los archivos Markdown desde el botón de abrir y el explorador de archivos. «Predeterminada del sistema» sigue a macOS."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "App utilisée par le bouton d’ouverture pour les fichiers Markdown. « Par défaut du système » suit macOS."
+            "value": "App qui ouvre les fichiers Markdown depuis le bouton d’ouverture et l’explorateur de fichiers. « Par défaut du système » suit macOS."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "開くボタンで Markdown ファイルに使うアプリ。「システムのデフォルト」は macOS の設定に従います。"
+            "value": "開くボタンとファイルエクスプローラーから Markdown ファイルを開くアプリ。「システムのデフォルト」は macOS の設定に従います。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "열기 버튼이 Markdown 파일에 사용하는 앱입니다. 시스템 기본값은 macOS 설정을 따릅니다."
+            "value": "열기 버튼과 파일 탐색기에서 Markdown 파일을 여는 앱입니다. 시스템 기본값은 macOS 설정을 따릅니다."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "打开按钮用于打开 Markdown 文件的 App。“系统默认”跟随 macOS 设置。"
+            "value": "通过打开按钮和文件浏览器打开 Markdown 文件的 App。“系统默认”跟随 macOS 设置。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "開啟按鈕用來開啟 Markdown 檔案的 App。「系統預設」會依照 macOS 設定。"
+            "value": "透過開啟按鈕和檔案瀏覽器開啟 Markdown 檔案的 App。「系統預設」會依照 macOS 設定。"
           }
         }
       }
