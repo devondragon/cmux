@@ -22,6 +22,16 @@ These notes take precedence over the upstream rules below wherever they conflict
 - Still follow: scoped local verification, tagged dev builds, never touching the
   running `/Applications/cmux.app`, Swift 6.0 compatibility, localization, the
   test-wiring rules and the area skills.
+- The fork ships as **dmux** (`com.devondragon.dmux`, see `DmuxIdentity` in
+  CmuxFoundation), installed at `/Applications/dmux.app` beside official cmux.
+  The app treats that id as an isolated, locally built channel: its own socket
+  (`/tmp/cmux-staging-dmux.sock`), no upstream updates, its own settings file
+  (`~/.config/dmux/cmux.json`). Build and install with
+  `scripts/dmux/build-and-install.sh`; import the official app's state once with
+  `scripts/dmux/import-from-cmux.sh`. Never quit or replace the official app or
+  dmux for the user; the scripts refuse to run while they are open.
+- Fork code changes are marked with a `// Fork:` comment. Keep them small and
+  local so upstream cherry-picks apply cleanly.
 
 ## Upstream notes
 
