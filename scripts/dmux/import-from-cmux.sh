@@ -16,7 +16,10 @@
 # The official app's Ghostty config is not copied: dmux reads it until dmux saves
 # its own, so theme and font changes keep applying to both apps.
 #
-# Quit both apps first. Existing dmux files are moved to a timestamped backup.
+# dmux must be closed. The official app can keep running: its session and
+# history files are replaced atomically when saved, so a copy is always whole,
+# and the agent journal is copied with SQLite's online backup. Existing dmux
+# files are moved to a timestamped backup.
 #
 # Usage: scripts/dmux/import-from-cmux.sh [--dry-run]
 set -euo pipefail
@@ -32,7 +35,7 @@ DRY_RUN=0
 case "${1:-}" in
   --dry-run) DRY_RUN=1 ;;
   "") ;;
-  -h|--help) sed -n '2,20p' "$0"; exit 0 ;;
+  -h|--help) sed -n '2,23p' "$0"; exit 0 ;;
   *) echo "error: unknown option $1" >&2; exit 1 ;;
 esac
 
@@ -44,17 +47,15 @@ run() {
   fi
 }
 
-for app_id in "$SRC_ID" "$DST_ID"; do
-  running="$(/usr/bin/osascript -e "application id \"${app_id}\" is running" 2>/dev/null || true)"
-  if [[ "$running" == "true" ]]; then
-    if [[ "$DRY_RUN" -eq 1 ]]; then
-      echo "warning: ${app_id} is running; a real import would stop here." >&2
-    else
-      echo "error: ${app_id} is running. Quit it first so its files are complete." >&2
-      exit 1
-    fi
+running="$(/usr/bin/osascript -e "application id \"${DST_ID}\" is running" 2>/dev/null || true)"
+if [[ "$running" == "true" ]]; then
+  if [[ "$DRY_RUN" -eq 1 ]]; then
+    echo "warning: ${DST_ID} is running; a real import would stop here." >&2
+  else
+    echo "error: ${DST_ID} is running. Quit it first so it does not overwrite the import." >&2
+    exit 1
   fi
-done
+fi
 
 backup_then_copy() {
   local src="$1" dst="$2"
@@ -74,13 +75,24 @@ for pattern in \
   "session-%s-scrollback" \
   "closed-item-history-%s.json" \
   "notification-feed-history-%s.json" \
-  "agent-journal-%s.sqlite3" \
-  "agent-journal-%s.sqlite3-wal" \
-  "agent-journal-%s.sqlite3-shm" \
   "agent-messages-%s.jsonl"; do
   # shellcheck disable=SC2059 # the patterns are the format strings
   backup_then_copy "${SUPPORT}/$(printf "$pattern" "$SRC_ID")" "${SUPPORT}/$(printf "$pattern" "$DST_ID")"
 done
+
+echo "==> Copying the agent journal (SQLite online backup)"
+SRC_JOURNAL="${SUPPORT}/agent-journal-${SRC_ID}.sqlite3"
+DST_JOURNAL="${SUPPORT}/agent-journal-${DST_ID}.sqlite3"
+if [[ -f "$SRC_JOURNAL" ]]; then
+  for suffix in "" "-wal" "-shm"; do
+    if [[ -e "${DST_JOURNAL}${suffix}" ]]; then
+      run /bin/mkdir -p "$BACKUP_DIR"
+      run /bin/mv -f "${DST_JOURNAL}${suffix}" "$BACKUP_DIR/"
+    fi
+  done
+  run /usr/bin/sqlite3 "$SRC_JOURNAL" ".backup '${DST_JOURNAL}'"
+  [[ "$DRY_RUN" -eq 1 ]] || echo "copied $(basename "$SRC_JOURNAL") -> $(basename "$DST_JOURNAL")"
+fi
 
 echo "==> Copying browser history"
 run /bin/mkdir -p "$DST_BUNDLE_DIR"

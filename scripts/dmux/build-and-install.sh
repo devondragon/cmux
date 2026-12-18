@@ -9,7 +9,9 @@
 #   - its own control socket and cmuxd socket
 #   - its own auth URL scheme (dmux://) and the Nightly app icon
 #   - no claim on http/https links, so it never competes to be the default browser
-#   - ad-hoc signature
+#   - ad-hoc signature with no entitlements, like Debug builds: the Release
+#     entitlements include keychain-access-groups, which needs an Apple team
+#     certificate
 #
 # Usage: scripts/dmux/build-and-install.sh [--build-only] [--install-dir DIR]
 set -euo pipefail
@@ -46,6 +48,7 @@ xcodebuild \
   -derivedDataPath "$DERIVED_DATA" \
   ASSETCATALOG_COMPILER_APPICON_NAME="$APP_ICON" \
   CMUX_AUTH_CALLBACK_SCHEME="$AUTH_SCHEME" \
+  CODE_SIGN_ENTITLEMENTS="" \
   build
 
 BUILT_APP="${DERIVED_DATA}/Build/Products/Release/${BUILT_APP_NAME}.app"
