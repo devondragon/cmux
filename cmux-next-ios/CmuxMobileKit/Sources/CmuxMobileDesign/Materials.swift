@@ -24,6 +24,15 @@ public struct CmuxMobileGlassStyle: Sendable {
 }
 
 extension View {
+    @ViewBuilder
+    public func cmuxMobileSafeAreaBar<Content: View>(edge: VerticalEdge, spacing: CGFloat = 0, @ViewBuilder content: @escaping () -> Content) -> some View {
+        if #available(iOS 26, *) {
+            self.safeAreaBar(edge: edge, spacing: spacing) { content() }
+        } else {
+            self.overlay(alignment: edge == .top ? .top : .bottom, content: content)
+        }
+    }
+
     /// Glass circle for floating controls outside toolbars (SPEC 2.4).
     public func cmuxMobileGlassCircle(interactive: Bool = true) -> some View {
         cmuxMobileGlassEffect(interactive ? .regular.interactive() : .regular, in: .circle)

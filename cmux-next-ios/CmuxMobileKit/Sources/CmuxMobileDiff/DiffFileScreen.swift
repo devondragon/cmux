@@ -106,7 +106,7 @@ public struct DiffFileScreen: View {
         // the system's hard scroll edge (`.cmuxMobileScrollEdgeEffect(.hard, for: .top)` on the Viewed note,
         // `topEdgeEffect.style = .hard` on DiffCodeList's collection view),
         // with no material strip or divider drawn by hand.
-        .safeAreaBar(edge: .top, spacing: 0) {
+        .cmuxMobileSafeAreaBar(edge: .top, spacing: 0) {
             VStack(spacing: 0) {
                 stickyHeader(isViewed: isViewed)
                 if searching { findBar(isViewed: isViewed) }
@@ -139,7 +139,11 @@ public struct DiffFileScreen: View {
                     .disabled(isViewed || DiffNavigation.step(starts, from: hunkLine, forward: true) == nil)
                     .accessibilityIdentifier("diff.nextHunk")
             }
-            ToolbarSpacer(.flexible, placement: .bottomBar)
+            if #available(iOS 26, *) {
+                ToolbarSpacer(.flexible, placement: .bottomBar)
+            } else {
+                Spacer()
+            }
             ToolbarItem(placement: .bottomBar) {
                 Button {
                     withAnimation(.cmuxMobileSmooth.unlessReduceMotion) { state.toggleViewed(file) }

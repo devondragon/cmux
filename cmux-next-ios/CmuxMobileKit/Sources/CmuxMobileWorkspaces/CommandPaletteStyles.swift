@@ -375,7 +375,7 @@ struct DetentPaletteSheet: View {
         .frame(maxHeight: .infinity)
         // The field bar over the lists' bottom edge (a bar of the one stable stack, so it keeps
         // its focus as the lists switch), with the system's scroll edge effect under it.
-        .safeAreaBar(edge: .bottom, spacing: 0) {
+        .cmuxMobileSafeAreaBar(edge: .bottom, spacing: 0) {
             VStack(spacing: 8) {
                 PaletteField(query: $query, focus: $focused, scope: scope) {
                     source.pickFirst(source.paletteRows(query, scope: scope))
@@ -533,7 +533,7 @@ extension View {
     @ViewBuilder
     func paletteStyleMenuBar() -> some View {
         #if DEBUG
-        safeAreaBar(edge: .bottom) { PaletteStylePicker().padding(.bottom, 4) }
+        cmuxMobileSafeAreaBar(edge: .bottom) { PaletteStylePicker().padding(.bottom, 4) }
             .cmuxMobileScrollEdgeEffect(.soft, for: .vertical)
         #else
         self
@@ -551,7 +551,7 @@ extension View {
     /// while rows are under an edge; a list at rest at that edge shows none.
     func paletteScrollEdges(top: AnyView? = nil, bottom: AnyView? = nil) -> some View {
         safeAreaBar(edge: .top, spacing: 0) { top ?? AnyView(PaletteEdgeBand()) }
-            .safeAreaBar(edge: .bottom, spacing: 0) { bottom ?? AnyView(PaletteEdgeBand()) }
+        .cmuxMobileSafeAreaBar(edge: .bottom, spacing: 0) { bottom ?? AnyView(PaletteEdgeBand()) }
             .cmuxMobileScrollEdgeEffect(.soft, for: .vertical)
     }
 }

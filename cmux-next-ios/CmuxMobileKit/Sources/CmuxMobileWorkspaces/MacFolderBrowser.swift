@@ -180,7 +180,7 @@ struct MacFolderPage: View {
                     .accessibilityIdentifier("folders.more")
                 }
             }
-            .safeAreaBar(edge: .bottom) { openBar }
+            .cmuxMobileSafeAreaBar(edge: .bottom) { openBar }
             // Reads until it has an answer, again and again with backoff while the page is shown
             // (no Try Again: `MacFolderRetry`); leaving the page cancels it.
             .task(id: showsHidden) { await keepReading() }
