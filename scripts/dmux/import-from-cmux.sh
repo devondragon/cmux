@@ -21,7 +21,10 @@
 # and the agent journal is copied with SQLite's online backup. Existing dmux
 # files are moved to a timestamped backup.
 #
-# Usage: scripts/dmux/import-from-cmux.sh [--dry-run]
+# --settings-only copies only the settings file and preferences, and skips the
+# session, histories, agent journal and browser history.
+#
+# Usage: scripts/dmux/import-from-cmux.sh [--settings-only] [--dry-run]
 set -euo pipefail
 
 SRC_ID="com.cmuxterm.app"
@@ -31,13 +34,17 @@ SRC_BUNDLE_DIR="$HOME/Library/Application Support/${SRC_ID}"
 DST_BUNDLE_DIR="$HOME/Library/Application Support/${DST_ID}"
 BACKUP_DIR="$HOME/Library/Application Support/cmux/dmux-import-backup-$(date +%Y%m%d-%H%M%S)"
 DRY_RUN=0
+SETTINGS_ONLY=0
 
-case "${1:-}" in
-  --dry-run) DRY_RUN=1 ;;
-  "") ;;
-  -h|--help) sed -n '2,23p' "$0"; exit 0 ;;
-  *) echo "error: unknown option $1" >&2; exit 1 ;;
-esac
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --dry-run) DRY_RUN=1 ;;
+    --settings-only) SETTINGS_ONLY=1 ;;
+    -h|--help) sed -n '2,26p' "$0"; exit 0 ;;
+    *) echo "error: unknown option $1" >&2; exit 1 ;;
+  esac
+  shift
+done
 
 run() {
   if [[ "$DRY_RUN" -eq 1 ]]; then
@@ -68,35 +75,39 @@ backup_then_copy() {
   [[ "$DRY_RUN" -eq 1 ]] || echo "copied $(basename "$src") -> $(basename "$dst")"
 }
 
-echo "==> Copying app state in ${SUPPORT}"
-for pattern in \
-  "session-%s.json" \
-  "session-%s-previous.json" \
-  "session-%s-scrollback" \
-  "closed-item-history-%s.json" \
-  "notification-feed-history-%s.json" \
-  "agent-messages-%s.jsonl"; do
-  # shellcheck disable=SC2059 # the patterns are the format strings
-  backup_then_copy "${SUPPORT}/$(printf "$pattern" "$SRC_ID")" "${SUPPORT}/$(printf "$pattern" "$DST_ID")"
-done
-
-echo "==> Copying the agent journal (SQLite online backup)"
-SRC_JOURNAL="${SUPPORT}/agent-journal-${SRC_ID}.sqlite3"
-DST_JOURNAL="${SUPPORT}/agent-journal-${DST_ID}.sqlite3"
-if [[ -f "$SRC_JOURNAL" ]]; then
-  for suffix in "" "-wal" "-shm"; do
-    if [[ -e "${DST_JOURNAL}${suffix}" ]]; then
-      run /bin/mkdir -p "$BACKUP_DIR"
-      run /bin/mv -f "${DST_JOURNAL}${suffix}" "$BACKUP_DIR/"
-    fi
+if [[ "$SETTINGS_ONLY" -eq 0 ]]; then
+  echo "==> Copying app state in ${SUPPORT}"
+  for pattern in \
+    "session-%s.json" \
+    "session-%s-previous.json" \
+    "session-%s-scrollback" \
+    "closed-item-history-%s.json" \
+    "notification-feed-history-%s.json" \
+    "agent-messages-%s.jsonl"; do
+    # shellcheck disable=SC2059 # the patterns are the format strings
+    backup_then_copy "${SUPPORT}/$(printf "$pattern" "$SRC_ID")" "${SUPPORT}/$(printf "$pattern" "$DST_ID")"
   done
-  run /usr/bin/sqlite3 "$SRC_JOURNAL" ".backup '${DST_JOURNAL}'"
-  [[ "$DRY_RUN" -eq 1 ]] || echo "copied $(basename "$SRC_JOURNAL") -> $(basename "$DST_JOURNAL")"
-fi
 
-echo "==> Copying browser history"
-run /bin/mkdir -p "$DST_BUNDLE_DIR"
-backup_then_copy "${SRC_BUNDLE_DIR}/browser_history.json" "${DST_BUNDLE_DIR}/browser_history.json"
+  echo "==> Copying the agent journal (SQLite online backup)"
+  SRC_JOURNAL="${SUPPORT}/agent-journal-${SRC_ID}.sqlite3"
+  DST_JOURNAL="${SUPPORT}/agent-journal-${DST_ID}.sqlite3"
+  if [[ -f "$SRC_JOURNAL" ]]; then
+    for suffix in "" "-wal" "-shm"; do
+      if [[ -e "${DST_JOURNAL}${suffix}" ]]; then
+        run /bin/mkdir -p "$BACKUP_DIR"
+        run /bin/mv -f "${DST_JOURNAL}${suffix}" "$BACKUP_DIR/"
+      fi
+    done
+    run /usr/bin/sqlite3 "$SRC_JOURNAL" ".backup '${DST_JOURNAL}'"
+    [[ "$DRY_RUN" -eq 1 ]] || echo "copied $(basename "$SRC_JOURNAL") -> $(basename "$DST_JOURNAL")"
+  fi
+
+  echo "==> Copying browser history"
+  run /bin/mkdir -p "$DST_BUNDLE_DIR"
+  backup_then_copy "${SRC_BUNDLE_DIR}/browser_history.json" "${DST_BUNDLE_DIR}/browser_history.json"
+else
+  echo "==> Skipping sessions, histories, agent journal and browser history (--settings-only)"
+fi
 
 echo "==> Copying settings file to ~/.config/dmux"
 run /bin/mkdir -p "$HOME/.config/dmux"
@@ -140,4 +151,8 @@ run /usr/bin/defaults write "$DST_ID" sendAnonymousTelemetry -bool false
 if [[ -d "$BACKUP_DIR" ]]; then
   echo "Earlier dmux data was moved to: ${BACKUP_DIR}"
 fi
-echo "Done. Open dmux to see your imported windows and workspaces."
+if [[ "$SETTINGS_ONLY" -eq 1 ]]; then
+  echo "Done. dmux will start with your settings and a fresh session."
+else
+  echo "Done. Open dmux to see your imported windows and workspaces."
+fi
