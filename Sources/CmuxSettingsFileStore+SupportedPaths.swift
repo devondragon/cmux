@@ -218,7 +218,7 @@ extension CmuxSettingsFileStore {
         "mobile.browserTunnel.allowOtherHosts",
         "markdown.fontSize",
         "markdown.fontFamily",
-        "markdown.externalViewerApp",
+        "markdown.externalViewerApp", // Fork (DMX-1)
         "markdown.maxWidth",
         "customSidebars.renderer",
         "canvas.paneGap",

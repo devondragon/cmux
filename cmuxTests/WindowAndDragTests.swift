@@ -3959,6 +3959,28 @@ final class FilePreviewPanelTextSavingTests: XCTestCase {
         XCTAssertEqual(applications.map(\.isDefault), [true])
     }
 
+    // Fork (DMX-1): one click opens the configured app directly; without a
+    // usable configured app the button keeps showing its menu.
+    func testDirectOpenApplicationIsTheConfiguredAppOnly() {
+        let fileURL = URL(fileURLWithPath: "/tmp/cmux-sample.md")
+        let textEditURL = URL(fileURLWithPath: "/System/Applications/TextEdit.app")
+        let markedURL = URL(fileURLWithPath: "/Applications/Marked.app")
+        let dmuxURL = URL(fileURLWithPath: "/Applications/dmux.app")
+        func resolver(preferred: URL?) -> FileExternalOpenApplicationResolver {
+            FileExternalOpenApplicationResolver(
+                defaultApplicationURL: { _ in textEditURL },
+                applicationURLs: { _ in [textEditURL, markedURL] },
+                displayName: { $0.deletingPathExtension().lastPathComponent },
+                shouldIncludeApplication: { $0 != dmuxURL },
+                preferredApplicationURL: { _ in preferred }
+            )
+        }
+
+        XCTAssertEqual(resolver(preferred: markedURL).directOpenApplicationURL(for: fileURL), markedURL)
+        XCTAssertNil(resolver(preferred: nil).directOpenApplicationURL(for: fileURL))
+        XCTAssertNil(resolver(preferred: dmuxURL).directOpenApplicationURL(for: fileURL))
+    }
+
     func testPreferredBundleIdentifierOnlyAppliesToMarkdown() {
         XCTAssertEqual(
             FileExternalOpenApplicationResolver.preferredApplicationBundleIdentifier(forPath: "/a/b.md", configured: " com.x "),
