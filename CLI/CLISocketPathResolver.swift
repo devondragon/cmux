@@ -277,6 +277,16 @@ struct CLISocketPathResolver {
         // tag-specific socket; for the stable CLI it is the primary stable socket.
         candidates.append(ownDefaultPath)
 
+        // Fork: dmux runs beside the official cmux app. Its CLI only ever talks
+        // to dmux, so it never falls back to the official app's sockets.
+        if DmuxIdentity.matches(bundleIdentifier) {
+            candidates.append(contentsOf: readLastSocketPaths(
+                bundleIdentifier: bundleIdentifier,
+                environment: environment
+            ))
+            return candidates
+        }
+
         // A dead dev socket must not strand ambient commands. The stable primary
         // socket is the deterministic machine-wide fallback before any marker.
         candidates.append(resolvedStableDefaultSocketPath)
