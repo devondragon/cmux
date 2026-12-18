@@ -1,0 +1,3 @@
+# Upstream cmux commits dmux has decided not to take.
+# scripts/dmux/find-upstream-fixes.py leaves these out. One SHA per line;
+# add a short reason as a comment after the SHA.
