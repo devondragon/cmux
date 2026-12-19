@@ -337,7 +337,10 @@ final class SidebarAgentUsageCoordinator {
             modelName: snapshot.modelDisplayName,
             contextFraction: snapshot.contextFraction,
             estimatedCostUSD: snapshot.estimatedCost?.usd,
-            costIsLowerBound: snapshot.estimatedCost?.isLowerBound ?? false
+            costIsLowerBound: snapshot.estimatedCost?.isLowerBound ?? false,
+            // Fork: DMX-4 context tokens for the sidebar text.
+            contextTokens: snapshot.contextTokens,
+            contextWindow: snapshot.contextWindow
         )
     }
 }

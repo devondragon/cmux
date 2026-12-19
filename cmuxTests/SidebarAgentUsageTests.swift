@@ -57,7 +57,7 @@ struct SidebarAgentUsageTests {
     // MARK: Formatting
 
     @Test func summaryShowsModelContextPercentAndEstimatedCost() {
-        let formatter = SidebarAgentUsageFormatter(locale: Locale(identifier: "en_US"))
+        let formatter = SidebarAgentUsageFormatter(locale: Locale(identifier: "en_US"), showsCost: true)
         #expect(formatter.summary(for: Self.usage) == "Opus 4.8 · 42% · ~$1.20")
         let partial = SidebarAgentUsage(modelName: "Opus 4.8", contextFraction: nil, estimatedCostUSD: 1.2, costIsLowerBound: true)
         #expect(formatter.summary(for: partial) == "Opus 4.8 · ~$1.20+")
@@ -70,7 +70,7 @@ struct SidebarAgentUsageTests {
     }
 
     @Test func decorationExtendsOnlyTheMatchingAgentEntryAndExplainsTheCost() {
-        let formatter = SidebarAgentUsageFormatter(locale: Locale(identifier: "en_US"))
+        let formatter = SidebarAgentUsageFormatter(locale: Locale(identifier: "en_US"), showsCost: true)
         let claude = Self.statusEntry(key: "claude_code", value: "Running")
         let other = Self.statusEntry(key: "build", value: "Passing")
 
@@ -84,6 +84,48 @@ struct SidebarAgentUsageTests {
         #expect(decorated[0].priority == claude.priority)
         #expect(decorated[1] == other)
         #expect(formatter.decorate([claude], usageByStatusKey: [:]) == [claude])
+    }
+
+    // Fork: DMX-4 context tokens, fill warning color, cost off by default.
+    private static let tokenUsage = SidebarAgentUsage(
+        modelName: "Opus 4.8", contextFraction: 0.42, estimatedCostUSD: 1.2,
+        contextTokens: 420_000, contextWindow: 1_000_000)
+
+    @Test func summaryShowsTokensOfWindowAndPercentWithoutCostByDefault() {
+        let formatter = SidebarAgentUsageFormatter(locale: Locale(identifier: "en_US"))
+        #expect(formatter.summary(for: Self.tokenUsage) == "Opus 4.8 · 420K/1M · 42%")
+    }
+
+    @Test func summaryShowsCostWhenEnabled() {
+        let formatter = SidebarAgentUsageFormatter(locale: Locale(identifier: "en_US"), showsCost: true)
+        #expect(formatter.summary(for: Self.tokenUsage) == "Opus 4.8 · 420K/1M · 42% · ~$1.20")
+    }
+
+    @Test func summaryShowsOnlyTokensWhenWindowIsUnknown() {
+        let formatter = SidebarAgentUsageFormatter(locale: Locale(identifier: "en_US"))
+        let usage = SidebarAgentUsage(modelName: "gpt-6-astra", contextFraction: nil, estimatedCostUSD: nil, contextTokens: 12_345)
+        #expect(formatter.summary(for: usage) == "gpt-6-astra · 12K")
+    }
+
+    @Test func warningColorStartsAtSeventyAndNinetyPercent() {
+        #expect(SidebarAgentUsageFormatter.colorHex(forContextFraction: nil) == nil)
+        #expect(SidebarAgentUsageFormatter.colorHex(forContextFraction: 0.69) == nil)
+        #expect(SidebarAgentUsageFormatter.colorHex(forContextFraction: 0.70) == "#FF9500")
+        #expect(SidebarAgentUsageFormatter.colorHex(forContextFraction: 0.89) == "#FF9500")
+        #expect(SidebarAgentUsageFormatter.colorHex(forContextFraction: 0.90) == "#FF3B30")
+    }
+
+    @Test func decorationColorsEachAgentLineByItsOwnFillAndKeepsWorkState() {
+        let formatter = SidebarAgentUsageFormatter(locale: Locale(identifier: "en_US"))
+        let claude = SidebarStatusEntry(key: "claude_code", value: "Running", color: "#4C8DFF", helpText: "reporter tip", workState: .running)
+        let codex = SidebarStatusEntry(key: "codex", value: "Running", color: "#4C8DFF")
+        let low = SidebarAgentUsage(modelName: "Opus 4.8", contextFraction: 0.2, estimatedCostUSD: 1.2, contextTokens: 200_000, contextWindow: 1_000_000)
+        let high = SidebarAgentUsage(modelName: "gpt-5-codex", contextFraction: 0.93, estimatedCostUSD: nil, contextTokens: 372_000, contextWindow: 400_000)
+        let out = formatter.decorate([claude, codex], usageByStatusKey: ["claude_code": low, "codex": high])
+        #expect(out[0].color == "#4C8DFF")
+        #expect(out[0].workState == .running)
+        #expect(out[0].helpText == "reporter tip")
+        #expect(out[1].color == "#FF3B30")
     }
 
     @Test func settingIsOffByDefaultAndHiddenByHideAllDetails() {
