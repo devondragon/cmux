@@ -47,6 +47,8 @@ enum SidebarWorkspaceDetailDefaults {
     static let showLogKey = sidebar.showLog.userDefaultsKey
     static let showProgressKey = sidebar.showProgress.userDefaultsKey
     static let showAgentUsageKey = sidebar.showAgentUsage.userDefaultsKey
+    // Fork: DMX-4 cost toggle.
+    static let showAgentUsageCostKey = sidebar.showAgentUsageCost.userDefaultsKey
     static let showAgentActivityKey = sidebar.showAgentActivity.userDefaultsKey
     static let showCustomMetadataKey = sidebar.showCustomMetadata.userDefaultsKey
     static let compactAgentStatusKey = sidebar.compactAgentStatus.userDefaultsKey
@@ -60,6 +62,7 @@ enum SidebarWorkspaceDetailDefaults {
     static let showLog = sidebar.showLog.defaultValue
     static let showProgress = sidebar.showProgress.defaultValue
     static let showAgentUsage = sidebar.showAgentUsage.defaultValue
+    static let showAgentUsageCost = sidebar.showAgentUsageCost.defaultValue
     static let showAgentActivity = sidebar.showAgentActivity.defaultValue
     static let showCustomMetadata = sidebar.showCustomMetadata.defaultValue
     static let compactAgentStatus = sidebar.compactAgentStatus.defaultValue
@@ -432,6 +435,11 @@ enum SidebarSettingsFileMapping {
         .init(
             jsonKey: "showAgentUsage",
             defaultsKey: SidebarWorkspaceDetailDefaults.showAgentUsageKey
+        ),
+        // Fork: DMX-4 cost toggle.
+        .init(
+            jsonKey: "showAgentUsageCost",
+            defaultsKey: SidebarWorkspaceDetailDefaults.showAgentUsageCostKey
         ),
         .init(
             jsonKey: "showAgentActivity",

@@ -128,15 +128,21 @@ struct SidebarAgentUsageTests {
         #expect(out[1].color == "#FF3B30")
     }
 
-    @Test func settingIsOffByDefaultAndHiddenByHideAllDetails() {
+    // Fork: DMX-4 turns usage on by default and hides the cost by default.
+    @Test func usageIsOnByDefaultAndHiddenByHideAllDetails() {
         let defaults = UserDefaults(suiteName: "SidebarAgentUsageTests.\(UUID().uuidString)")!
-        #expect(!SidebarTabItemSettingsSnapshot(defaults: defaults).visibleAuxiliaryDetails.showsAgentUsage)
-
-        defaults.set(true, forKey: SidebarWorkspaceDetailDefaults.showAgentUsageKey)
         #expect(SidebarTabItemSettingsSnapshot(defaults: defaults).visibleAuxiliaryDetails.showsAgentUsage)
 
         defaults.set(true, forKey: SidebarCatalogSection().hideAllDetails.userDefaultsKey)
         #expect(!SidebarTabItemSettingsSnapshot(defaults: defaults).visibleAuxiliaryDetails.showsAgentUsage)
+    }
+
+    @Test func costIsHiddenByDefaultAndFollowsItsSetting() {
+        let defaults = UserDefaults(suiteName: "SidebarAgentUsageTests.\(UUID().uuidString)")!
+        #expect(!SidebarWorkspaceDetailSettings(defaults: defaults).showAgentUsageCost)
+        defaults.set(true, forKey: "sidebarShowAgentUsageCost")
+        #expect(SidebarWorkspaceDetailSettings(defaults: defaults).showAgentUsageCost)
+        #expect(SidebarWorkspaceDetailDefaults.showAgentUsageCostKey == "sidebarShowAgentUsageCost")
     }
 
     // MARK: Coordinator

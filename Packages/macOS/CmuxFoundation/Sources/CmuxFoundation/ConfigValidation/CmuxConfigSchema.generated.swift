@@ -1761,9 +1761,14 @@ enum CmuxEmbeddedConfigSchema {
         },
         "showAgentUsage": {
           "type": "boolean",
-          "default": false,
+          "default": true,
           "descriptionKey": "schemaDescriptions.sidebar.showAgentUsage",
           "description": "Append coding-agent usage to the Claude Code or Codex status entry: model and context window used, plus for Claude Code an estimated API cost (main thread and subagents) at published Anthropic list prices. The cost is an estimate, not your subscription bill; batch/priority tiers, partner pricing, fast mode and server-tool fees are not modelled."
+        },
+        "showAgentUsageCost": {
+          "type": "boolean",
+          "default": false,
+          "description": "Add the estimated API list-price cost to agent usage. It is an estimate, not your subscription bill."
         },
         "showAgentActivity": {
           "type": "boolean",
