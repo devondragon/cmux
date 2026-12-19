@@ -18,6 +18,9 @@ struct SidebarAgentUsageFormatter {
     static let warningColorHex = "#FF9500"
     /// Entry color once the context window is at least 90% full.
     static let criticalColorHex = "#FF3B30"
+    /// The color agent reporters give a failed agent; the fill warning never
+    /// replaces it.
+    static let errorColorHex = "#FF453A"
 
     let locale: Locale
     /// Whether the summary includes the estimated API cost
@@ -34,11 +37,13 @@ struct SidebarAgentUsageFormatter {
     }
 
     /// The warning color for a context fill, or `nil` below 70% or when the
-    /// fill is unknown.
+    /// fill is unknown. Compares the whole percent the summary shows, so the
+    /// color starts exactly when the text reads 70% or 90%.
     static func colorHex(forContextFraction fraction: Double?) -> String? {
         guard let fraction else { return nil }
-        if fraction >= 0.9 { return criticalColorHex }
-        if fraction >= 0.7 { return warningColorHex }
+        let percent = (fraction * 100).rounded(.toNearestOrEven)
+        if percent >= 90 { return criticalColorHex }
+        if percent >= 70 { return warningColorHex }
         return nil
     }
 
@@ -55,6 +60,7 @@ struct SidebarAgentUsageFormatter {
     /// omitted; the price is also omitted unless `showsCost` is on.
     func summary(for usage: SidebarAgentUsage) -> String {
         var parts = [usage.modelName]
+        // Fork: DMX-4 token pair before the percent.
         if let tokens = usage.contextTokens {
             let tokenText = compact(tokens)
             parts.append(usage.contextWindow.map { "\(tokenText)/\(compact($0))" } ?? tokenText)
@@ -62,7 +68,7 @@ struct SidebarAgentUsageFormatter {
         if let fraction = usage.contextFraction {
             parts.append(fraction.formatted(.percent.precision(.fractionLength(0)).locale(locale)))
         }
-        if showsCost, let cost = usage.estimatedCostUSD {
+        if showsCost, let cost = usage.estimatedCostUSD { // Fork: DMX-4 optional cost
             let costText = cost.formatted(.currency(code: "USD").precision(.fractionLength(2)).locale(locale))
             // The tilde marks the figure as an estimate, the plus a lower bound.
             parts.append(usage.costIsLowerBound
@@ -94,7 +100,10 @@ struct SidebarAgentUsageFormatter {
                 key: entry.key,
                 value: entry.value + Self.separator + summary(for: usage),
                 icon: entry.icon,
-                color: Self.colorHex(forContextFraction: usage.contextFraction) ?? entry.color,
+                // Fork: DMX-4 fill warning color, except over a failed agent's color.
+                color: entry.color?.uppercased() == Self.errorColorHex
+                    ? entry.color
+                    : Self.colorHex(forContextFraction: usage.contextFraction) ?? entry.color,
                 url: entry.url,
                 priority: entry.priority,
                 format: entry.format,

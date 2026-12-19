@@ -68,7 +68,7 @@ public struct SidebarSection: View {
         _showProgress = State(initialValue: DefaultsValueModel(store: defaultsStore, key: catalog.sidebar.showProgress))
         _showAgentActivity = State(initialValue: DefaultsValueModel(store: defaultsStore, key: catalog.sidebar.showAgentActivity))
         _showAgentUsage = State(initialValue: DefaultsValueModel(store: defaultsStore, key: catalog.sidebar.showAgentUsage))
-        _showAgentUsageCost = State(initialValue: DefaultsValueModel(store: defaultsStore, key: catalog.sidebar.showAgentUsageCost))
+        _showAgentUsageCost = State(initialValue: DefaultsValueModel(store: defaultsStore, key: catalog.sidebar.showAgentUsageCost)) // Fork: DMX-4
         _loadingSpinnerPosition = State(initialValue: DefaultsValueModel(store: defaultsStore, key: catalog.sidebar.loadingSpinnerPosition))
         _notificationBadgePosition = State(initialValue: DefaultsValueModel(store: defaultsStore, key: catalog.sidebar.notificationBadgePosition))
         _showMetadata = State(initialValue: DefaultsValueModel(store: defaultsStore, key: catalog.sidebar.showCustomMetadata))
@@ -108,7 +108,7 @@ public struct SidebarSection: View {
             prLinks,
             portLinks,
             showSSH, showPorts, showLog,
-            showProgress, showAgentActivity, showAgentUsage, showAgentUsageCost,
+            showProgress, showAgentActivity, showAgentUsage, showAgentUsageCost, // Fork: DMX-4 cost
             loadingSpinnerPosition,
             notificationBadgePosition,
             showMetadata,

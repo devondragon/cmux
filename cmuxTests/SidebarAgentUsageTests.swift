@@ -128,6 +128,30 @@ struct SidebarAgentUsageTests {
         #expect(out[1].color == "#FF3B30")
     }
 
+    // Fork: DMX-4 review fixes.
+    @Test func colorFollowsTheRoundedPercentShown() {
+        #expect(SidebarAgentUsageFormatter.colorHex(forContextFraction: 0.6949) == nil)
+        #expect(SidebarAgentUsageFormatter.colorHex(forContextFraction: 0.6951) == "#FF9500")
+        #expect(SidebarAgentUsageFormatter.colorHex(forContextFraction: 0.8951) == "#FF3B30")
+    }
+
+    @Test func errorColorIsNotReplacedByTheFillWarning() {
+        let formatter = SidebarAgentUsageFormatter(locale: Locale(identifier: "en_US"))
+        let failed = SidebarStatusEntry(key: "codex", value: "Error", color: "#FF453A")
+        let usage = SidebarAgentUsage(modelName: "gpt-5-codex", contextFraction: 0.8, estimatedCostUSD: nil, contextTokens: 320_000, contextWindow: 400_000)
+        #expect(formatter.decorate([failed], usageByStatusKey: ["codex": usage])[0].color == "#FF453A")
+    }
+
+    @Test func costSettingChangesTheRowPresentationKey() {
+        let defaults = UserDefaults(suiteName: "SidebarAgentUsageTests.\(UUID().uuidString)")!
+        let off = SidebarWorkspaceSnapshotFactory.presentationKey(
+            settings: SidebarTabItemSettingsSnapshot(defaults: defaults), showsAgentActivity: true, customColorHex: nil)
+        defaults.set(true, forKey: "sidebarShowAgentUsageCost")
+        let on = SidebarWorkspaceSnapshotFactory.presentationKey(
+            settings: SidebarTabItemSettingsSnapshot(defaults: defaults), showsAgentActivity: true, customColorHex: nil)
+        #expect(off != on)
+    }
+
     // Fork: DMX-4 turns usage on by default and hides the cost by default.
     @Test func usageIsOnByDefaultAndHiddenByHideAllDetails() {
         let defaults = UserDefaults(suiteName: "SidebarAgentUsageTests.\(UUID().uuidString)")!

@@ -4,7 +4,8 @@ import CmuxSettings
 import CmuxSidebar
 import Foundation
 
-/// Keeps the opt-in sidebar agent usage (`sidebar.showAgentUsage`) current.
+/// Keeps the sidebar agent usage (`sidebar.showAgentUsage`, on by default in
+/// dmux) current.
 ///
 /// Every accepted Claude Code / Codex hook event updates a lightweight
 /// per-session record (workspace, transcript path, last activity); no I/O.

@@ -44,6 +44,7 @@ extension SidebarSection {
         }
         .disabled(hideAll.current || !showMetadata.current)
         SettingsCardDivider()
+        // Fork: DMX-4 cost toggle.
         SettingsCardRow(
             configurationReview: .json("sidebar.showAgentUsageCost"),
             SidebarAgentUsageText.costTitle,

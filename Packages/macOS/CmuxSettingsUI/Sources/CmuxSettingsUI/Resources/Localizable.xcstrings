@@ -15745,7 +15745,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Fügt den Statuseinträgen von Claude Code und Codex das Modell und die Auslastung des Kontextfensters hinzu. Die Zeile wird ab 70 Prozent Auslastung gelb und ab 90 Prozent rot."
+            "value": "Fügt den Statuseinträgen von Claude Code und Codex das Modell und die Auslastung des Kontextfensters hinzu. Die Zeile wird ab 70 Prozent Auslastung orange und ab 90 Prozent rot."
           }
         },
         "es": {

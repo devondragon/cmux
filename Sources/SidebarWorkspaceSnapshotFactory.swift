@@ -245,7 +245,8 @@ struct SidebarWorkspaceSnapshotFactory {
             visibleAuxiliaryDetails: settings.visibleAuxiliaryDetails,
             customColorHex: customColorHex,
             hasManualCustomColor: hasManualCustomColor,
-            hostTitleSuffix: hostTitleSuffix
+            hostTitleSuffix: hostTitleSuffix,
+            showsAgentUsageCost: settings.details.showAgentUsageCost // Fork: DMX-4
         )
     }
 
