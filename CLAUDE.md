@@ -10,9 +10,11 @@ These notes take precedence over the upstream rules below wherever they conflict
 - `main` mirrors upstream manaflow-ai/cmux and carries the 2.0 direction. Never
   merge `main` or `upstream/main` into `classic`, and do not run
   `scripts/merge-main.sh`, which merges main into the current branch.
-- To take an upstream fix, run `git fetch upstream` and cherry-pick the specific
-  commit onto a branch off `classic`. The `upstream` remote is fetch-only and
-  fetches only `main`.
+- To take an upstream fix, run `scripts/dmux/find-upstream-fixes.py` to list
+  candidates and whether each applies cleanly, then `git cherry-pick -x <sha>`
+  onto a branch off `classic`. Record fixes you decide not to take in
+  `scripts/dmux/upstream-skipped.txt`. The `upstream` remote is fetch-only and
+  fetches only `main`. Test: `python3 tests/test_dmux_find_upstream_fixes.py`.
 - Where tooling takes a base ref, pass `origin/classic` instead of `origin/main`,
   for example `python3 scripts/verify-local.py --affected origin/classic`.
 - Upstream team process does not apply here: the cmuxterm-hq fleet and its links,
