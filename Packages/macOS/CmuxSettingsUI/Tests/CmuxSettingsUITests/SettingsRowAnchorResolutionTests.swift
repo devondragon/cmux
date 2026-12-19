@@ -136,6 +136,7 @@ struct SettingsRowAnchorResolutionTests {
         "sidebar.notificationMessageLineLimit",
         "sidebar.showAgentActivity",
         "sidebar.showAgentUsage",
+        "sidebar.showAgentUsageCost", // Fork: DMX-4
         "sidebar.loadingSpinnerPosition",
         "sidebar.notificationBadgePosition",
         "sidebar.showPorts",

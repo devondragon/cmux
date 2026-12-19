@@ -180,7 +180,8 @@ struct SidebarWorkspaceSnapshotFactory {
             // carry no usage text because they are no longer rows.
             metadataEntries: detailVisibility.showsMetadata
                 ? (detailVisibility.showsAgentUsage
-                    ? SidebarAgentUsageFormatter().decorate(
+                    // Fork: DMX-4 cost follows sidebar.showAgentUsageCost.
+                    ? SidebarAgentUsageFormatter(showsCost: settings.details.showAgentUsageCost).decorate(
                         statusEntries.rows,
                         usageByStatusKey: workspace.sidebarMetadata.agentUsageByStatusKey
                     )
@@ -244,7 +245,8 @@ struct SidebarWorkspaceSnapshotFactory {
             visibleAuxiliaryDetails: settings.visibleAuxiliaryDetails,
             customColorHex: customColorHex,
             hasManualCustomColor: hasManualCustomColor,
-            hostTitleSuffix: hostTitleSuffix
+            hostTitleSuffix: hostTitleSuffix,
+            showsAgentUsageCost: settings.details.showAgentUsageCost // Fork: DMX-4
         )
     }
 
