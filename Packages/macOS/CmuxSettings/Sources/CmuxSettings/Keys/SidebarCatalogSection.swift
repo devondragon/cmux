@@ -147,13 +147,23 @@ public struct SidebarCatalogSection: SettingCatalogSection {
     )
 
     /// Whether sidebar workspace rows append coding-agent usage (model,
-    /// context-window percentage, estimated API cost) to the agent status
-    /// entry (`sidebar.showAgentUsage`). Defaults to off: sampling reads the
-    /// agent transcript off the main actor after hook events.
+    /// context-window fill, optionally an estimated API cost) to the agent
+    /// status entry (`sidebar.showAgentUsage`). Sampling reads the agent
+    /// transcript off the main actor after hook events.
+    // Fork: DMX-4 defaults this to on in dmux.
     public let showAgentUsage = DefaultsKey<Bool>(
         id: "sidebar.showAgentUsage",
-        defaultValue: false,
+        defaultValue: true,
         userDefaultsKey: "sidebarShowAgentUsage"
+    )
+
+    // Fork: DMX-4 makes the cost estimate optional.
+    /// Whether the agent usage text includes the estimated API list-price
+    /// cost (`sidebar.showAgentUsageCost`). Defaults to off.
+    public let showAgentUsageCost = DefaultsKey<Bool>(
+        id: "sidebar.showAgentUsageCost",
+        defaultValue: false,
+        userDefaultsKey: "sidebarShowAgentUsageCost"
     )
 
     /// Whether sidebar workspace rows show the loading spinner for running

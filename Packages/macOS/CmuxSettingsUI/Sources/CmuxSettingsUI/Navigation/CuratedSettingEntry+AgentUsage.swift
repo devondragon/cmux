@@ -2,17 +2,28 @@ import CmuxSettings
 import Foundation
 
 extension Array where Element == CuratedSettingEntry {
-    /// Search entries for the opt-in sidebar agent-usage row
-    /// (`sidebar.showAgentUsage`), appended to ``cmuxDefault(catalog:)``.
+    /// Search entries for the sidebar agent-usage rows
+    /// (`sidebar.showAgentUsage`, `sidebar.showAgentUsageCost`), appended to
+    /// ``cmuxDefault(catalog:)``.
     static var sidebarAgentUsageEntries: [CuratedSettingEntry] {
         [
             .init(
                 section: .sidebarAppearance,
                 id: "show-agent-usage",
                 title: String(localized: "settings.app.showAgentUsage", defaultValue: "Show Agent Usage in Sidebar"),
-                detailText: String(localized: "settings.app.showAgentUsage.subtitle", defaultValue: "Append the model and context window used to Claude Code and Codex status entries, plus an estimated API cost for Claude Code. The cost is an API list-price estimate, not your subscription bill."),
+                // Fork: DMX-4 subtitle describes context fill, not cost.
+                detailText: SidebarAgentUsageText.usageSubtitle,
                 paths: ["sidebar.showAgentUsage"],
-                synonyms: "sidebar.showAgentUsage agent usage model context window tokens percent cost price estimate spend claude codex"
+                synonyms: "sidebar.showAgentUsage agent usage model context window tokens percent claude codex"
+            ),
+            // Fork: DMX-4 cost toggle.
+            .init(
+                section: .sidebarAppearance,
+                id: "show-agent-usage-cost",
+                title: SidebarAgentUsageText.costTitle,
+                detailText: SidebarAgentUsageText.costSubtitle,
+                paths: ["sidebar.showAgentUsageCost"],
+                synonyms: "sidebar.showAgentUsageCost agent usage cost price estimate spend dollars claude"
             ),
         ]
     }

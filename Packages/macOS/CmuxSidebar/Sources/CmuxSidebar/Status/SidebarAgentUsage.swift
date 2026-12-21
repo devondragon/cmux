@@ -18,17 +18,27 @@ public struct SidebarAgentUsage: Equatable, Sendable {
     /// `true` when part of the usage could not be priced, so the real cost
     /// is higher than ``estimatedCostUSD``.
     public let costIsLowerBound: Bool
+    // Fork: DMX-4 shows context fill as tokens of the window.
+    /// Tokens in the context window as of the latest request, or `nil` when
+    /// the reporter did not supply them.
+    public let contextTokens: Int?
+    /// The context window size in tokens, or `nil` when unknown.
+    public let contextWindow: Int?
 
     /// Creates a usage value.
     public init(
         modelName: String,
         contextFraction: Double?,
         estimatedCostUSD: Double?,
-        costIsLowerBound: Bool = false
+        costIsLowerBound: Bool = false,
+        contextTokens: Int? = nil,
+        contextWindow: Int? = nil
     ) {
         self.modelName = modelName
         self.contextFraction = contextFraction
         self.estimatedCostUSD = estimatedCostUSD
         self.costIsLowerBound = costIsLowerBound
+        self.contextTokens = contextTokens
+        self.contextWindow = contextWindow
     }
 }

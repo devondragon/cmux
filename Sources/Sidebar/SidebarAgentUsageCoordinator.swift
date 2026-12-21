@@ -4,7 +4,8 @@ import CmuxSettings
 import CmuxSidebar
 import Foundation
 
-/// Keeps the opt-in sidebar agent usage (`sidebar.showAgentUsage`) current.
+/// Keeps the sidebar agent usage (`sidebar.showAgentUsage`, on by default in
+/// dmux) current.
 ///
 /// Every accepted Claude Code / Codex hook event updates a lightweight
 /// per-session record (workspace, transcript path, last activity); no I/O.
@@ -337,7 +338,10 @@ final class SidebarAgentUsageCoordinator {
             modelName: snapshot.modelDisplayName,
             contextFraction: snapshot.contextFraction,
             estimatedCostUSD: snapshot.estimatedCost?.usd,
-            costIsLowerBound: snapshot.estimatedCost?.isLowerBound ?? false
+            costIsLowerBound: snapshot.estimatedCost?.isLowerBound ?? false,
+            // Fork: DMX-4 context tokens for the sidebar text.
+            contextTokens: snapshot.contextTokens,
+            contextWindow: snapshot.contextWindow
         )
     }
 }

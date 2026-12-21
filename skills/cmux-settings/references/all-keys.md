@@ -141,7 +141,8 @@ Sidebar content and metadata visibility from Settings > Sidebar.
 | `sidebar.showPorts` | boolean | `true` | Show listening ports. |
 | `sidebar.showLog` | boolean | `true` | Show recent log snippets. |
 | `sidebar.showProgress` | boolean | `true` | Show progress indicators. |
-| `sidebar.showAgentUsage` | boolean | `false` | Append coding-agent usage to the Claude Code or Codex status entry: model and context window used, plus for Claude Code an estimated API cost (main thread and subagents) at published Anthropic list prices. The cost is an estimate, not your subscription bill; batch/priority tiers, partner pricing, fast mode and server-tool fees are not modelled. |
+| `sidebar.showAgentUsage` | boolean | `true` | Append coding-agent usage to the Claude Code or Codex status entry: model and context window used. The line turns amber at 70 percent and red at 90 percent. The estimated API cost is shown only when sidebar.showAgentUsageCost is on. |
+| `sidebar.showAgentUsageCost` | boolean | `false` | Add the estimated API list-price cost to agent usage. It is an estimate, not your subscription bill. |
 | `sidebar.showCustomMetadata` | boolean | `true` | Show custom metadata pills. |
 | `sidebar.compactAgentStatus` | boolean | `false` | Fold a workspace's agent status, branch, pull request and unread rows into one colored icon before the title, with the details in its tooltip. Rows you added yourself keep their lines. |
 | `sidebar.compactStatusIcons` | object | `{}` | SF Symbol names that replace the compactAgentStatus glyph for each state, for example {"terminal": "apple.terminal", "needsInput": "hand.raised.fill"}. Unset states keep the built-in symbol, and a name that does not render falls back to it. |
@@ -256,6 +257,7 @@ Built-in Markdown viewer settings from Settings > App.
 | `markdown.fontSize` | integer (8–96) | `15` | Default body font size, in points, for newly opened Markdown viewers. Zoom a viewer live with Cmd-+ / Cmd-- / Cmd-0. |
 | `markdown.fontFamily` | string | `""` | Default body font family for newly opened Markdown viewers. Leave empty for the system Markdown font stack. |
 | `markdown.maxWidth` | integer (320–2400) | `980` | Default maximum reading column width, in CSS pixels, for newly opened Markdown viewers. |
+| `markdown.externalViewerApp` | string | `""` | Bundle identifier of the app the open button uses for markdown files, for example com.brettterpstra.marked. Leave empty for the macOS default app. |
 
 ## fileEditor
 

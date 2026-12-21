@@ -38,8 +38,8 @@ public struct SidebarWorkspaceAuxiliaryDetailVisibility: Equatable, Sendable {
 
     /// Creates a visibility value with each row's flag as given.
     ///
-    /// `showsAgentUsage` defaults to `false` because agent usage is an
-    /// opt-in detail (`sidebar.showAgentUsage`).
+    /// `showsAgentUsage` defaults to `false` here; callers pass the resolved
+    /// `sidebar.showAgentUsage` setting (Fork: on by default in dmux).
     public init(
         showsMetadata: Bool,
         showsLog: Bool,

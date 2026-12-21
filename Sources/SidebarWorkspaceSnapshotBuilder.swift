@@ -24,6 +24,9 @@ struct SidebarWorkspaceSnapshotBuilder {
         // Host named after a colliding title (beta). Part of the key because it depends on the other
         // workspaces' titles, so a rename elsewhere must rebuild this row's cached snapshot.
         var hostTitleSuffix: String? = nil
+        // Fork: DMX-4 the cost setting changes agent usage text, so a toggle
+        // must rebuild cached rows.
+        var showsAgentUsageCost = false
     }
 
     struct VerticalBranchDirectoryLine: Equatable {

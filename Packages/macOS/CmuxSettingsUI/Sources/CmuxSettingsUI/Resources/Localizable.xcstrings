@@ -15726,6 +15726,183 @@
           }
         }
       }
+    },
+    "settings.app.showAgentUsage.contextSubtitle": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Append the model and how full the context window is to Claude Code and Codex status entries. The line turns amber at 70 percent full and red at 90 percent."
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يضيف النموذج ومدى امتلاء نافذة السياق إلى إدخالات حالة Claude Code وCodex. يتحول السطر إلى اللون الكهرماني عند امتلاء 70 بالمئة وإلى الأحمر عند 90 بالمئة."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fügt den Statuseinträgen von Claude Code und Codex das Modell und die Auslastung des Kontextfensters hinzu. Die Zeile wird ab 70 Prozent Auslastung orange und ab 90 Prozent rot."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Añade el modelo y el nivel de llenado de la ventana de contexto a las entradas de estado de Claude Code y Codex. La línea se vuelve ámbar al 70 por ciento y roja al 90 por ciento."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajoute le modèle et le taux de remplissage de la fenêtre de contexte aux entrées d’état de Claude Code et Codex. La ligne passe à l’orange à 70 pour cent et au rouge à 90 pour cent."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude Code と Codex のステータス項目に、モデルとコンテキストウィンドウの使用量を追加します。使用量が 70 パーセントに達すると行が琥珀色に、90 パーセントに達すると赤色になります。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude Code 및 Codex 상태 항목에 모델과 컨텍스트 창 사용량을 덧붙입니다. 사용량이 70퍼센트에 이르면 줄이 주황색으로, 90퍼센트에 이르면 빨간색으로 바뀝니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 Claude Code 和 Codex 的状态条目后附加模型及上下文窗口的占用情况。占用达到 70％ 时该行变为琥珀色，达到 90％ 时变为红色。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 Claude Code 與 Codex 的狀態項目後附加模型及上下文視窗的使用量。使用量達 70％ 時該行轉為琥珀色，達 90％ 時轉為紅色。"
+          }
+        }
+      }
+    },
+    "settings.app.showAgentUsageCost": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show Estimated Cost"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إظهار التكلفة التقديرية"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geschätzte Kosten anzeigen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mostrar coste estimado"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Afficher le coût estimé"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "推定コストを表示"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "예상 비용 표시"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "显示估计费用"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "顯示估計費用"
+          }
+        }
+      }
+    },
+    "settings.app.showAgentUsageCost.subtitle": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add an API list-price cost estimate for Claude Code. It is not your subscription bill."
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يضيف تقديرًا للتكلفة وفق أسعار قائمة API لـ Claude Code. هذا ليس فاتورة اشتراكك."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fügt für Claude Code eine Kostenschätzung nach API-Listenpreisen hinzu. Das ist nicht deine Abo-Rechnung."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Añade una estimación del coste según los precios de lista de la API para Claude Code. No es la factura de tu suscripción."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajoute une estimation du coût au prix catalogue de l’API pour Claude Code. Ce n’est pas votre facture d’abonnement."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude Code について、API の定価に基づく推定コストを追加します。サブスクリプションの請求額ではありません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude Code에 대해 API 정가 기준 예상 비용을 추가합니다. 구독 요금 청구서가 아닙니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "为 Claude Code 添加按 API 标价估算的费用。这不是你的订阅账单。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "為 Claude Code 加入依 API 牌價估算的費用。這不是你的訂閱帳單。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
