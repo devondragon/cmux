@@ -6252,31 +6252,31 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No agent activity for %lld minutes"
+            "value": "No agent activity for %lld min"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Seit %lld Minuten keine Agentenaktivität"
+            "value": "Seit %lld Min. keine Agentenaktivität"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Aucune activité de l’agent depuis %lld minutes"
+            "value": "Aucune activité de l’agent depuis %lld min"
           }
         },
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "لا يوجد نشاط للوكيل منذ %lld دقيقة"
+            "value": "لا يوجد نشاط للوكيل منذ %lld د"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sin actividad del agente desde hace %lld minutos"
+            "value": "Sin actividad del agente desde hace %lld min"
           }
         },
         "zh-Hant": {

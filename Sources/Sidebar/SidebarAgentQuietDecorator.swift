@@ -19,8 +19,7 @@ enum SidebarAgentQuietDecorator {
     ) -> [SidebarStatusEntry] {
         guard !quietMinutesByStatusKey.isEmpty else { return entries }
         return entries.map { entry in
-            guard let minutes = quietMinutesByStatusKey[entry.key],
-                  entry.workState == nil || entry.workState == .running else { return entry }
+            guard let minutes = quietMinutesByStatusKey[entry.key], isRunningEntry(entry) else { return entry }
             let keepsErrorColor = entry.color?.uppercased() == SidebarAgentUsageFormatter.errorColorHex
             return SidebarStatusEntry(
                 key: entry.key,
@@ -34,6 +33,17 @@ enum SidebarAgentQuietDecorator {
                 helpText: entry.helpText,
                 workState: entry.workState
             )
+        }
+    }
+
+    /// Claude Code marks its running entry with a work state. Codex and other
+    /// agents set "Running" with the bolt icon and no work state; their
+    /// "Needs input" and idle entries use other icons.
+    private static func isRunningEntry(_ entry: SidebarStatusEntry) -> Bool {
+        switch entry.workState {
+        case .running?: return true
+        case nil: return entry.icon == "bolt.fill"
+        default: return false
         }
     }
 

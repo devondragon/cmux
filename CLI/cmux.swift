@@ -32550,11 +32550,50 @@ struct CMUXCLI {
             )
             printClaudeHookAck()
 
+        case "post-tool-use":
+            // Fork: DMX-5. A tool call's end, on success or failure, journaled
+            // as an observation for the sidebar quiet-agent clock. It asserts
+            // no phase, sets no status and makes no Feed item; its tool-call ID
+            // pairs it with the PreToolUse that opened the call.
+            telemetry.breadcrumb("claude-hook.post-tool-use")
+            didSendFeedTelemetry = true
+            let mappedSession = parsedInput.sessionId.flatMap { try? sessionStore.lookup(sessionId: $0) }
+            var postToolUseRouting = hookRouting
+            postToolUseRouting.allowsPidProbe = false
+            guard let resolvedTarget = try resolveClaudeHookDeliveryTarget(
+                mappedSession: mappedSession,
+                routing: postToolUseRouting,
+                client: client
+            ), resolvedTarget.isAuthoritative, mappedSession?.turnSettled != true else {
+                telemetry.breadcrumb("claude-hook.post-tool-use.skipped")
+                printClaudeHookAck()
+                return
+            }
+            emitAgentJournalEvent(
+                client: client,
+                kind: .stateChanged,
+                source: "claude",
+                agentKey: Self.claudeCodeStatusKey,
+                sessionId: parsedInput.sessionId,
+                workspaceId: resolvedTarget.workspaceId,
+                surfaceId: resolvedTarget.surfaceId,
+                isSubagent: nestedAgentSessionDetected(
+                    currentAgentPID: liveClaudePID(mapped: mappedSession),
+                    env: ProcessInfo.processInfo.environment
+                ),
+                nativeEvent: reportedHookEventName(from: parsedInput) ?? "PostToolUse",
+                attention: Self.semanticAttentionContext(parsedInput.rawObject),
+                occurredAtMs: Self.semanticOccurredAtMs(parsedInput.rawObject),
+                store: sessionStore,
+                telemetry: telemetry
+            )
+            printClaudeHookAck()
+
         case "help", "--help", "-h":
             telemetry.breadcrumb("claude-hook.help")
             print(
                 """
-                cmux claude-hook <session-start|stop|session-end|notification|push-notification|prompt-submit|pre-tool-use> [--workspace <id|index>] [--surface <id|index>]
+                cmux claude-hook <session-start|stop|session-end|notification|push-notification|prompt-submit|pre-tool-use|post-tool-use> [--workspace <id|index>] [--surface <id|index>]
                 """
             )
 
@@ -42002,6 +42041,13 @@ export default {
         event["_opencode_request_id"] = "\(source)-\(sessionId)-\(hookEventName)-\(Int(Date().timeIntervalSince1970 * 1000))"
         if let agentID = firstString(in: fallbackObject, keys: ["agent_id", "agentId"]) {
             event["agent_id"] = agentID
+        }
+        // Fork: DMX-5. A tool event's copy carries its tool-call ID, so the app
+        // pairs it with the journaled start and end instead of falling back to
+        // a subagent's agent_id.
+        if ["PreToolUse", "PostToolUse", "PostToolUseFailure"].contains(hookEventName),
+           let toolCallID = Self.semanticAttentionContext(fallbackObject).requestIdentity {
+            event["request_id"] = toolCallID
         }
         event["_hook_sent_at_ms"] = Self.feedHookSentAtMs()
 

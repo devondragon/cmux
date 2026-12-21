@@ -8,6 +8,8 @@ public import Foundation
 /// their native ID, because one tool start can reach the journal more than
 /// once (the hook, and Feed telemetry that drops the ID). A tool event without
 /// an ID only refreshes the time: counting it would leave a call open forever.
+/// A new prompt or session forgets open tool calls, since an interrupted turn
+/// (Esc) ends without a tool end or Stop.
 /// A permission prompt pauses the clock and keeps the open tool calls,
 /// since an approved command keeps running after it. Ending the turn
 /// (``remove(surfaceId:agentKey:)``) forgets the entry.
@@ -64,6 +66,9 @@ public struct AgentQuietClock: Sendable, Equatable {
         var entry = entriesByKey[key] ?? Entry(lastEventAt: date, state: state)
         entry.lastEventAt = max(entry.lastEventAt, date)
         entry.state = state
+        if nativeEvent == "UserPromptSubmit" || nativeEvent == "SessionStart" {
+            entry.openToolCallIds.removeAll()
+        }
         if let id = toolCallId, !id.isEmpty {
             switch nativeEvent {
             case "PreToolUse":

@@ -44,7 +44,11 @@ struct SidebarAgentQuietTests {
         var items: [(workspaceId: UUID, panelId: UUID, minutes: Int)] = []
     }
 
-    private static func makeHarness(minutes: Int = 5, notify: Bool = false) -> Harness {
+    private final class LivePanels {
+        var gone: Set<UUID> = []
+    }
+
+    private static func makeHarness(minutes: Int = 5, notify: Bool = false, livePanels: LivePanels = LivePanels()) -> Harness {
         let defaults = makeDefaults()
         defaults.set(minutes, forKey: SidebarCatalogSection().agentQuietMinutes.userDefaultsKey)
         defaults.set(notify, forKey: SidebarCatalogSection().agentQuietNotification.userDefaultsKey)
@@ -56,6 +60,7 @@ struct SidebarAgentQuietTests {
             notificationCenter: center,
             now: { clock.now },
             schedulesTimer: false,
+            panelExists: { !livePanels.gone.contains($0) },
             sendNotification: { workspaceId, panelId, minutes in
                 sent.items.append((workspaceId, panelId, minutes))
             }
@@ -82,6 +87,17 @@ struct SidebarAgentQuietTests {
         let input = [waiting, subagents, other]
         #expect(SidebarAgentQuietDecorator.decorate(input, quietMinutesByStatusKey: ["claude_code": 9]) == input)
         #expect(SidebarAgentQuietDecorator.decorate([Self.entry()], quietMinutesByStatusKey: [:]) == [Self.entry()])
+    }
+
+    @Test func anEntryWithoutAWorkStateNeedsTheRunningIcon() {
+        // Codex and other agents set "Running" with bolt.fill and no work state;
+        // their "Needs input" and idle rows use other icons.
+        let codexRunning = Self.entry(key: "codex", workState: nil)
+        let codexWaiting = SidebarStatusEntry(key: "codex", value: "Needs input", icon: "bell.fill",
+                                              color: "#4C8DFF", priority: 100, timestamp: Date(timeIntervalSince1970: 10))
+        let quiet = ["codex": 8]
+        #expect(SidebarAgentQuietDecorator.decorate([codexRunning], quietMinutesByStatusKey: quiet)[0].value == "Quiet 8m")
+        #expect(SidebarAgentQuietDecorator.decorate([codexWaiting], quietMinutesByStatusKey: quiet) == [codexWaiting])
     }
 
     @Test func theErrorColorIsKept() {
@@ -149,6 +165,70 @@ struct SidebarAgentQuietTests {
         h.monitor.record(panelId: panel, workspaceId: workspace, agentKey: "claude_code", phase: .running, nativeEvent: nil)
         h.clock.now = Self.start.addingTimeInterval(1_800)
         #expect(h.monitor.quietMinutesByStatusKey(workspaceId: workspace, thresholdMinutes: 5, now: h.clock.now).isEmpty)
+    }
+
+    @Test func onlyClaudeCodeAndCodexAreTracked() {
+        // Other agents' tool events are not paired by ID, so a long tool call
+        // would look quiet.
+        let h = Self.makeHarness()
+        h.monitor.record(panelId: UUID(), workspaceId: UUID(), agentKey: "gemini", phase: .running, nativeEvent: nil)
+        #expect(!h.monitor.isTracking)
+        h.monitor.record(panelId: UUID(), workspaceId: UUID(), agentKey: "codex", phase: .running, nativeEvent: nil)
+        #expect(h.monitor.isTracking)
+    }
+
+    @Test func closedPanelsAreForgottenAndStopTheTimer() {
+        let live = LivePanels()
+        let h = Self.makeHarness(livePanels: live)
+        let a = UUID(), b = UUID()
+        h.monitor.record(panelId: a, workspaceId: UUID(), agentKey: "claude_code", phase: .running, nativeEvent: nil)
+        h.monitor.record(panelId: b, workspaceId: UUID(), agentKey: "claude_code", phase: .running, nativeEvent: nil)
+        h.monitor.removePanel(a)
+        live.gone.insert(b)
+        h.monitor.tick()
+        #expect(!h.monitor.isTracking)
+    }
+
+    @Test func activityClearsABadgeARowShowedBeforeTheTick() {
+        let h = Self.makeHarness()
+        let workspace = UUID(), panel = UUID()
+        var announced = 0
+        let token = h.center.addObserver(forName: .agentQuietStateDidChange, object: nil, queue: nil) { _ in announced += 1 }
+        defer { h.center.removeObserver(token) }
+        h.monitor.record(panelId: panel, workspaceId: workspace, agentKey: "claude_code", phase: .running, nativeEvent: nil)
+        h.clock.now = Self.start.addingTimeInterval(6 * 60)
+        // A rebuild for another reason already shows "Quiet 6m"; no tick has run.
+        #expect(h.monitor.quietMinutesByStatusKey(workspaceId: workspace, thresholdMinutes: 5, now: h.clock.now) == ["claude_code": 6])
+        h.monitor.record(panelId: panel, workspaceId: workspace, agentKey: "claude_code", phase: .running, nativeEvent: "PreToolUse", toolCallId: "t")
+        #expect(announced == 1)
+    }
+
+    @Test func notificationTextAvoidsPluralForms() {
+        #expect(AgentQuietMonitor.notificationBody(minutes: 1) == "No agent activity for 1 min")
+        #expect(AgentQuietMonitor.notificationBody(minutes: 12) == "No agent activity for 12 min")
+    }
+
+    @Test func theProjectionPassesTheToolEndAndItsIDToTheClock() {
+        // A journaled tool end is an observation: it keeps the running phase
+        // and reaches the monitor with its event name and tool-call ID.
+        let reducer = AgentLifecycleReducer()
+        var state = AgentLifecycleReducerState()
+        let aliases = AgentJournalAliasResolver()
+        let workspace = UUID().uuidString, surface = UUID().uuidString
+        func event(_ sequence: Int64, native: String, phase: AgentLifecyclePhase?) -> AgentJournalEvent {
+            AgentJournalEvent(sequence: sequence, committedAtMs: 1_000 + sequence, draft: AgentJournalEventDraft(
+                kind: .stateChanged, occurredAtMs: 1_000 + sequence, source: "claude", agentKey: "claude_code",
+                sessionId: "sess", workspaceId: workspace, surfaceId: surface,
+                nativeEvent: native, declaredPhase: phase,
+                attention: AgentAttentionContext(requestIdentity: "toolu_1")))
+        }
+        _ = AgentJournalLifecycleCenter.reduceIngest(event(1, native: "PreToolUse", phase: .running),
+                                                     aliases: aliases, reducer: reducer, state: &state)
+        let end = AgentJournalLifecycleCenter.reduceIngest(event(2, native: "PostToolUseFailure", phase: nil),
+                                                           aliases: aliases, reducer: reducer, state: &state)
+        #expect(end?.assignment.phase == .running)
+        #expect(end?.nativeEvent == "PostToolUseFailure")
+        #expect(end?.toolCallId == "toolu_1")
     }
 
     @Test func dockPanelsWithoutAWorkspaceAreNotTracked() {

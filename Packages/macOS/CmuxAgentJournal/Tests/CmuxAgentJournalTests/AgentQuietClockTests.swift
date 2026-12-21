@@ -108,4 +108,15 @@ struct AgentQuietClockTests {
         clock.record(surfaceId: "s", agentKey: "k", state: .running, nativeEvent: "PostToolUse", toolCallId: "bash", at: at(3_000))
         #expect(clock.quietDuration(surfaceId: "s", agentKey: "k", now: at(3_120)) == 120)
     }
+
+    @Test func aNewPromptForgetsToolCallsAnInterruptedTurnLeftOpen() {
+        // Esc ends a turn without a Stop or a tool end.
+        var clock = AgentQuietClock()
+        clock.record(surfaceId: "s", agentKey: "k", state: .running, nativeEvent: "PreToolUse", toolCallId: "orphan", at: at(0))
+        clock.record(surfaceId: "s", agentKey: "k", state: .running, nativeEvent: "UserPromptSubmit", toolCallId: nil, at: at(100))
+        #expect(clock.quietDuration(surfaceId: "s", agentKey: "k", now: at(400)) == 300)
+        clock.record(surfaceId: "s", agentKey: "k", state: .running, nativeEvent: "PreToolUse", toolCallId: "again", at: at(500))
+        clock.record(surfaceId: "s", agentKey: "k", state: .running, nativeEvent: "SessionStart", toolCallId: nil, at: at(600))
+        #expect(clock.quietDuration(surfaceId: "s", agentKey: "k", now: at(660)) == 60)
+    }
 }

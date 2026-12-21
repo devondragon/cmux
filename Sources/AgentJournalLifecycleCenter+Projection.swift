@@ -219,6 +219,7 @@ extension AgentJournalLifecycleCenter {
                     "key=\(assignment.agentKey) reason=panelGone"
             )
 #endif
+            AgentQuietMonitor.shared.removePanel(panelId) // Fork: DMX-5
             return
         }
         if let phase = assignment.phase {

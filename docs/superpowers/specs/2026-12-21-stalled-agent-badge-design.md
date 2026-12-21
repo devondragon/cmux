@@ -38,6 +38,8 @@ IDs:
 - A tool event without an ID only refreshes the time. The Feed telemetry
   copy of a tool start has no ID, so counting it would leave a call open
   forever.
+- `UserPromptSubmit` and `SessionStart` forget open tool calls: an
+  interrupted turn (Esc) ends without a tool end or Stop.
 - A permission prompt or question (`needsInput`) pauses the clock and keeps
   the open tool calls, because an approved command keeps running after it.
 - Any other phase, or a cleared lifecycle, removes the entry.
@@ -53,25 +55,44 @@ native event and starts the clock at the time of the apply.
 
 **Claude hooks.** `PostToolUse` (every tool) and `PostToolUseFailure` run the
 queued subcommand `post-tool-use`. It is an allowed Claude queued subcommand,
-best-effort telemetry like `pre-tool-use`, and delivers as
-`hooks feed --source claude`, so the payload's own `hook_event_name` decides
-success or failure, and the bridge forwards `tool_use_id` as the request
-identity. The journal reconciler already keeps a late tool event from
-reopening a finished turn (only a tool start can) and from clearing a pending
-"Needs input". Codex reports both tool events the same way.
+best-effort telemetry like `pre-tool-use`, and delivers to
+`claude-hook post-tool-use`. That handler resolves the target like
+`pre-tool-use` and journals one observation: `agent.state.changed` with no
+declared phase, the payload's own event name (`PostToolUse` or
+`PostToolUseFailure`) and `tool_use_id` as the request identity. It sets no
+status and makes no Feed item. An observation moves no phase, so a tool end
+can neither reopen a finished turn nor clear "Needs input".
+
+Supporting changes found in review:
+
+- The Feed bridge was rejected: its classifier has no Claude
+  `PostToolUseFailure` and reports it as `PreToolUse`, and every tool end
+  would add a Feed item.
+- The Feed telemetry copy of a tool event now carries `tool_use_id` as
+  `request_id`, so a subagent's `agent_id` is never taken as a tool-call ID.
+- Queue compaction of oversized payloads (tool output over 64 KiB) keeps
+  `tool_use_id`.
+
 The PushNotification bridge stays. The wrapper's standard settings string in
 `Resources/bin/cmux-claude-wrapper` is updated to the same bytes. Codex
-already reports both tool events.
+already reports both tool events through the Feed with `tool_use_id`.
 
-**Monitor.** `AgentQuietMonitor` (app, `@MainActor`) owns the clock, records
-the workspace of each panel, and runs a 30-second timer while any running
-entry exists. Each tick it finds workspaces whose quiet minute count changed,
+**Monitor.** `AgentQuietMonitor` (app, `@MainActor`) tracks only `claude_code`
+and `codex`, the agents whose tool starts and ends both carry an ID. It owns
+the clock, records the workspace of each panel, and runs a 30-second timer
+while any agent is tracked. Each tick it drops panels that no longer exist
+(the journal projection also drops them when it finds a panel gone), finds
+workspaces whose quiet minute count changed,
 posts `agentQuietStateDidChange` with their ids, and sends the optional
 notification once per quiet stretch. `ContentView` listens and calls
-`scheduleWorkspaceSnapshotRefresh(workspaceId:)`.
+`scheduleWorkspaceSnapshotRefresh(workspaceId:)`. Any activity on an agent
+whose row is, or could already be, showing "Quiet" announces its workspace at
+once, so the badge clears without waiting for a tick.
 
 **Badge.** `SidebarAgentQuietDecorator` rewrites a status entry whose
-`workState` is `.running` and whose key has a quiet time at or past the
+`workState` is `.running` (or, for Codex and other agents that set no work
+state, whose icon is the running `bolt.fill`) and whose key has a quiet time
+at or past the
 threshold: the value becomes "Quiet 6m" (whole minutes) and the color becomes
 amber `#FF9500`, unless the entry already has the error color `#FF453A`. It
 runs before the DMX-4 usage decoration, so the usage text follows it:
@@ -92,7 +113,7 @@ index and aliases, localization).
 
 **Notification.** Delivered through `AgentNotificationDelivery` with
 category `.other`, gated by the new setting. Title: the workspace title.
-Body: "No agent activity for N minutes".
+Body: "No agent activity for N min" (avoids "1 minutes").
 
 ## Approaches considered
 

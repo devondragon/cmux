@@ -59,9 +59,7 @@ struct AgentHookDeliveryEvent: Sendable {
 
     var deliveryArguments: [String] {
         switch (agent, subcommand) {
-        // Fork: DMX-5. The payload's hook_event_name tells PostToolUse from
-        // PostToolUseFailure, so no --event flag.
-        case ("claude", "feed"), ("claude", "post-tool-use"):
+        case ("claude", "feed"):
             return ["hooks", "feed", "--source", "claude"]
         case ("codex", "pre-tool-use"):
             return ["hooks", "feed", "--source", "codex", "--event", "PreToolUse"]

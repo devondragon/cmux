@@ -21,12 +21,16 @@ final class AgentQuietMonitor {
     static let shared = AgentQuietMonitor()
 
     static let tickInterval: TimeInterval = 30
+    /// Agents whose tool starts and ends both carry a tool-call ID. Others
+    /// would look quiet during a long tool call.
+    static let trackedAgentKeys: Set<String> = ["claude_code", "codex"]
     private static let workspaceIdsKey = "workspaceIds"
 
     private let defaults: UserDefaults
     private let notificationCenter: NotificationCenter
     private let now: () -> Date
     private let schedulesTimer: Bool
+    private let panelExists: @MainActor (UUID) -> Bool
     private let sendNotification: @MainActor (_ workspaceId: UUID, _ panelId: UUID, _ minutes: Int) -> Void
 
     private var clock = AgentQuietClock()
@@ -41,12 +45,14 @@ final class AgentQuietMonitor {
         notificationCenter: NotificationCenter = .default,
         now: @escaping () -> Date = Date.init,
         schedulesTimer: Bool = true,
+        panelExists: (@MainActor (UUID) -> Bool)? = nil,
         sendNotification: (@MainActor (_ workspaceId: UUID, _ panelId: UUID, _ minutes: Int) -> Void)? = nil
     ) {
         self.defaults = defaults
         self.notificationCenter = notificationCenter
         self.now = now
         self.schedulesTimer = schedulesTimer
+        self.panelExists = panelExists ?? { AppDelegate.shared?.workspaceContainingPanel(panelId: $0) != nil }
         self.sendNotification = sendNotification ?? Self.deliverNotification
     }
 
@@ -73,9 +79,15 @@ final class AgentQuietMonitor {
         nativeEvent: String?,
         toolCallId: String? = nil
     ) {
+        guard Self.trackedAgentKeys.contains(agentKey) else { return }
         let surfaceId = panelId.uuidString
         let key = AgentQuietClock.Key(surfaceId: surfaceId, agentKey: agentKey)
         let previousWorkspaceId = workspaceIdByPanelKey[surfaceId]
+        // A row can show "Quiet" from a rebuild before any tick announced it,
+        // so check the clock itself, not only what was announced.
+        let threshold = Self.thresholdMinutes(defaults: defaults)
+        let wasQuiet = announcedMinutes.removeValue(forKey: key) != nil
+            || quietMinutes(for: key, thresholdMinutes: threshold, now: now()) != nil
         let state: AgentQuietClock.State?
         switch phase {
         case .running: state = .running
@@ -95,11 +107,22 @@ final class AgentQuietMonitor {
         }
         notifiedKeys.remove(key)
         // Any activity clears a badge that is showing, without waiting a tick.
-        if announcedMinutes.removeValue(forKey: key) != nil,
-           let shownIn = previousWorkspaceId ?? workspaceId {
+        if wasQuiet, let shownIn = previousWorkspaceId ?? workspaceId {
             announce([shownIn])
         }
         pruneWorkspaceMap()
+        updateTimer()
+    }
+
+    /// Forgets every agent on a closed panel.
+    func removePanel(_ panelId: UUID) {
+        let surfaceId = panelId.uuidString
+        let shownIn = workspaceIdByPanelKey[surfaceId]
+        let hadBadge = announcedMinutes.keys.contains { $0.surfaceId == surfaceId }
+        clock.removeSurface(surfaceId)
+        notifiedKeys = notifiedKeys.filter { $0.surfaceId != surfaceId }
+        pruneWorkspaceMap()
+        if hadBadge, let shownIn { announce([shownIn]) }
         updateTimer()
     }
 
@@ -117,6 +140,12 @@ final class AgentQuietMonitor {
 
     /// Announces changed workspaces and sends due notifications.
     func tick() {
+        // Panels closed without a final lifecycle event.
+        for surfaceId in Set(clock.entries.map(\.surfaceId)) {
+            if let panelId = UUID(uuidString: surfaceId), !panelExists(panelId) {
+                removePanel(panelId)
+            }
+        }
         let threshold = Self.thresholdMinutes(defaults: defaults)
         let notifies = threshold > 0
             && UserDefaultsSettingsClient(defaults: defaults).value(for: SidebarCatalogSection().agentQuietNotification)
@@ -193,12 +222,16 @@ final class AgentQuietMonitor {
             surfaceID: panelId,
             title: located.workspace.title,
             subtitle: String(localized: "sidebar.agentQuiet.notification.subtitle", defaultValue: "Agent is quiet"),
-            body: String(
-                localized: "sidebar.agentQuiet.notification.body",
-                defaultValue: "No agent activity for \(minutes) minutes"
-            ),
-            category: nil,
+            body: notificationBody(minutes: minutes),
+            category: .other,
             pending: false
+        )
+    }
+
+    static func notificationBody(minutes: Int) -> String {
+        String(
+            localized: "sidebar.agentQuiet.notification.body",
+            defaultValue: "No agent activity for \(minutes) min"
         )
     }
 }
