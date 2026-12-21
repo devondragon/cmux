@@ -13,6 +13,8 @@ struct SidebarWorkspaceDetailSettings: Equatable {
     let showAgentUsage: Bool
     /// Fork: DMX-4 whether agent usage includes the estimated cost.
     let showAgentUsageCost: Bool
+    /// Fork: DMX-5 minutes before a running agent shows "Quiet"; 0 is off.
+    let agentQuietMinutes: Int
     let showAgentActivity: Bool
     let showCustomMetadata: Bool
 
@@ -28,6 +30,8 @@ struct SidebarWorkspaceDetailSettings: Equatable {
         showProgress = settings.value(for: sidebar.showProgress)
         showAgentUsage = settings.value(for: sidebar.showAgentUsage)
         showAgentUsageCost = settings.value(for: sidebar.showAgentUsageCost)
+        let quietRange = SidebarCatalogSection.agentQuietMinutesRange
+        agentQuietMinutes = min(max(settings.value(for: sidebar.agentQuietMinutes), quietRange.lowerBound), quietRange.upperBound)
         showAgentActivity = settings.value(for: sidebar.showAgentActivity)
         showCustomMetadata = settings.value(for: sidebar.showCustomMetadata)
     }

@@ -15903,6 +15903,50 @@
           }
         }
       }
+    },
+    "settings.app.agentQuietMinutes": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mark Quiet Agents After"
+          }
+        }
+      }
+    },
+    "settings.app.agentQuietMinutes.subtitle": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Minutes a running Claude Code or Codex agent can go without any activity before its status turns to an amber Quiet. A tool call that is still running counts as activity. 0 turns this off."
+          }
+        }
+      }
+    },
+    "settings.app.agentQuietNotification": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notify When an Agent Goes Quiet"
+          }
+        }
+      }
+    },
+    "settings.app.agentQuietNotification.subtitle": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send a notification once each time an agent turns quiet."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

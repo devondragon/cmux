@@ -180,6 +180,8 @@ extension CmuxSettingsFileStore {
                     "showProgress": SidebarWorkspaceDetailDefaults.showProgress,
                     "showAgentUsage": SidebarWorkspaceDetailDefaults.showAgentUsage,
                     "showAgentUsageCost": SidebarWorkspaceDetailDefaults.showAgentUsageCost, // Fork: DMX-4
+                    "agentQuietMinutes": SettingCatalog().sidebar.agentQuietMinutes.defaultValue, // Fork: DMX-5
+                    "agentQuietNotification": SidebarWorkspaceDetailDefaults.agentQuietNotification, // Fork: DMX-5
                     "showAgentActivity": SidebarWorkspaceDetailDefaults.showAgentActivity,
                     "showCustomMetadata": SidebarWorkspaceDetailDefaults.showCustomMetadata,
                     "compactAgentStatus": SidebarWorkspaceDetailDefaults.compactAgentStatus,

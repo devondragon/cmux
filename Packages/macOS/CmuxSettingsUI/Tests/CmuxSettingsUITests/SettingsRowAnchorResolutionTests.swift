@@ -137,6 +137,8 @@ struct SettingsRowAnchorResolutionTests {
         "sidebar.showAgentActivity",
         "sidebar.showAgentUsage",
         "sidebar.showAgentUsageCost", // Fork: DMX-4
+        "sidebar.agentQuietMinutes", // Fork: DMX-5
+        "sidebar.agentQuietNotification", // Fork: DMX-5
         "sidebar.loadingSpinnerPosition",
         "sidebar.notificationBadgePosition",
         "sidebar.showPorts",

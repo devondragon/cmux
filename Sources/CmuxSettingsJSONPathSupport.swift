@@ -49,6 +49,8 @@ enum SidebarWorkspaceDetailDefaults {
     static let showAgentUsageKey = sidebar.showAgentUsage.userDefaultsKey
     // Fork: DMX-4 cost toggle.
     static let showAgentUsageCostKey = sidebar.showAgentUsageCost.userDefaultsKey
+    // Fork: DMX-5 quiet-agent notification.
+    static let agentQuietNotificationKey = sidebar.agentQuietNotification.userDefaultsKey
     static let showAgentActivityKey = sidebar.showAgentActivity.userDefaultsKey
     static let showCustomMetadataKey = sidebar.showCustomMetadata.userDefaultsKey
     static let compactAgentStatusKey = sidebar.compactAgentStatus.userDefaultsKey
@@ -63,6 +65,7 @@ enum SidebarWorkspaceDetailDefaults {
     static let showProgress = sidebar.showProgress.defaultValue
     static let showAgentUsage = sidebar.showAgentUsage.defaultValue
     static let showAgentUsageCost = sidebar.showAgentUsageCost.defaultValue
+    static let agentQuietNotification = sidebar.agentQuietNotification.defaultValue // Fork: DMX-5
     static let showAgentActivity = sidebar.showAgentActivity.defaultValue
     static let showCustomMetadata = sidebar.showCustomMetadata.defaultValue
     static let compactAgentStatus = sidebar.compactAgentStatus.defaultValue
@@ -440,6 +443,11 @@ enum SidebarSettingsFileMapping {
         .init(
             jsonKey: "showAgentUsageCost",
             defaultsKey: SidebarWorkspaceDetailDefaults.showAgentUsageCostKey
+        ),
+        // Fork: DMX-5 quiet-agent notification.
+        .init(
+            jsonKey: "agentQuietNotification",
+            defaultsKey: SidebarWorkspaceDetailDefaults.agentQuietNotificationKey
         ),
         .init(
             jsonKey: "showAgentActivity",

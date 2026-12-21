@@ -25,6 +25,23 @@ extension Array where Element == CuratedSettingEntry {
                 paths: ["sidebar.showAgentUsageCost"],
                 synonyms: "sidebar.showAgentUsageCost agent usage cost price estimate spend dollars claude"
             ),
+            // Fork: DMX-5 quiet-agent badge.
+            .init(
+                section: .sidebarAppearance,
+                id: "agent-quiet-minutes",
+                title: SidebarAgentQuietText.minutesTitle,
+                detailText: SidebarAgentQuietText.minutesSubtitle,
+                paths: ["sidebar.agentQuietMinutes"],
+                synonyms: "sidebar.agentQuietMinutes agent quiet stalled stuck idle silent minutes threshold badge claude codex"
+            ),
+            .init(
+                section: .sidebarAppearance,
+                id: "agent-quiet-notification",
+                title: SidebarAgentQuietText.notificationTitle,
+                detailText: SidebarAgentQuietText.notificationSubtitle,
+                paths: ["sidebar.agentQuietNotification"],
+                synonyms: "sidebar.agentQuietNotification agent quiet stalled stuck notification notify alert claude codex"
+            ),
         ]
     }
 }

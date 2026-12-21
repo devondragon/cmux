@@ -5,6 +5,8 @@ import Foundation
 public struct SidebarCatalogSection: SettingCatalogSection {
     /// Valid notification-preview line limits for settings UI and configuration parsing.
     public static let notificationMessageLineLimitRange = 1...50
+    /// Fork: DMX-5. Valid quiet-agent thresholds in minutes; 0 turns the badge off.
+    public static let agentQuietMinutesRange = 0...60
 
     /// Resolves the shipped legacy layout contract together with the newer
     /// branch/directory placement preference.
@@ -164,6 +166,25 @@ public struct SidebarCatalogSection: SettingCatalogSection {
         id: "sidebar.showAgentUsageCost",
         defaultValue: false,
         userDefaultsKey: "sidebarShowAgentUsageCost"
+    )
+
+    // Fork: DMX-5 stalled-agent badge.
+    /// Minutes a running coding agent may go without any event before its
+    /// workspace row shows "Quiet" (`sidebar.agentQuietMinutes`). 0 turns the
+    /// badge off. Open tool calls never count as quiet.
+    public let agentQuietMinutes = DefaultsKey<Int>(
+        id: "sidebar.agentQuietMinutes",
+        defaultValue: 5,
+        userDefaultsKey: "sidebarAgentQuietMinutes"
+    )
+
+    // Fork: DMX-5 stalled-agent badge.
+    /// Whether a notification is sent when a workspace's agent turns quiet
+    /// (`sidebar.agentQuietNotification`). Defaults to off.
+    public let agentQuietNotification = DefaultsKey<Bool>(
+        id: "sidebar.agentQuietNotification",
+        defaultValue: false,
+        userDefaultsKey: "sidebarAgentQuietNotification"
     )
 
     /// Whether sidebar workspace rows show the loading spinner for running

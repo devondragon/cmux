@@ -143,6 +143,8 @@ Sidebar content and metadata visibility from Settings > Sidebar.
 | `sidebar.showProgress` | boolean | `true` | Show progress indicators. |
 | `sidebar.showAgentUsage` | boolean | `true` | Append coding-agent usage to the Claude Code or Codex status entry: model and context window used. The line turns amber at 70 percent and red at 90 percent. The estimated API cost is shown only when sidebar.showAgentUsageCost is on. |
 | `sidebar.showAgentUsageCost` | boolean | `false` | Add the estimated API list-price cost to agent usage. It is an estimate, not your subscription bill. |
+| `sidebar.agentQuietMinutes` | integer | `5` | Minutes a running Claude Code or Codex agent may go without any activity before its workspace row shows Quiet in amber. A tool call that is still running counts as activity. 0 turns the badge off. |
+| `sidebar.agentQuietNotification` | boolean | `false` | Send a notification when a workspace's running agent turns quiet (see sidebar.agentQuietMinutes). |
 | `sidebar.showCustomMetadata` | boolean | `true` | Show custom metadata pills. |
 | `sidebar.compactAgentStatus` | boolean | `false` | Fold a workspace's agent status, branch, pull request and unread rows into one colored icon before the title, with the details in its tooltip. Rows you added yourself keep their lines. |
 | `sidebar.compactStatusIcons` | object | `{}` | SF Symbol names that replace the compactAgentStatus glyph for each state, for example {"terminal": "apple.terminal", "needsInput": "hand.raised.fill"}. Unset states keep the built-in symbol, and a name that does not render falls back to it. |
