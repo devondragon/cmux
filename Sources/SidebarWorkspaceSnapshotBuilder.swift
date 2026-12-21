@@ -27,6 +27,8 @@ struct SidebarWorkspaceSnapshotBuilder {
         // Fork: DMX-4 the cost setting changes agent usage text, so a toggle
         // must rebuild cached rows.
         var showsAgentUsageCost = false
+        // Fork: DMX-5 the quiet-agent threshold changes which rows say Quiet.
+        var agentQuietMinutes = 0
     }
 
     struct VerticalBranchDirectoryLine: Equatable {

@@ -815,6 +815,12 @@ extension CMUXCLI {
         guard let rawObject = parsed.rawObject else { return fallback }
         let toolName = firstString(in: rawObject, keys: ["tool_name", "toolName"])
         setBoundedString("tool_name", value: toolName, maximumLength: 80)
+        // Fork: DMX-5. The tool-call ID pairs a tool start with its end.
+        setBoundedString(
+            "tool_use_id",
+            value: firstString(in: rawObject, keys: ["tool_use_id", "toolUseId", "tool_call_id", "toolCallId"]),
+            maximumLength: 256
+        )
         setBoundedString(
             "hook_event_name",
             value: firstString(

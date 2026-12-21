@@ -141,6 +141,8 @@ extension CmuxSettingsFileStore {
         "sidebar.showProgress",
         "sidebar.showAgentUsage",
         "sidebar.showAgentUsageCost", // Fork: DMX-4
+        "sidebar.agentQuietMinutes", // Fork: DMX-5
+        "sidebar.agentQuietNotification", // Fork: DMX-5
         "sidebar.showAgentActivity",
         "sidebar.loadingSpinnerPosition",
         "sidebar.notificationBadgePosition",

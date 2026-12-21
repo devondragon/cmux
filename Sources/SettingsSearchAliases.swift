@@ -166,6 +166,9 @@ enum SettingsSearchAliasIndex {
         "sidebarAppearance:show-agent-usage": localized("settings.search.alias.setting.app.show-agent-usage", defaultValue: "sidebar.showAgentUsage agent usage model context window tokens percent cost price estimate spend claude codex"),
         // Fork: DMX-4 cost toggle.
         "sidebarAppearance:show-agent-usage-cost": localized("settings.search.alias.setting.app.show-agent-usage-cost", defaultValue: "sidebar.showAgentUsageCost agent usage cost price estimate spend dollars claude"),
+        // Fork: DMX-5 quiet-agent badge.
+        "sidebarAppearance:agent-quiet-minutes": localized("settings.search.alias.setting.app.agent-quiet-minutes", defaultValue: "sidebar.agentQuietMinutes agent quiet stalled stuck idle silent minutes threshold badge claude codex"),
+        "sidebarAppearance:agent-quiet-notification": localized("settings.search.alias.setting.app.agent-quiet-notification", defaultValue: "sidebar.agentQuietNotification agent quiet stalled stuck notification notify alert claude codex"),
         "sidebarAppearance:show-agent-activity": localized("settings.search.alias.setting.app.show-agent-activity", defaultValue: "sidebar.showAgentActivity loading spinner active coding agent agents running activity"),
         "sidebarAppearance:loading-spinner-position": localized("settings.search.alias.setting.app.loading-spinner-position", defaultValue: "sidebar.loadingSpinnerPosition loading spinner position left right leading trailing side workspace"),
         "sidebarAppearance:notification-badge-position": localized("settings.search.alias.setting.app.notification-badge-position", defaultValue: "sidebar.notificationBadgePosition notification unread badge position left right leading trailing side workspace"),

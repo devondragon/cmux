@@ -15903,6 +15903,242 @@
           }
         }
       }
+    },
+    "settings.app.agentQuietMinutes": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mark Quiet Agents After"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "وضع علامة على الوكلاء الهادئين بعد"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ruhige Agenten markieren nach"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Marcar agentes sin actividad tras"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Signaler les agents silencieux après"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "応答なしと表示するまでの時間"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "조용한 에이전트 표시 기준"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "代理无动静多久后标记"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "代理無動靜多久後標示"
+          }
+        }
+      }
+    },
+    "settings.app.agentQuietMinutes.subtitle": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Minutes a running Claude Code or Codex agent can go without any activity before its status turns to an amber Quiet. A tool call that is still running counts as activity. 0 turns this off."
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "عدد الدقائق التي يمكن أن يبقى فيها وكيل Claude Code أو Codex قيد التشغيل دون أي نشاط قبل أن تتحول حالته إلى «هادئ» باللون الكهرماني. يُحتسب استدعاء الأداة الذي لا يزال قيد التشغيل نشاطًا. القيمة 0 توقف هذه الميزة."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Minuten, die ein laufender Claude Code- oder Codex-Agent ohne Aktivität bleiben darf, bevor sein Status zu einem orangefarbenen „Ruhig“ wechselt. Ein noch laufender Tool-Aufruf zählt als Aktivität. 0 schaltet dies aus."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Minutos que un agente de Claude Code o Codex en ejecución puede pasar sin actividad antes de que su estado cambie a «Sin actividad» en ámbar. Una llamada a herramienta que sigue en curso cuenta como actividad. 0 lo desactiva."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Minutes pendant lesquelles un agent Claude Code ou Codex en cours peut rester sans activité avant que son statut passe à « Silencieux » en orange. Un appel d’outil encore en cours compte comme une activité. 0 désactive cette option."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "実行中の Claude Code または Codex エージェントが何も活動しないままこの分数を過ぎると、状態がオレンジ色の「応答なし」に変わります。実行中のツール呼び出しは活動として扱われます。0 にするとオフになります。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "실행 중인 Claude Code 또는 Codex 에이전트가 아무 활동 없이 이 시간(분)을 넘기면 상태가 주황색 '조용함'으로 바뀝니다. 아직 실행 중인 도구 호출은 활동으로 간주됩니다. 0이면 이 기능이 꺼집니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "运行中的 Claude Code 或 Codex 代理没有任何活动超过这个分钟数后，状态会变为琥珀色的“无动静”。仍在运行的工具调用算作活动。设为 0 可关闭此功能。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "執行中的 Claude Code 或 Codex 代理沒有任何活動超過這個分鐘數後，狀態會變成琥珀色的「無動靜」。仍在執行的工具呼叫算作活動。設為 0 可關閉此功能。"
+          }
+        }
+      }
+    },
+    "settings.app.agentQuietNotification": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notify When an Agent Goes Quiet"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الإشعار عندما يصبح الوكيل هادئًا"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Benachrichtigen, wenn ein Agent ruhig wird"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notificar cuando un agente se quede sin actividad"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notifier quand un agent devient silencieux"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "エージェントの応答がなくなったら通知"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "에이전트가 조용해지면 알림"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "代理无动静时通知"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "代理無動靜時通知"
+          }
+        }
+      }
+    },
+    "settings.app.agentQuietNotification.subtitle": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send a notification once each time an agent turns quiet."
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إرسال إشعار مرة واحدة في كل مرة يصبح فيها الوكيل هادئًا."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sendet jedes Mal, wenn ein Agent ruhig wird, eine Benachrichtigung."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Envía una notificación cada vez que un agente se queda sin actividad."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Envoie une notification chaque fois qu’un agent devient silencieux."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "エージェントの応答がなくなるたびに通知を 1 回送信します。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "에이전트가 조용해질 때마다 알림을 한 번 보냅니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每次代理变为无动静时发送一条通知。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每次代理變成無動靜時傳送一則通知。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

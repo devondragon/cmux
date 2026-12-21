@@ -178,7 +178,10 @@ def generated_claude_hook_settings() -> str:
             direct(f"{direct_cli} hooks claude cron-create-guard", 5, matcher="CronCreate"),
             queued("pre-tool-use"),
         ],
-        "PostToolUse": [queued("push-notification", matcher="PushNotification")],
+        # Fork: DMX-5. Every tool call's end, on success and on failure, so a
+        # long tool call counts as activity until it returns.
+        "PostToolUse": [queued("push-notification", matcher="PushNotification"), queued("post-tool-use")],
+        "PostToolUseFailure": [queued("post-tool-use")],
         "PermissionRequest": [direct(f"{direct_cli} hooks feed --source claude", 125)],
     }
     return json.dumps(
@@ -854,7 +857,7 @@ def test_live_socket_injects_supported_hooks_without_unlocking_bypass(failures: 
         failures,
     )
     hooks = settings.get("hooks", {})
-    expected_hooks = {"SessionStart", "Stop", "StopFailure", "SubagentStop", "SessionEnd", "Notification", "UserPromptSubmit", "PreToolUse", "PostToolUse", "PermissionRequest"}
+    expected_hooks = {"SessionStart", "Stop", "StopFailure", "SubagentStop", "SessionEnd", "Notification", "UserPromptSubmit", "PreToolUse", "PostToolUse", "PostToolUseFailure", "PermissionRequest"}
     expect(set(hooks.keys()) == expected_hooks, f"unexpected hook keys: {hooks.keys()}, expected {expected_hooks}", failures)
     for hook_name, expected_subcommand in {
         "SessionStart": "session-start",
@@ -881,6 +884,16 @@ def test_live_socket_injects_supported_hooks_without_unlocking_bypass(failures: 
                 for h in cron_guard_hooks
             ),
             f"CronCreate guard should synchronously call hooks claude cron-create-guard, got {cron_guard_hooks}",
+            failures,
+        )
+
+    # Fork: DMX-5. Tool-call ends reach cmux for every tool, success or failure.
+    for hook_name in ("PostToolUse", "PostToolUseFailure"):
+        end_groups = [group for group in hooks.get(hook_name, []) if group.get("matcher") == ""]
+        end_command = end_groups[0].get("hooks", [{}])[0].get("command", "") if end_groups else ""
+        expect(
+            "hooks enqueue claude post-tool-use" in end_command,
+            f"{hook_name} should queue post-tool-use for every tool, got {hooks.get(hook_name)}",
             failures,
         )
 
@@ -1284,7 +1297,7 @@ def test_live_socket_merges_user_settings_into_hooks(failures: list[str]) -> Non
     )
     expected_hooks = {
         "SessionStart", "Stop", "StopFailure", "SubagentStop", "SessionEnd",
-        "Notification", "UserPromptSubmit", "PreToolUse", "PostToolUse", "PermissionRequest",
+        "Notification", "UserPromptSubmit", "PreToolUse", "PostToolUse", "PostToolUseFailure", "PermissionRequest",
     }
     expect(
         set(settings.get("hooks", {}).keys()) == expected_hooks,

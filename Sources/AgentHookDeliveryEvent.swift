@@ -81,6 +81,11 @@ struct AgentHookDeliveryEvent: Sendable {
            (subcommand == "pre-tool-use" || subcommand == "post-tool-use") {
             return true
         }
+        // Fork: DMX-5. Tool-call ends only feed the quiet-agent clock; a
+        // dropped one leaves the agent marked busy, never falsely quiet.
+        if agent == "claude", subcommand == "post-tool-use" {
+            return true
+        }
         guard agent == "claude", subcommand == "pre-tool-use",
               let data = payload.data(using: .utf8),
               let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],

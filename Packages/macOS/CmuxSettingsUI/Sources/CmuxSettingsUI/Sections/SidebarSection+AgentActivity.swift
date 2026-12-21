@@ -5,6 +5,7 @@ extension SidebarSection {
     @ViewBuilder
     var agentActivityRows: some View {
         agentUsageRow
+        agentQuietRows // Fork: DMX-5
 
         SettingsCardRow(
             configurationReview: .json("sidebar.showAgentActivity"),

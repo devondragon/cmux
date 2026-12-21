@@ -1770,6 +1770,18 @@ enum CmuxEmbeddedConfigSchema {
           "default": false,
           "description": "Add the estimated API list-price cost to agent usage. It is an estimate, not your subscription bill."
         },
+        "agentQuietMinutes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 60,
+          "default": 5,
+          "description": "Minutes a running Claude Code or Codex agent may go without any activity before its workspace row shows Quiet in amber. A tool call that is still running counts as activity. 0 turns the badge off."
+        },
+        "agentQuietNotification": {
+          "type": "boolean",
+          "default": false,
+          "description": "Send a notification when a workspace's running agent turns quiet (see sidebar.agentQuietMinutes)."
+        },
         "showAgentActivity": {
           "type": "boolean",
           "default": true,

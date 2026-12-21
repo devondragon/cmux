@@ -81,6 +81,16 @@ extension CMUXCLI {
                 matcher: "PushNotification",
                 subcommand: "push-notification"
             ),
+            // Fork: DMX-5. Every tool call's end, so a long Bash command or
+            // subagent counts as activity until it returns.
+            Self.claudeQueuedHookGroup(
+                subcommand: "post-tool-use"
+            ),
+        ]
+        hooks["PostToolUseFailure"] = [
+            Self.claudeQueuedHookGroup(
+                subcommand: "post-tool-use"
+            ),
         ]
         hooks["PermissionRequest"] = [
             Self.claudeHookGroup(

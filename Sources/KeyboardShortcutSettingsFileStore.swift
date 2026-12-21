@@ -748,6 +748,10 @@ final class CmuxSettingsFileStore {
         if let value = jsonInt(section["notificationMessageLineLimit"]), SidebarCatalogSection.notificationMessageLineLimitRange.contains(value) {
             snapshot.managedUserDefaults[SidebarCatalogSection().notificationMessageLineLimit.userDefaultsKey] = .int(value)
         } else if section.keys.contains("notificationMessageLineLimit") { logInvalid("sidebar.notificationMessageLineLimit", sourcePath: sourcePath) }
+        // Fork: DMX-5 quiet-agent threshold.
+        if let value = jsonInt(section["agentQuietMinutes"]), SidebarCatalogSection.agentQuietMinutesRange.contains(value) {
+            snapshot.managedUserDefaults[SidebarCatalogSection().agentQuietMinutes.userDefaultsKey] = .int(value)
+        } else if section.keys.contains("agentQuietMinutes") { logInvalid("sidebar.agentQuietMinutes", sourcePath: sourcePath) }
         parseSidebarIndicatorPositionSettings(section, sourcePath: sourcePath, snapshot: &snapshot)
         if let value = jsonDouble(section[RightSidebarWidthSettings.jsonKey]), value > 0 {
             snapshot.managedUserDefaults[RightSidebarWidthSettings.maxWidthKey] = .double(

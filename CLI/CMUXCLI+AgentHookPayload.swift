@@ -78,6 +78,8 @@ extension CMUXCLI {
         var compact: [String: Any] = [:]
 
         for key in [
+            // Fork: DMX-5 keeps tool-call IDs, which pair tool starts and ends.
+            "tool_use_id", "toolUseId", "tool_call_id", "toolCallId",
             "tool_name", "toolName", "turn_id", "turnId", "conversation_id", "conversationId", "transcript_path", "transcriptPath", "agent_id", "agentId",
             "permission_mode", "permissionMode",
             "last_assistant_message", "lastAssistantMessage", "assistantPreamble", "assistant_preamble", "assistant_response", "assistantResponse",

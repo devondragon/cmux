@@ -650,6 +650,124 @@
         }
       }
     },
+    "settings.app.agentQuietMinutes": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mark Quiet Agents After"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ruhige Agenten markieren nach"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Signaler les agents silencieux après"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "وضع علامة على الوكلاء الهادئين بعد"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Marcar agentes sin actividad tras"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "代理無動靜多久後標示"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "代理无动静多久后标记"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "조용한 에이전트 표시 기준"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "応答なしと表示するまでの時間"
+          }
+        }
+      }
+    },
+    "settings.app.agentQuietNotification": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notify When an Agent Goes Quiet"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Benachrichtigen, wenn ein Agent ruhig wird"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notifier quand un agent devient silencieux"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الإشعار عندما يصبح الوكيل هادئًا"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notificar cuando un agente se quede sin actividad"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "代理無動靜時通知"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "代理无动静时通知"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "에이전트가 조용해지면 알림"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "エージェントの応答がなくなったら通知"
+          }
+        }
+      }
+    },
     "settings.app.showAgentUsageCost": {
       "extractionState": "manual",
       "localizations": {
@@ -5892,6 +6010,124 @@
         }
       }
     },
+    "settings.search.alias.setting.app.agent-quiet-minutes": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "sidebar.agentQuietMinutes agent quiet stalled stuck idle silent minutes threshold badge claude codex"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "sidebar.agentQuietMinutes agent quiet stalled stuck idle silent minutes threshold badge claude codex Agent ruhig hängt Minuten Seitenleiste"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "sidebar.agentQuietMinutes agent quiet stalled stuck idle silent minutes threshold badge claude codex agent silencieux bloqué minutes barre latérale"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "sidebar.agentQuietMinutes agent quiet stalled stuck idle silent minutes threshold badge claude codex وكيل هادئ متوقف دقائق الشريط الجانبي"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "sidebar.agentQuietMinutes agent quiet stalled stuck idle silent minutes threshold badge claude codex agente sin actividad atascado minutos barra lateral"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "sidebar.agentQuietMinutes agent quiet stalled stuck idle silent minutes threshold badge claude codex 代理 無動靜 卡住 分鐘 側邊欄"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "sidebar.agentQuietMinutes agent quiet stalled stuck idle silent minutes threshold badge claude codex 代理 无动静 卡住 分钟 侧边栏"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "sidebar.agentQuietMinutes agent quiet stalled stuck idle silent minutes threshold badge claude codex 에이전트 조용함 멈춤 분 사이드바"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "sidebar.agentQuietMinutes agent quiet stalled stuck idle silent minutes threshold badge claude codex エージェント 応答なし 停止 分 サイドバー"
+          }
+        }
+      }
+    },
+    "settings.search.alias.setting.app.agent-quiet-notification": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "sidebar.agentQuietNotification agent quiet stalled stuck notification notify alert claude codex"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "sidebar.agentQuietNotification agent quiet stalled stuck notification notify alert claude codex Agent ruhig Benachrichtigung"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "sidebar.agentQuietNotification agent quiet stalled stuck notification notify alert claude codex agent silencieux notification"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "sidebar.agentQuietNotification agent quiet stalled stuck notification notify alert claude codex وكيل هادئ إشعار"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "sidebar.agentQuietNotification agent quiet stalled stuck notification notify alert claude codex agente sin actividad notificación"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "sidebar.agentQuietNotification agent quiet stalled stuck notification notify alert claude codex 代理 無動靜 通知"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "sidebar.agentQuietNotification agent quiet stalled stuck notification notify alert claude codex 代理 无动静 通知"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "sidebar.agentQuietNotification agent quiet stalled stuck notification notify alert claude codex 에이전트 조용함 알림"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "sidebar.agentQuietNotification agent quiet stalled stuck notification notify alert claude codex エージェント 応答なし 通知"
+          }
+        }
+      }
+    },
     "settings.search.alias.setting.app.show-agent-usage-cost": {
       "extractionState": "manual",
       "localizations": {
@@ -5947,6 +6183,124 @@
           "stringUnit": {
             "state": "translated",
             "value": "sidebar.showAgentUsageCost agent usage cost price estimate spend dollars claude 代理 費用 價格 估計 側邊欄"
+          }
+        }
+      }
+    },
+    "sidebar.agentQuiet.badge": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quiet %lldm"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ruhig %lld Min."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Silencieux %lld min"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "هادئ %lld د"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sin actividad %lld min"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無動靜 %lld 分"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无动静 %lld 分"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "조용함 %lld분"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "応答なし %lld分"
+          }
+        }
+      }
+    },
+    "sidebar.agentQuiet.notification.body": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No agent activity for %lld min"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seit %lld Min. keine Agentenaktivität"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aucune activité de l’agent depuis %lld min"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لا يوجد نشاط للوكيل منذ %lld د"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sin actividad del agente desde hace %lld min"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "代理已 %lld 分鐘沒有活動"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "代理已 %lld 分钟没有活动"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld분 동안 에이전트 활동 없음"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 分間エージェントの活動なし"
           }
         }
       }
@@ -653647,6 +654001,65 @@
           "stringUnit": {
             "state": "translated",
             "value": "雲端"
+          }
+        }
+      }
+    },
+    "sidebar.agentQuiet.notification.subtitle": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent is quiet"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الوكيل هادئ"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent ist ruhig"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El agente está sin actividad"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L’agent est silencieux"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "エージェントの応答なし"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "에이전트가 조용함"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "代理无动静"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "代理無動靜"
           }
         }
       }
