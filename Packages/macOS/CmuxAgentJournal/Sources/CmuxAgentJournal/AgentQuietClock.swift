@@ -4,8 +4,13 @@ public import Foundation
 /// Tracks how long each running agent has been silent.
 ///
 /// An agent is busy while a tool call it started is still open, so a long
-/// Bash command or subagent never counts as quiet. Leaving the running phase
-/// forgets the entry, so the next turn starts with no open tool calls.
+/// Bash command or subagent never counts as quiet. Tool calls are tracked by
+/// their native ID, because one tool start can reach the journal more than
+/// once (the hook, and Feed telemetry that drops the ID). A tool event without
+/// an ID only refreshes the time: counting it would leave a call open forever.
+/// A permission prompt pauses the clock and keeps the open tool calls,
+/// since an approved command keeps running after it. Ending the turn
+/// (``remove(surfaceId:agentKey:)``) forgets the entry.
 public struct AgentQuietClock: Sendable, Equatable {
     /// Identifies one agent on one surface.
     public struct Key: Hashable, Sendable {
@@ -18,9 +23,18 @@ public struct AgentQuietClock: Sendable, Equatable {
         }
     }
 
+    /// The agent's state after an event.
+    public enum State: Sendable, Equatable {
+        /// Working on a turn: the clock runs.
+        case running
+        /// Waiting on the user (permission, question, plan): the clock pauses.
+        case waiting
+    }
+
     private struct Entry: Sendable, Equatable {
         var lastEventAt: Date
-        var openToolCalls: Int
+        var state: State
+        var openToolCallIds: Set<String> = []
     }
 
     private var entriesByKey: [Key: Entry] = [:]
@@ -35,31 +49,30 @@ public struct AgentQuietClock: Sendable, Equatable {
     /// Records one agent event.
     ///
     /// - Parameters:
-    ///   - isRunning: Whether the agent's combined phase is running after
-    ///     this event. Any other phase forgets the entry.
     ///   - nativeEvent: The producer's hook event name, such as
-    ///     `PreToolUse`. `nil` only refreshes the time.
+    ///     `PreToolUse`. Other names, or `nil`, only refresh the time.
+    ///   - toolCallId: The native tool-call ID, when the event has one.
     public mutating func record(
         surfaceId: String,
         agentKey: String,
-        isRunning: Bool,
+        state: State,
         nativeEvent: String?,
+        toolCallId: String?,
         at date: Date
     ) {
         let key = Key(surfaceId: surfaceId, agentKey: agentKey)
-        guard isRunning else {
-            entriesByKey[key] = nil
-            return
-        }
-        var entry = entriesByKey[key] ?? Entry(lastEventAt: date, openToolCalls: 0)
+        var entry = entriesByKey[key] ?? Entry(lastEventAt: date, state: state)
         entry.lastEventAt = max(entry.lastEventAt, date)
-        switch nativeEvent {
-        case "PreToolUse":
-            entry.openToolCalls += 1
-        case "PostToolUse", "PostToolUseFailure":
-            entry.openToolCalls = max(0, entry.openToolCalls - 1)
-        default:
-            break
+        entry.state = state
+        if let id = toolCallId, !id.isEmpty {
+            switch nativeEvent {
+            case "PreToolUse":
+                entry.openToolCallIds.insert(id)
+            case "PostToolUse", "PostToolUseFailure":
+                entry.openToolCallIds.remove(id)
+            default:
+                break
+            }
         }
         entriesByKey[key] = entry
     }
@@ -72,11 +85,12 @@ public struct AgentQuietClock: Sendable, Equatable {
         entriesByKey = entriesByKey.filter { $0.key.surfaceId != surfaceId }
     }
 
-    /// Seconds since the agent's last event, or `nil` when it is untracked or
-    /// a tool call is still open.
+    /// Seconds since the agent's last event, or `nil` when it is untracked,
+    /// waiting on the user, or has a tool call open.
     public func quietDuration(surfaceId: String, agentKey: String, now: Date) -> TimeInterval? {
         guard let entry = entriesByKey[Key(surfaceId: surfaceId, agentKey: agentKey)],
-              entry.openToolCalls == 0 else { return nil }
+              entry.state == .running,
+              entry.openToolCallIds.isEmpty else { return nil }
         return max(0, now.timeIntervalSince(entry.lastEventAt))
     }
 }

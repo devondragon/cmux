@@ -10,6 +10,10 @@ extension AgentJournalLifecycleCenter {
         /// The meaningful transition this live event caused, if any. Drives
         /// agent-activity sidebar ordering; startup replay never sets it.
         let activity: AgentLifecycleActivity?
+        /// Fork: DMX-5. The producer's hook event name and native tool-call
+        /// ID, for the quiet-agent clock.
+        var nativeEvent: String? = nil
+        var toolCallId: String? = nil
     }
 
     /// - Parameter sourceKind: The kind the producer emitted. The notification
@@ -50,7 +54,9 @@ extension AgentJournalLifecycleCenter {
                 event: sourceKind ?? canonical.kind,
                 from: previousPhase,
                 to: phase
-            )
+            ),
+            nativeEvent: canonical.draft.nativeEvent,
+            toolCallId: canonical.draft.attention?.requestIdentity
         )
     }
 
@@ -180,7 +186,9 @@ extension AgentJournalLifecycleCenter {
     static func apply(
         _ assignment: AgentLifecycleAssignment,
         workspaceHint: String?,
-        activity: AgentLifecycleActivity? = nil
+        activity: AgentLifecycleActivity? = nil,
+        nativeEvent: String? = nil,
+        toolCallId: String? = nil
     ) {
         guard AgentHibernationLifecycleStatusKeys.isAllowed(assignment.agentKey) else { return }
         guard let panelId = UUID(uuidString: assignment.surfaceId) else { return }
@@ -222,6 +230,17 @@ extension AgentJournalLifecycleCenter {
         } else {
             owner.clearAgentLifecycle(key: assignment.agentKey, panelId: panelId)
         }
+        // Fork: DMX-5 quiet-agent clock. Dock panels have no sidebar row.
+        let ownerWorkspaceId: UUID?
+        if case .workspace(let workspace) = owner { ownerWorkspaceId = workspace.id } else { ownerWorkspaceId = nil }
+        AgentQuietMonitor.shared.record(
+            panelId: panelId,
+            workspaceId: ownerWorkspaceId,
+            agentKey: assignment.agentKey,
+            phase: assignment.phase,
+            nativeEvent: nativeEvent,
+            toolCallId: toolCallId
+        )
         if let activity, case .workspace(let workspace) = owner {
             WorkspaceActivityReorderController.shared.agentActivity(activity, workspaceId: workspace.id)
         }

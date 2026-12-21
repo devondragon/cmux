@@ -102,7 +102,9 @@ final class AgentJournalLifecycleCenter: Sendable {
                         Self.apply(
                             application.assignment,
                             workspaceHint: application.workspaceHint,
-                            activity: application.activity
+                            activity: application.activity,
+                            nativeEvent: application.nativeEvent, // Fork: DMX-5
+                            toolCallId: application.toolCallId
                         )
                     }
                 }

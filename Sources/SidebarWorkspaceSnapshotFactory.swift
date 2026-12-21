@@ -182,10 +182,10 @@ struct SidebarWorkspaceSnapshotFactory {
                 ? (detailVisibility.showsAgentUsage
                     // Fork: DMX-4 cost follows sidebar.showAgentUsageCost.
                     ? SidebarAgentUsageFormatter(showsCost: settings.details.showAgentUsageCost).decorate(
-                        statusEntries.rows,
+                        quietDecoratedRows(statusEntries.rows),
                         usageByStatusKey: workspace.sidebarMetadata.agentUsageByStatusKey
                     )
-                    : statusEntries.rows)
+                    : quietDecoratedRows(statusEntries.rows))
                 : [],
             metadataBlocks: detailVisibility.showsMetadata
                 ? workspace.sidebarMetadataBlocksInDisplayOrder()
@@ -246,7 +246,20 @@ struct SidebarWorkspaceSnapshotFactory {
             customColorHex: customColorHex,
             hasManualCustomColor: hasManualCustomColor,
             hostTitleSuffix: hostTitleSuffix,
-            showsAgentUsageCost: settings.details.showAgentUsageCost // Fork: DMX-4
+            showsAgentUsageCost: settings.details.showAgentUsageCost, // Fork: DMX-4
+            agentQuietMinutes: settings.details.agentQuietMinutes // Fork: DMX-5
+        )
+    }
+
+    /// Fork: DMX-5. Marks running agent rows that have gone quiet.
+    private func quietDecoratedRows(_ rows: [SidebarStatusEntry]) -> [SidebarStatusEntry] {
+        SidebarAgentQuietDecorator.decorate(
+            rows,
+            quietMinutesByStatusKey: AgentQuietMonitor.shared.quietMinutesByStatusKey(
+                workspaceId: workspace.id,
+                thresholdMinutes: settings.details.agentQuietMinutes,
+                now: Date()
+            )
         )
     }
 

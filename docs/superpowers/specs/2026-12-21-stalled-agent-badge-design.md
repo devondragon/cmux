@@ -28,26 +28,37 @@ has gone quiet, so a stuck session is noticed in minutes, not hours.
 ## Design
 
 **Activity clock.** `AgentQuietClock` (CmuxAgentJournal package, pure value
-type) keeps, per surface and agent key, the time of the last event and the
-number of open tool calls:
+type) keeps, per surface and agent key, the time of the last event, whether
+the agent is running or waiting on the user, and the set of open tool-call
+IDs:
 
-- `PreToolUse` opens a tool call, `PostToolUse` and `PostToolUseFailure`
-  close one (never below zero).
-- Any other event while running only refreshes the time.
-- A phase other than running, or a cleared lifecycle, removes the entry.
-- Quiet time is `now - lastEvent` when no tool call is open, otherwise none.
+- `PreToolUse` adds its tool-call ID, `PostToolUse` and `PostToolUseFailure`
+  remove theirs. IDs make a repeated event harmless: Claude's tool start
+  reaches the journal twice, from its hook and again from Feed telemetry.
+- A tool event without an ID only refreshes the time. The Feed telemetry
+  copy of a tool start has no ID, so counting it would leave a call open
+  forever.
+- A permission prompt or question (`needsInput`) pauses the clock and keeps
+  the open tool calls, because an approved command keeps running after it.
+- Any other phase, or a cleared lifecycle, removes the entry.
+- Quiet time is `now - lastEvent` while running with no open tool call,
+  otherwise none.
 
 **Feeding it.** `AgentJournalLifecycleCenter.reduceIngest` already returns a
 `LifecycleApplication` for every attributed, non-subagent event. It gains the
-event's `nativeEvent`. `apply` (main actor) passes the panel, agent key,
-workspace id, phase and native event to `AgentQuietMonitor.shared`. Startup
-replay passes no native event and starts the clock at the time of the apply.
+event's `nativeEvent` and its request identity (the tool-call ID). `apply`
+(main actor) passes the panel, agent key, workspace id, phase, native event
+and tool-call ID to `AgentQuietMonitor.shared`. Startup replay passes no
+native event and starts the clock at the time of the apply.
 
 **Claude hooks.** `PostToolUse` (every tool) and `PostToolUseFailure` run the
 queued subcommand `post-tool-use`. It is an allowed Claude queued subcommand,
 best-effort telemetry like `pre-tool-use`, and delivers as
 `hooks feed --source claude`, so the payload's own `hook_event_name` decides
-success or failure. The feed already treats Claude tool events as activity.
+success or failure, and the bridge forwards `tool_use_id` as the request
+identity. The journal reconciler already keeps a late tool event from
+reopening a finished turn (only a tool start can) and from clearing a pending
+"Needs input". Codex reports both tool events the same way.
 The PushNotification bridge stays. The wrapper's standard settings string in
 `Resources/bin/cmux-claude-wrapper` is updated to the same bytes. Codex
 already reports both tool events.
