@@ -59,7 +59,9 @@ struct AgentHookDeliveryEvent: Sendable {
 
     var deliveryArguments: [String] {
         switch (agent, subcommand) {
-        case ("claude", "feed"):
+        // Fork: DMX-5. The payload's hook_event_name tells PostToolUse from
+        // PostToolUseFailure, so no --event flag.
+        case ("claude", "feed"), ("claude", "post-tool-use"):
             return ["hooks", "feed", "--source", "claude"]
         case ("codex", "pre-tool-use"):
             return ["hooks", "feed", "--source", "codex", "--event", "PreToolUse"]
@@ -79,6 +81,11 @@ struct AgentHookDeliveryEvent: Sendable {
         }
         if agent == "codex",
            (subcommand == "pre-tool-use" || subcommand == "post-tool-use") {
+            return true
+        }
+        // Fork: DMX-5. Tool-call ends only feed the quiet-agent clock; a
+        // dropped one leaves the agent marked busy, never falsely quiet.
+        if agent == "claude", subcommand == "post-tool-use" {
             return true
         }
         guard agent == "claude", subcommand == "pre-tool-use",

@@ -778,6 +778,18 @@ struct AgentHookDeliveryQueueTests {
         ])
         #expect(codexPreToolUse.isBestEffortTelemetry)
         #expect(codexPostToolUse.isBestEffortTelemetry)
+        // Fork: DMX-5. Claude tool-call ends go to the feed bridge, which reads
+        // PostToolUse or PostToolUseFailure from the payload, and may be dropped
+        // under load like other tool telemetry.
+        let claudePostToolUse = try makeEvent(
+            agent: "claude",
+            subcommand: "post-tool-use",
+            payload: #"{"hook_event_name":"PostToolUseFailure","tool_name":"Bash"}"#,
+            surfaceID: "surface-a"
+        )
+        #expect(claudePostToolUse.deliveryArguments == ["hooks", "feed", "--source", "claude"])
+        #expect(claudePostToolUse.isBestEffortTelemetry)
+        #expect(!claudeFeed.isBestEffortTelemetry)
         #expect(claudeFeed.orderingKey == codexStop.orderingKey)
 
         let unsupportedDecision = AgentHookDeliveryEvent(params: [
