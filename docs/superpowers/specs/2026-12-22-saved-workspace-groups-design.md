@@ -153,14 +153,15 @@ Agents:
 - An agent that was running or already asleep at close comes back asleep. An
   agent the user had exited comes back as a shell that can be resumed by
   hand. This differs from an app relaunch, which can resume a Claude session
-  that ended normally (`shouldAutoResumeNormallyEndedClaude`), so both routes
-  have to turn that off.
+  that ended normally (`shouldAutoResumeNormallyEndedClaude`), so the copy being
+  opened has auto-resume turned off for that session.
 - These rules also cover agents in a workspace's Dock.
 - Restoring must not count as viewing. Today, restore selects a tab in every
   pane, and selecting a sleeping agent's tab wakes it
   (`Workspace.applyTabSelectionNow`), even in a workspace nobody is looking
-  at. Opening a saved group needs a "do not wake" state that lasts until the
-  restore is finished. Ordinary session restore keeps its current behavior.
+  at. Opening a saved group needs a hold on waking that lasts until the
+  workspace is first shown, because some focus work runs after the restore has
+  finished. Ordinary session restore keeps its current behavior.
 - With `terminal.autoResumeAgentSessions` off, every agent comes back as a
   shell to resume by hand (my call).
 - An agent whose launch command cannot be reproduced cannot use the sleeping
@@ -235,13 +236,10 @@ cmux workspace-group delete-saved <saved group>
 
 - Every entry point calls the same close and open actions
   (`cmux-shared-behavior`).
-- New logic goes in new files. The exceptions are
-  the menu, shortcut, palette and CLI entries, and the "do not wake" and "do
-  not resume an exited agent" switches. Those switches need small edits in
-  `Workspace.swift` and in the Dock and background-session restore code, which
-  make the same decisions. The store is an `actor` with its folder
-  injected, and follows `cmux-architecture`. Edits to upstream files are small
-  and marked `// Fork:`.
+- New logic goes in new files. The exceptions are the menu, shortcut, palette,
+  socket and CLI entries, and the hold on waking agents in `Workspace.swift`.
+  The store is an `actor` with its folder injected, and follows
+  `cmux-architecture`. Edits to upstream files are small and marked `// Fork:`.
 - The snapshot types live in the app target, so a store in a package must
   treat the snapshot as opaque data or stay in the app target.
 - App code stays Swift 6.0 compatible. All new text is localized.
