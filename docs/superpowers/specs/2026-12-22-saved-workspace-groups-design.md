@@ -101,8 +101,10 @@ Items marked "(my call)" were not discussed with Devon.
    other tab is busy when closing it would warn today: a running command or
    unsaved edits. If anything is busy, one dialog lists each workspace and
    what would stop. Cancel changes nothing.
-3. Some workspaces cannot be saved by a session snapshot, for example a remote
-   tmux mirror. The dialog names them and says they will not come back (my
+3. Some workspaces cannot be saved. These are the ones a session snapshot
+   skips, such as a remote tmux mirror, and any SSH or Cloud workspace,
+   because closing one ends its remote session and a later reattach would
+   probably fail. The dialog names them and says they will not come back (my
    call). A group with nothing that can be saved is refused.
 4. Build the snapshot with scrollback, using a fresh agent index so an agent
    started moments ago is included.
@@ -148,7 +150,14 @@ Agents:
 
 - An agent that was running or already asleep at close comes back asleep. An
   agent the user had exited comes back as a shell that can be resumed by
-  hand, as today.
+  hand. This differs from an app relaunch, which can resume a Claude session
+  that ended normally (`shouldAutoResumeNormallyEndedClaude`), so both routes
+  have to turn that off.
+- Restoring must not count as viewing. Today, restore selects a tab in every
+  pane, and selecting a sleeping agent's tab wakes it
+  (`Workspace.applyTabSelectionNow`), even in a workspace nobody is looking
+  at. Opening a saved group needs a "do not wake" state that lasts until the
+  restore is finished. Ordinary session restore keeps its current behavior.
 - With `terminal.autoResumeAgentSessions` off, no agent is set to resume on
   view (my call).
 - An agent whose launch command cannot be reproduced cannot use the sleeping
@@ -156,6 +165,9 @@ Agents:
   never starts agents in the background.
 - Waking an agent must go through the existing ownership check, so a session
   that is already live elsewhere is not resumed a second time.
+- A tab that was viewing a Claude background session (`claude attach`)
+  reattaches when the group opens, as it does after a relaunch. Marking it
+  asleep would resume the session as a second writer (my call).
 
 Scrollback follows the session snapshot rule. A shell at its prompt keeps its
 scrollback. A terminal with a command still running does not, and agents
@@ -163,12 +175,16 @@ redraw their own conversation when they resume.
 
 ### When something goes wrong
 
-- **Some workspaces do not reopen.** Keep the ones that did, keep the saved
-  copy, and name the missing ones.
-- **The group is already open.** This can happen after a crash between saving
-  and closing, or after Restore Previous Launch. Opening the saved copy
-  selects the open group instead of making a second one. Closing a group that
-  already has a saved copy asks before replacing it (my call).
+- **Some workspaces do not reopen.** Keep the ones that did, name the missing
+  ones, and cut the saved copy down to the missing ones. Compare against the
+  saved list, because the restore code can drop workspaces without an error.
+- **The group is already open.** This happens after a partial reopen, after a
+  crash between saving and closing, or after Restore Previous Launch. Opening
+  the saved copy adds only the workspaces the open group lacks, selects the
+  group, and then removes the saved copy (my call).
+- **Closing a group that still has a saved copy.** The new save replaces it,
+  and keeps any saved workspace that is not in the open group, so a missing
+  workspace is never thrown away (my call).
 - **A saved file cannot be read, or a newer dmux wrote it.** The list shows it
   as unreadable. It is never overwritten or removed except by Delete.
 - **Too many workspaces.** Session restore handles 128 workspaces per window.
@@ -215,7 +231,9 @@ cmux workspace-group delete-saved <saved group>
 
 - Every entry point calls the same close and open actions
   (`cmux-shared-behavior`).
-- New logic goes in new files. The store is an `actor` with its folder
+- New logic goes in new files. The exceptions are the "do not wake" and "do
+  not resume an exited agent" switches, which need small edits in
+  `Workspace.swift`. The store is an `actor` with its folder
   injected, and follows `cmux-architecture`. Edits to upstream files are small
   and marked `// Fork:`.
 - The snapshot types live in the app target, so a store in a package must
@@ -235,9 +253,11 @@ Automated tests cover:
 - The busy rules, for each agent state and for a plain terminal.
 - Both restore routes: order, group details, anchor, ID collisions, and an
   untouched current window.
-- Agents asleep after reopening, on both routes, and the three cases that
+- Agents asleep after reopening, on both routes, including an agent in the
+  selected tab of a workspace that is not showing, and the three cases that
   return a shell.
-- The saved copy surviving a partial reopen.
+- A partial reopen, a second open that adds only what is missing, and closing
+  a group that still has a saved copy.
 
 By hand, in a tagged dev build: close a group with several Claude sessions,
 quit, start again, reopen in a new window and in the current window, and
