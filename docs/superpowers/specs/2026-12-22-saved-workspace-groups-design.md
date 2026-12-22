@@ -9,7 +9,7 @@ a whole area away for a weekend or time off, then bring it back days later
 with the same workspaces, tabs and splits. The model is a browser's saved tab
 groups. Today, closing a group loses it: Delete Group puts each workspace in
 Recently Closed as a separate entry, the group itself is not kept, and that
-list drops old entries once it holds 500.
+list drops old entries once it holds 100 workspaces or 500 items.
 
 Example used below: a group named "Tribe" is closed on Friday and reopened on
 Monday.
@@ -65,8 +65,8 @@ Devon also approved these proposals:
 - Closing asks first only if an agent is mid-task or a command is running, and
   names what would stop.
 - Reopening has an assignable shortcut with no default key.
-- Saved groups live in their own storage in dmux's Application Support
-  folder, survive a reinstall and never expire.
+- Saved groups live in their own storage in the Application Support folder
+  dmux uses, survive a reinstall and never expire.
 
 ## Approaches considered
 
@@ -77,11 +77,12 @@ Devon also approved these proposals:
   are two routes to test, but the default is the well-used one and most new
   code is in new files.
 - **B. Own storage, always restore into a new window.** Current Window would
-  then move each workspace across with the existing move command. One restore
-  route, but a window appears and vanishes, the group has to be rebuilt after
-  the move anyway, and a failure halfway splits the group across two windows.
-- **C. A group entry in Recently Closed.** Least new storage code, but the
-  list evicts old entries and has a clear command, so groups would need
+  then move each workspace across with the existing move command. This has one
+  restore route, but a window appears and vanishes, the group has to be rebuilt
+  after the move anyway, and a failure halfway splits the group across two
+  windows.
+- **C. A group entry in Recently Closed.** This needs the least new storage code,
+  but the list evicts old entries and has a clear command, so groups would need
   exemptions from both, in a file upstream maintains.
 
 Saved layouts (`cmux layout`) were ruled out earlier. A layout covers one
@@ -129,9 +130,9 @@ Open Saved Workspace Group
   [Delete...]          [Cancel] [Current Window] [New Window]
 ```
 
-- Newest first. Return or a double-click opens in a new window. Escape
-  cancels. With nothing saved, the list says so and how to save a group (my
-  call).
+- The list is sorted newest first. Return or a double-click opens in a new
+  window. Escape cancels. With nothing saved, the list says so and explains how
+  to save a group (my call).
 - Several groups can be selected. They open together in one window, in list
   order, so a window that held two groups can be brought back in one step (my
   call).
@@ -141,9 +142,10 @@ Open Saved Workspace Group
 - **Current window** is the one that was active when the command ran. The group
   goes after the existing groups, or after the pinned ones if it is pinned.
   Everything already in the window stays as it was.
-- The workspace that was selected in the group is selected again, otherwise
-  the anchor. Its visible agent resumes at once because it is being viewed.
-- Workspaces, tabs and group get their old IDs where those are free, and new
+- The workspace that was selected in the group is selected again. If there is
+  none, the anchor is selected. The selected workspace's visible agent resumes
+  at once because it is being viewed.
+- Workspaces, tabs and the group get their old IDs where those are free, and new
   ones where they are not, as session restore does today.
 
 Agents:
@@ -153,13 +155,14 @@ Agents:
   hand. This differs from an app relaunch, which can resume a Claude session
   that ended normally (`shouldAutoResumeNormallyEndedClaude`), so both routes
   have to turn that off.
+- These rules also cover agents in a workspace's Dock.
 - Restoring must not count as viewing. Today, restore selects a tab in every
   pane, and selecting a sleeping agent's tab wakes it
   (`Workspace.applyTabSelectionNow`), even in a workspace nobody is looking
   at. Opening a saved group needs a "do not wake" state that lasts until the
   restore is finished. Ordinary session restore keeps its current behavior.
-- With `terminal.autoResumeAgentSessions` off, no agent is set to resume on
-  view (my call).
+- With `terminal.autoResumeAgentSessions` off, every agent comes back as a
+  shell to resume by hand (my call).
 - An agent whose launch command cannot be reproduced cannot use the sleeping
   state. It comes back as a shell to resume by hand (my call), so that reopening
   never starts agents in the background.
@@ -218,8 +221,9 @@ cmux workspace-group open <saved group> [--current-window]
 cmux workspace-group delete-saved <saved group>
 ```
 
-- `close` is close and save. If something is busy or cannot be saved, it lists
-  what and fails unless `--force` is given. It never shows a dialog.
+- `close` saves the group and closes it. If something is busy or cannot be
+  saved, it lists those items and fails unless `--force` is given. It never
+  shows a dialog.
 - `<saved group>` is an ID or a name. A name shared by two saved groups fails
   and lists their IDs.
 - `--current-window` means the caller's window. Focus follows the existing
@@ -231,9 +235,11 @@ cmux workspace-group delete-saved <saved group>
 
 - Every entry point calls the same close and open actions
   (`cmux-shared-behavior`).
-- New logic goes in new files. The exceptions are the "do not wake" and "do
-  not resume an exited agent" switches, which need small edits in
-  `Workspace.swift`. The store is an `actor` with its folder
+- New logic goes in new files. The exceptions are
+  the menu, shortcut, palette and CLI entries, and the "do not wake" and "do
+  not resume an exited agent" switches. Those switches need small edits in
+  `Workspace.swift` and in the Dock and background-session restore code, which
+  make the same decisions. The store is an `actor` with its folder
   injected, and follows `cmux-architecture`. Edits to upstream files are small
   and marked `// Fork:`.
 - The snapshot types live in the app target, so a store in a package must
@@ -245,7 +251,7 @@ cmux workspace-group delete-saved <saved group>
   handle the Dock and select once, at the end.
 - `docs/workspace-groups.md` is updated in the same pull request.
 
-## How we know it works
+## Testing
 
 Automated tests cover:
 
