@@ -18,6 +18,7 @@ import Testing
 private final class StubSavedWorkspaceGroupHost: SavedWorkspaceGroupHosting {
     static let frame = SessionRectSnapshot(NSRect(x: 10, y: 20, width: 900, height: 600))
 
+    var resumeIndexes = ProcessDetectedResumeIndexes.cached(restorableAgentIndex: .empty)
     var windowCanClose = false
     var windowCloseSucceeds = true
     var whileLoadingIndexes: () -> Void = {}
@@ -35,7 +36,7 @@ private final class StubSavedWorkspaceGroupHost: SavedWorkspaceGroupHosting {
     func loadResumeIndexes() async -> ProcessDetectedResumeIndexes {
         await Task.yield()
         whileLoadingIndexes()
-        return ProcessDetectedResumeIndexes.cached(restorableAgentIndex: .empty)
+        return resumeIndexes
     }
 
     func canCloseWindow(owning manager: TabManager) -> Bool { windowCanClose }
@@ -829,6 +830,61 @@ final class SavedWorkspaceGroupCloseTests {
 
         #expect(result.closedWorkspaceCount == 1)
         #expect(updates == 1)
+    }
+
+    /// An agent's hooks report its session again and again while it works.
+    @Test func hookReportsDuringEverySaveDoNotStopTheClose() async throws {
+        let manager = makeTabManager(workspaces: 2)
+        let workspace = manager.tabs[1]
+        let groupId = try makeGroup(in: manager, [workspace])
+        let panelId = try #require(workspace.focusedPanelId)
+        var reports = 0
+        func report() {
+            reports += 1
+            let time = TimeInterval(reports)
+            workspace.surfaceResumeBindingsByPanelId[panelId] = SurfaceResumeBindingSnapshot(
+                kind: "claude", command: "claude --resume session", checkpointId: "session", source: "agent-hook",
+                launchCommand: AgentLaunchCommandSnapshot(
+                    launcher: "claude", executablePath: "claude", arguments: ["claude"],
+                    workingDirectory: nil, environment: nil, capturedAt: time, source: "process"
+                ),
+                updatedAt: time
+            )
+        }
+        report()
+        host.interruptsEverySave = true
+        host.whileSaving = { report() }
+
+        let result = try await controller.close(groupId: groupId, in: manager, approval: .force)
+
+        #expect(result.closedWorkspaceCount == 1)
+        #expect(reports == 2)
+    }
+
+    /// Each search for processes that misses `ssh` counts toward giving up on
+    /// the tab's command. One close is one search.
+    @Test(arguments: [false, true])
+    func oneMissedSearchKeepsTheSSHCommand(isStarting: Bool) async throws {
+        let manager = makeTabManager(workspaces: 2)
+        let workspace = manager.tabs[1]
+        let groupId = try makeGroup(in: manager, [workspace])
+        let panelId = try #require(workspace.focusedPanelId)
+        workspace.surfaceResumeBindingsByPanelId[panelId] = SurfaceResumeBindingSnapshot(
+            kind: "ssh", command: "ssh host", source: "process-detected", updatedAt: 1
+        )
+        if isStarting {
+            workspace.pendingPlainSSHRestorePanelIds.insert(panelId)
+        } else {
+            workspace.observedPlainSSHPanelIds.insert(panelId)
+        }
+        host.resumeIndexes = ProcessDetectedResumeIndexes(
+            restorableAgentIndex: .empty, surfaceResumeBindingIndex: .empty
+        )
+
+        _ = try await controller.close(groupId: groupId, in: manager, approval: .force)
+
+        let saved = try #require(try await store.load(id: groupId).snapshot.tabManager.workspaces.first)
+        #expect(saved.panels.first { $0.id == panelId }?.terminal?.resumeBinding?.command == "ssh host")
     }
 
     @Test func agentThatStartsDuringTheSaveNeedsConfirmation() async throws {
