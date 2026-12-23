@@ -81,6 +81,27 @@ struct SessionSnapshotPersistenceWriter: @unchecked Sendable {
         }
     }
 
+    /// Fork: writes `snapshot` after every write already queued, and returns
+    /// whether the session file was written.
+    ///
+    /// This suspends instead of using `queue.sync`. A queued write can change
+    /// defaults, and that blocks the queue until the `UserDefaults` observers
+    /// on the main queue have run, so a blocked main thread would deadlock.
+    func persistAndWait(_ snapshot: AppSessionSnapshot, persistedGeometryData: Data?) async -> Bool {
+        await withCheckedContinuation { continuation in
+            queue.async { [self] in
+                let saved = store.save(snapshot, fileURL: nil)
+                if saved {
+                    Self.clearCrashOnlyPrimarySnapshotRemovalMarker(defaults: defaults)
+                }
+                if let persistedGeometryData {
+                    defaults.setIfChanged(persistedGeometryData, forKey: Self.persistedWindowGeometryDefaultsKey)
+                }
+                continuation.resume(returning: saved)
+            }
+        }
+    }
+
     static let persistedWindowGeometryDefaultsKey = "cmux.session.lastWindowGeometry.v2"
     private static let legacyPersistedWindowGeometryDefaultsKeys = [
         "cmux.session.lastWindowGeometry.v1"

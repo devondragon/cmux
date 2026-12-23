@@ -206,4 +206,29 @@ struct WorkspaceGroupDeletionConfirmationTests {
         #expect(model.tabs.first(where: { $0.id == lateJoiner.id })?.groupId == nil)
         #expect(!model.workspaceGroups.contains { $0.id == groupId })
     }
+
+    @Test
+    func narrowedConfirmationLeavesOtherMembersOpenAndUngrouped() throws {
+        let (model, host, groups) = makeWorld()
+        let first = CoordinatorStubTab()
+        let second = CoordinatorStubTab()
+        let third = CoordinatorStubTab()
+        model.tabs = [first, second, third]
+        let groupId = try #require(groups.createWorkspaceGroup(
+            name: "G", childWorkspaceIds: [first.id, second.id, third.id]
+        ))
+        let confirmation = try #require(groups.deletionConfirmation(groupId: groupId))
+        #expect(confirmation.includesAnchorWorkspace)
+
+        let narrowed = confirmation.keepingOnly(
+            Set(confirmation.memberWorkspaceIds).subtracting([confirmation.anchorWorkspaceId]).union([UUID()])
+        )
+
+        #expect(!narrowed.includesAnchorWorkspace)
+        #expect(narrowed.memberWorkspaceIds == Array(confirmation.memberWorkspaceIds.dropFirst()))
+        #expect(groups.deleteWorkspaceGroup(confirmed: narrowed, recordHistory: false) == 2)
+        #expect(Set(host.closedWorkspaceIds) == Set(narrowed.memberWorkspaceIds))
+        #expect(model.tabs.first { $0.id == confirmation.anchorWorkspaceId }?.groupId == nil)
+        #expect(model.workspaceGroups.isEmpty)
+    }
 }

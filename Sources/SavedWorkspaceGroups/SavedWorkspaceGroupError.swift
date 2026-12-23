@@ -1,0 +1,14 @@
+import CmuxWorkspaces
+
+/// Why a workspace group was not saved, closed or changed on disk.
+enum SavedWorkspaceGroupError: Error {
+    case groupNotFound
+    /// The group has workspaces, but none of them can be saved.
+    case nothingToSave
+    case tooManyWorkspaces(limit: Int)
+    /// Closing would interrupt or lose something, and the caller did not confirm.
+    case needsConfirmation(SavedWorkspaceGroupCloseReview)
+    /// The group is already being closed or opened.
+    case alreadyInProgress
+    case storage(SavedWorkspaceGroupStoreError)
+}

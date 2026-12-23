@@ -1329,6 +1329,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         store: sessionSnapshotStore,
         queue: sessionPersistenceQueue
     )
+    /// Fork: closes, lists and deletes saved workspace groups for every entry point.
+    private(set) lazy var savedWorkspaceGroupController = SavedWorkspaceGroupController(
+        store: SavedWorkspaceGroupStore(directory: Self.savedWorkspaceGroupsDirectory()),
+        host: self
+    )
     private lazy var sessionAutosaveCoordinator = SessionAutosaveCoordinator(
         isTerminatingApp: { [weak self] in self?.isTerminatingApp ?? true },
         isStartupSessionRestorePending: { [weak self] in
@@ -4995,6 +5000,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             removeWhenEmpty: removeWhenEmpty,
             restorableAgentIndex: resumeIndexes.restorableAgentIndex,
             surfaceResumeBindingIndex: resumeIndexes.surfaceResumeBindingIndex
+        )
+    }
+
+    /// Fork: saves the session without scrollback and waits for the write.
+    ///
+    /// - Returns: Whether the session file was written. It is not while the app
+    ///   is starting or quitting, or while the overwrite guard holds saves back.
+    func persistSessionForSavedGroups() async -> Bool {
+        guard !isTerminatingApp,
+              !Self.shouldSkipSessionSaveDuringStartupTransition(
+                  isStartupSessionRestorePending: !didAttemptStartupSessionRestore,
+                  isApplyingSessionRestore: isApplyingSessionRestore,
+                  includeScrollback: false
+              ) else { return false }
+        let resumeIndexes = ProcessDetectedResumeIndexes.cached(
+            restorableAgentIndex: SharedLiveAgentIndex.shared.index ?? .empty
+        )
+        installSessionSnapshotOverwriteGuardIfNeeded()
+        guard let built = buildSessionSnapshot(
+            includeScrollback: false,
+            restorableAgentIndex: resumeIndexes.restorableAgentIndex,
+            surfaceResumeBindingIndex: resumeIndexes.surfaceResumeBindingIndex
+        ), let snapshot = snapshotAllowedByOverwriteGuard(built) else { return false }
+        lastPersistedSessionWindowIds = snapshot.windows.compactMap(\.windowId)
+        return await sessionSnapshotPersistenceWriter.persistAndWait(
+            snapshot,
+            persistedGeometryData: snapshot.windows.first.flatMap {
+                Self.encodedPersistedWindowGeometryData(frame: $0.frame, display: $0.display)
+            }
         )
     }
 
