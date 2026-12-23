@@ -1,0 +1,19 @@
+public import Foundation
+
+/// One row of the saved workspace group list.
+///
+/// A file that is damaged, or was written in a newer format, still gets a row
+/// so it can be shown and deleted.
+public struct SavedWorkspaceGroupListing: Sendable, Equatable, Identifiable {
+    /// The saved group's id, taken from the file name.
+    public let id: UUID
+    /// The group's name, or `nil` when the file cannot be read.
+    public let name: String?
+    /// How many workspaces the group holds, or `nil` when the file cannot be read.
+    public let workspaceCount: Int?
+    /// When the group was saved. For an unreadable file this is the file's
+    /// modification date.
+    public let savedAt: Date
+    /// Whether this build can open the file.
+    public let isReadable: Bool
+}
