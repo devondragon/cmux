@@ -97,7 +97,9 @@ extension TerminalController {
         "sidebar.custom.open",
         // Opens the forked session's tab only when the caller passes
         // open=true; focus follows the same explicit opt-in.
-        "vault.fork"
+        "vault.fork",
+        // Fork: saved workspace groups.
+        "workspace.group.open_saved"
     ]
 
     nonisolated static func explicitFocusParamAllowsFocus(commandKey: String, params: [String: Any]) -> Bool {

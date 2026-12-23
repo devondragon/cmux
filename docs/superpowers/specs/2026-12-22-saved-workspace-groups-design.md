@@ -172,6 +172,10 @@ Agents:
 - A tab that was viewing a Claude background session (`claude attach`)
   reattaches when the group opens, as it does after a relaunch. Marking it
   asleep would resume the session as a second writer (my call).
+- Any Claude session that its background daemon still runs also reattaches,
+  including one that was asleep at close.
+- A terminal with a detected tmux attach reattaches when the group opens,
+  unless Claude's daemon runs its session.
 
 Scrollback follows the session snapshot rule. A shell at its prompt keeps its
 scrollback. A terminal with a command still running does not, and agents

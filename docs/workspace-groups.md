@@ -42,13 +42,62 @@ Right-click any workspace in the sidebar, choose **New Empty Workspace Group** f
 
 ### From the group header context menu
 
-Right-click an existing group's header for: **Rename Group…**, **Pin / Unpin Group**, **Edit Group Config…** (opens `~/.config/cmux/cmux.json`), **Open Workspace Groups Docs**, **Ungroup Workspaces**, **Delete Group**. Ungroup Workspaces keeps the workspaces and removes only the group container. Delete Group closes the group header workspace and every workspace inside the group; if the group contains child workspaces, it prompts for confirmation first.
+Right-click an existing group's header for: **Rename Group…**, **Pin / Unpin Group**, **Edit Group Config…** (opens `~/.config/cmux/cmux.json`), **Open Workspace Groups Docs**, **Ungroup Workspaces**, **Close and Save Group**, **Delete Group**. Ungroup Workspaces keeps the workspaces and removes only the group container. Delete Group closes the group header workspace and every workspace inside the group; if the group contains child workspaces, it prompts for confirmation first. Close and Save Group closes the same workspaces but keeps a copy you can open later; see [Closing and saving a group](#closing-and-saving-a-group).
 
 ### From the `+` button on a group header
 
 Hover over a group header to reveal a trailing `+` button. Click to create a new workspace in the group at the anchor's cwd. Right-click for **New Workspace in Group**, **Edit Group Config…**, and **Open Workspace Groups Docs**.
 
 Pressing `⌘N` while the active workspace is a group anchor or group member also creates the workspace inside that group. The default group placement is **After current**: from a regular group member, the new workspace lands right after the active member; from the anchor/header, it lands at the top of the group.
+
+## Closing and saving a group
+
+**Close and Save Group** saves a group to disk and then closes it, so you can put a project away and bring it back days later. It is in the group header's context menu, the File menu and the command palette, and it is `cmux workspace-group close` in the CLI.
+
+- Nothing closes unless the saved copy was written. If saving fails, the group stays open.
+- If an agent is working, a command is running or a file has unsaved edits, cmux lists what would stop and asks first.
+- If the group is all that is in its window, the window closes too. The last window stays open with a new workspace.
+- The closed workspaces do not appear in Recently Closed. The saved copy is the way back.
+- A saved group can hold 128 workspaces at most.
+
+Saved groups never expire. They stay until you open or delete them.
+
+### Opening a saved group
+
+Choose **File > Open Saved Workspace Group…**, or use the command palette. The command also has a shortcut you can assign in Settings; it has no default key. Pick one or more groups, then **New Window** or **Current Window**. In the CLI, use `cmux workspace-group open`.
+
+The group comes back with its name, color, icon, workspaces, splits and tabs, and the workspace that was selected in it is selected again. Its saved copy is removed once the group is open.
+
+- **Some workspaces did not open.** cmux names them. They stay saved, and opening the group again tries only those.
+- **The group is already open.** Opening it again adds the workspaces it is missing and selects it. Nothing is added twice.
+- **Workspaces of the group are open on their own**, for example after Ungroup. Opening the group selects one of them and the group stays saved. Close those workspaces first, then open the group.
+- **A saved group can't be read.** The list still shows it. It stays on disk until you delete it.
+- An empty group comes back pinned even if it was not, because the app does not keep an unpinned empty group when it restarts.
+
+### Agents
+
+Agents that were running come back asleep. Each one resumes its own conversation when you first view its tab, so opening a large group does not start every agent at once. The tab you land on is being viewed, so its agent resumes right away.
+
+- An agent you had already exited comes back as a shell. You can resume it by hand.
+- With **Resume Agent Sessions on Reopen** turned off in Settings, every agent comes back that way.
+- A Claude session that Claude's background daemon still runs reattaches, even if it was asleep when you closed the group.
+- A terminal that was attached to a tmux session reattaches when the group opens, unless Claude's daemon runs its session.
+
+### What does not come back
+
+SSH workspaces, Cloud workspaces and mirrored remote tmux sessions are not saved. Closing the group ends them, so cmux names them and asks first.
+
+These close without a warning. Quitting and reopening the app loses them too:
+
+- Private browser tabs, Cloud file previews and browser extension tabs.
+- Images pasted into a text box draft that was not sent.
+- A single tab that cannot be restored. The rest of its workspace still opens.
+
+A command that was running is not started again, and its scrollback is not kept. A shell at its prompt keeps its scrollback.
+
+### Where saved groups are stored
+
+Each saved group is one file, `~/Library/Application Support/cmux/saved-workspace-groups-<bundle-id>/<group-id>.json`. Only your user account can read it, because scrollback can contain anything a terminal printed. Reinstalling the app does not remove these files.
 
 ## CLI
 
@@ -71,6 +120,10 @@ cmux workspace-group add --group <group-id> --workspace <workspace-id>
 cmux workspace-group remove --workspace <workspace-id>
 cmux workspace-group set-anchor --group <group-id> --workspace <workspace-id>
 cmux workspace-group new-workspace <group-id> [--placement afterCurrent|top|end]
+cmux workspace-group close <group-id> [--force]                # save, then close
+cmux workspace-group saved [--json]
+cmux workspace-group open <saved-group> [--current-window] [--focus|--no-focus]
+cmux workspace-group delete-saved <saved-group>
 ```
 
 `create` returns a group handle (`workspace_group:N` by default). Omitting `--from` creates an anchor-only group; existing workspaces are never inferred from selection or caller context. Pass `--json` for the full structured payload.
@@ -79,7 +132,24 @@ Use a stable `--idempotency-key` (or `--external-id`) when more than one control
 
 `delete` dissolves the group and keeps its workspaces by default. Pass `--close-workspaces` only when you intend to close every member workspace and terminate its processes. The response reports whether the group was dissolved or its workspaces were closed, including the affected count.
 
+`close` saves the group and closes it. It never shows a dialog. If work would stop or a workspace can't be saved, it lists each one, closes nothing and exits with an error. `--force` closes the group anyway.
+
+`saved` lists the saved groups with their IDs, newest first. `<saved-group>` is one of those IDs, or the group's whole name in any case. If two saved groups share the name, the command lists their IDs and changes nothing. A group that can't be read can still be deleted by its ID.
+
+`open` uses a new window. `--current-window` uses the window that the command runs in, and `--window <id>` uses that window. It switches to the group when you run it yourself and stays in the background when an agent or script runs it; `--focus` and `--no-focus` override that. It exits with an error if the group did not open. `delete-saved` deletes the saved copy without asking. Workspaces that are open stay open.
+
+These four commands are refused when they come from a remote host over SSH.
+
+The socket methods are `workspace.group.close` (`group_id`, `force`), `workspace.group.saved`, `workspace.group.open_saved` (`saved_group`, `current_window`, `focus`) and `workspace.group.delete_saved` (`saved_group`). In the `open_saved` result, `opened` says whether the group is open, `still_saved` says whether its complete copy is still in the saved list, and `missing_workspaces` names the workspaces that did not open and are still saved.
+
 ### Examples
+
+Put a group away and bring it back in this window:
+
+```bash
+cmux workspace-group close workspace_group:1
+cmux workspace-group open Tribe --current-window
+```
 
 Group two explicitly chosen workspaces under a name:
 

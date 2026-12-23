@@ -34,6 +34,8 @@ struct CLIError: Error, CustomStringConvertible {
     /// The v2 method whose response carried this error, so an uncaught
     /// `method_not_found` can name it (``CLIVersionSkew``).
     let v2Method: String?
+    /// Fork: the v2 error's `data` object as JSON, for commands that print what it names.
+    let v2DataJSON: Data?
 
     init(
         message: String,
@@ -44,7 +46,8 @@ struct CLIError: Error, CustomStringConvertible {
         vmBackendCode: String? = nil,
         vmBackendHTTPStatus: Int? = nil,
         socketFailureKind: SocketFailureKind? = nil,
-        v2Method: String? = nil
+        v2Method: String? = nil,
+        v2DataJSON: Data? = nil
     ) {
         self.message = message
         self.exitCode = exitCode
@@ -55,6 +58,7 @@ struct CLIError: Error, CustomStringConvertible {
         self.vmBackendHTTPStatus = vmBackendHTTPStatus
         self.socketFailureKind = socketFailureKind
         self.v2Method = v2Method
+        self.v2DataJSON = v2DataJSON
     }
 
     var description: String { message }

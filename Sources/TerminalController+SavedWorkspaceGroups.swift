@@ -1,0 +1,130 @@
+import CmuxControlSocket
+import Foundation
+
+extension TerminalController {
+    /// `workspace.group.close`, `.saved`, `.open_saved` and `.delete_saved`.
+    ///
+    /// Runs on the socket worker because each one waits for files. One short
+    /// main-actor hop checks the request, then the work suspends without
+    /// holding the main thread or another client's request.
+    nonisolated func savedWorkspaceGroupResponse(_ request: ControlRequest) async throws -> String {
+        let prepared = try await v2MainAsync {
+            self.savedWorkspaceGroupCommand(request).map { command in
+                (command: command, handler: AppDelegate.shared.map {
+                    SavedWorkspaceGroupSocketHandler(controller: $0.savedWorkspaceGroupController)
+                })
+            }
+        }
+        switch prepared {
+        case .failure(let refusal):
+            return Self.v2Encoder.response(id: request.id, refusal.result)
+        case .success((_, nil)):
+            return Self.v2Encoder.error(id: request.id, code: "unavailable", message: "AppDelegate not available")
+        case .success((let command, let handler?)):
+            let result = await handler.run(command)
+            switch command {
+            case .close, .open: await externalTopologyDidChange()
+            case .list, .delete: break
+            }
+            return Self.v2Encoder.response(id: request.id, result)
+        }
+    }
+
+    struct SavedWorkspaceGroupRefusal: Error {
+        let result: ControlCallResult
+    }
+
+    /// Checks a request and finds its window. Requests from a remote host are
+    /// refused: these methods close local work, read and delete local files,
+    /// and start local terminals and agents.
+    func savedWorkspaceGroupCommand(
+        _ request: ControlRequest
+    ) -> Result<SavedWorkspaceGroupSocketCommand, SavedWorkspaceGroupRefusal> {
+        if let relayError = controlRemoteRelayDispatchError(method: request.method, params: request.params) {
+            return .failure(SavedWorkspaceGroupRefusal(result: relayError))
+        }
+        do throws(SavedWorkspaceGroupRefusal) {
+            switch request.method {
+            case "workspace.group.saved":
+                return .success(.list)
+            case "workspace.group.close":
+                v2RefreshKnownRefs()
+                guard let groupId = v2UUIDAny(request.params["group_id"]?.foundationObject) else {
+                    throw savedWorkspaceGroupInvalidParams(String(
+                        localized: "socket.savedWorkspaceGroups.groupRequired",
+                        defaultValue: "Missing or invalid group_id"
+                    ))
+                }
+                let force = try savedWorkspaceGroupFlag("force", in: request)
+                return .success(.close(
+                    groupId: groupId, manager: try savedWorkspaceGroupWindow(of: request), force: force
+                ))
+            case "workspace.group.open_saved":
+                v2RefreshKnownRefs()
+                let savedGroup = try savedWorkspaceGroupSelector(in: request)
+                let focus = try savedWorkspaceGroupFlag("focus", in: request)
+                let destination: SavedWorkspaceGroupDestination =
+                    try savedWorkspaceGroupFlag("current_window", in: request)
+                        ? .window(try savedWorkspaceGroupWindow(of: request)) : .newWindow
+                return .success(.open(
+                    savedGroup: savedGroup,
+                    destination: destination,
+                    activate: v2FocusAllowed(requested: focus)
+                ))
+            default:
+                return .success(.delete(savedGroup: try savedWorkspaceGroupSelector(in: request)))
+            }
+        } catch {
+            return .failure(error)
+        }
+    }
+
+    private func savedWorkspaceGroupSelector(
+        in request: ControlRequest
+    ) throws(SavedWorkspaceGroupRefusal) -> String {
+        guard case .string(let raw)? = request.params["saved_group"],
+              !raw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            throw savedWorkspaceGroupInvalidParams(String(
+                localized: "socket.savedWorkspaceGroups.savedGroupRequired",
+                defaultValue: "Missing or invalid saved_group"
+            ))
+        }
+        return raw
+    }
+
+    /// An optional flag, `false` by default. Other types are refused rather
+    /// than guessed at, because `force` skips a warning.
+    private func savedWorkspaceGroupFlag(
+        _ name: String, in request: ControlRequest
+    ) throws(SavedWorkspaceGroupRefusal) -> Bool {
+        switch request.params[name] {
+        case nil, .null?: return false
+        case .bool(let value)?: return value
+        default:
+            throw savedWorkspaceGroupInvalidParams(String(
+                localized: "socket.savedWorkspaceGroups.mustBeBoolean",
+                defaultValue: "\(name) must be true or false"
+            ))
+        }
+    }
+
+    private func savedWorkspaceGroupWindow(
+        of request: ControlRequest
+    ) throws(SavedWorkspaceGroupRefusal) -> TabManager {
+        guard let manager = v2ResolveTabManager(params: request.params.mapValues(\.foundationObject)) else {
+            throw SavedWorkspaceGroupRefusal(result: .err(
+                code: "not_found",
+                message: String(
+                    localized: "socket.savedWorkspaceGroups.windowNotFound",
+                    defaultValue: "That window isn't open."
+                ),
+                data: nil
+            ))
+        }
+        return manager
+    }
+
+    private func savedWorkspaceGroupInvalidParams(_ message: String) -> SavedWorkspaceGroupRefusal {
+        SavedWorkspaceGroupRefusal(result: .err(code: "invalid_params", message: message, data: nil))
+    }
+}

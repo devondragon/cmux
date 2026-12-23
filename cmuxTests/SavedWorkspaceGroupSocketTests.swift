@@ -1,0 +1,533 @@
+import CmuxControlSocket
+import CmuxCore
+import CmuxSettings
+import CmuxWorkspaces
+import Foundation
+import Testing
+
+#if canImport(cmux_DEV)
+@testable import cmux_DEV
+#elseif canImport(cmux)
+@testable import cmux
+#endif
+
+/// Windows that exist only as tab managers.
+@MainActor
+private final class StubSavedWorkspaceGroupSocketHost: SavedWorkspaceGroupHosting {
+    var managers: [TabManager] = []
+    /// Runs while a close or an open waits for the session file.
+    var whilePersisting: (() async -> Void)?
+    private(set) var openedWindowActivations: [Bool] = []
+    private(set) var activated: [TabManager] = []
+
+    func addManager() -> TabManager {
+        let suiteName = "cmux.saved-group-socket-tests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defaults.removePersistentDomain(forName: suiteName)
+        let manager = TabManager(
+            autoWelcomeIfNeeded: false,
+            settings: UserDefaultsSettingsClient(defaults: defaults),
+            closeTabWarningDefaults: defaults
+        )
+        managers.append(manager)
+        return manager
+    }
+
+    func loadResumeIndexes() async -> ProcessDetectedResumeIndexes {
+        ProcessDetectedResumeIndexes.cached(restorableAgentIndex: .empty)
+    }
+
+    func canCloseWindow(owning manager: TabManager) -> Bool { managers.count > 1 }
+
+    func closeWindow(owning manager: TabManager) -> Bool {
+        manager.finalizeAllWorkspacesForWindowClose()
+        managers.removeAll { $0 === manager }
+        return true
+    }
+
+    func windowShell(for manager: TabManager, keepingFrame: Bool) -> SessionWindowSnapshot {
+        SessionWindowSnapshot(
+            windowId: UUID(),
+            frame: nil,
+            display: nil,
+            tabManager: SessionTabManagerSnapshot(selectedWorkspaceIndex: nil, workspaces: []),
+            sidebar: SessionSidebarSnapshot(isVisible: true, selection: .tabs, width: 240)
+        )
+    }
+
+    func persistSession() async -> AppSessionSnapshot? {
+        let session = AppSessionSnapshot(
+            version: SessionSnapshotSchema.currentVersion,
+            createdAt: 1,
+            windows: managers.map { manager in
+                var window = windowShell(for: manager, keepingFrame: false)
+                window.tabManager = manager.sessionSnapshot(includeScrollback: false)
+                return window
+            }
+        )
+        await whilePersisting?()
+        return session
+    }
+
+    func liveManagers() -> [TabManager] { managers }
+
+    func openWindow(
+        _ snapshot: SessionWindowSnapshot, activate: Bool
+    ) -> (manager: TabManager, panelIdsByWorkspace: [[UUID: UUID]])? {
+        openedWindowActivations.append(activate)
+        let stableIdentities = managers.reduce(into: Set<UUID>()) { $0.formUnion($1.liveStableIdentitySet()) }
+        let workspaceIds = managers.reduce(into: Set<UUID>()) { $0.formUnion($1.liveWorkspaceIdSet()) }
+        let manager = addManager()
+        let panelIds = manager.restoreSessionSnapshot(
+            snapshot.tabManager,
+            remapClosedPanelHistory: false,
+            excludingStableIdentities: stableIdentities,
+            excludingWorkspaceIds: workspaceIds,
+            deferBrowserPanels: true
+        )
+        return (manager, panelIds)
+    }
+
+    func activate(_ manager: TabManager) { activated.append(manager) }
+}
+
+@MainActor
+@Suite(.serialized)
+final class SavedWorkspaceGroupSocketTests {
+    private static let methods = [
+        "workspace.group.close", "workspace.group.saved",
+        "workspace.group.open_saved", "workspace.group.delete_saved",
+    ]
+
+    private let folder = FileManager.default.temporaryDirectory
+        .appendingPathComponent("cmux-saved-group-socket-\(UUID().uuidString)", isDirectory: true)
+    private let host = StubSavedWorkspaceGroupSocketHost()
+    private let store: SavedWorkspaceGroupStore<SessionWindowSnapshot>
+    private let handler: SavedWorkspaceGroupSocketHandler
+
+    init() {
+        store = SavedWorkspaceGroupStore(directory: folder)
+        handler = SavedWorkspaceGroupSocketHandler(
+            controller: SavedWorkspaceGroupController(store: store, host: host)
+        )
+    }
+
+    deinit {
+        try? FileManager.default.removeItem(at: folder)
+    }
+
+    // MARK: Close
+
+    @Test func closeSavesAndClosesTheGroup() async throws {
+        let manager = makeWindow(workspaces: 3)
+        let groupId = try makeGroup(in: manager, Array(manager.tabs[1...2]))
+
+        let result = try ok(await handler.run(.close(groupId: groupId, manager: manager, force: false)))
+
+        #expect(result["group_id"] == .string(groupId.uuidString))
+        #expect(result["closed_workspace_count"] == .int(2))
+        #expect(result["closed_window"] == .bool(false))
+        #expect(manager.tabs.count == 1)
+        #expect(try await store.load(id: groupId).workspaceCount == 2)
+    }
+
+    @Test func closeWithoutForceNamesWorkInProgressAndClosesNothing() async throws {
+        let manager = makeWindow(workspaces: 3)
+        let busy = manager.tabs[1]
+        busy.setCustomTitle("Server")
+        let panelId = try #require(busy.focusedPanelId)
+        busy.updatePanelShellActivityState(panelId: panelId, state: .commandRunning)
+        let groupId = try makeGroup(in: manager, Array(manager.tabs[1...2]))
+
+        let failure = try failure(await handler.run(.close(groupId: groupId, manager: manager, force: false)))
+
+        #expect(failure.code == "needs_confirmation")
+        let item = try object(try array(failure.data["busy"]).first)
+        #expect(item["workspace_id"] == .string(busy.id.uuidString))
+        #expect(item["surface_id"] == .string(panelId.uuidString))
+        #expect(item["workspace_title"] == .string("Server"))
+        #expect(item["tab_title"] != nil)
+        #expect(try array(failure.data["unsavable"]).isEmpty)
+        #expect(manager.tabs.count == 3)
+        #expect(try await store.list().isEmpty)
+
+        _ = try ok(await handler.run(.close(groupId: groupId, manager: manager, force: true)))
+        #expect(manager.tabs.count == 1)
+    }
+
+    @Test func closeOfAnUnknownGroupIsNotFound() async throws {
+        let manager = makeWindow(workspaces: 1)
+        let failure = try failure(await handler.run(.close(groupId: UUID(), manager: manager, force: true)))
+        #expect(failure.code == "not_found")
+        #expect(manager.tabs.count == 1)
+    }
+
+    @Test func aSecondRequestForTheSameGroupIsInProgress() async throws {
+        let manager = makeWindow(workspaces: 3)
+        let groupId = try makeGroup(in: manager, Array(manager.tabs[1...2]), name: "Tribe")
+        var codes: [String?] = []
+        host.whilePersisting = { [handler] in
+            for command in [
+                SavedWorkspaceGroupSocketCommand.close(groupId: groupId, manager: manager, force: true),
+                .open(savedGroup: "Tribe", destination: .newWindow, activate: false),
+                .delete(savedGroup: "Tribe"),
+            ] {
+                guard case .err(let code, _, _) = await handler.run(command) else { codes.append(nil); continue }
+                codes.append(code)
+            }
+        }
+
+        _ = try ok(await handler.run(.close(groupId: groupId, manager: manager, force: false)))
+
+        #expect(codes == ["in_progress", "in_progress", "in_progress"])
+        #expect(try await store.load(id: groupId).workspaceCount == 2)
+    }
+
+    // MARK: List
+
+    @Test func listDescribesReadableAndUnreadableGroups() async throws {
+        #expect(try ok(await handler.run(.list)) == ["groups": .array([])])
+        let saved = try await save("Tribe", workspaces: 2, savedAt: Date(timeIntervalSince1970: 1_797_872_400))
+        let damaged = try damagedFile()
+
+        let groups = try array(try ok(await handler.run(.list))["groups"]).map { try object($0) }
+
+        #expect(groups.count == 2)
+        #expect(groups.first { $0["id"] == .string(saved.uuidString) } == [
+            "id": .string(saved.uuidString), "name": .string("Tribe"), "workspace_count": .int(2),
+            "saved_at": .string("2026-12-21T17:00:00Z"), "readable": .bool(true),
+        ])
+        let unreadable = try #require(groups.first { $0["id"] == .string(damaged.uuidString) })
+        #expect(unreadable["readable"] == .bool(false))
+        #expect(unreadable["name"] == .null)
+        #expect(unreadable["workspace_count"] == .null)
+    }
+
+    @Test func aFolderThatCannotBeReadIsAStorageError() async throws {
+        // A file where the folder belongs.
+        try Data("x".utf8).write(to: folder)
+        for command in [
+            SavedWorkspaceGroupSocketCommand.list,
+            .open(savedGroup: "Tribe", destination: .newWindow, activate: false),
+            .delete(savedGroup: "Tribe"),
+        ] {
+            #expect(try failure(await handler.run(command)).code == "storage_error")
+        }
+    }
+
+    // MARK: Open
+
+    @Test(arguments: [true, false])
+    func openMatchesWholeNamesInAnyCaseAndPassesFocusOn(activate: Bool) async throws {
+        let manager = makeWindow(workspaces: 1)
+        let groupId = try await save("Side Projects", workspaces: 2)
+
+        let partial = try failure(await handler.run(
+            .open(savedGroup: "Side", destination: .newWindow, activate: activate)
+        ))
+        #expect(partial.code == "not_found")
+
+        let result = try ok(await handler.run(
+            .open(savedGroup: "side projects", destination: .newWindow, activate: activate)
+        ))
+
+        #expect(result == [
+            "group_id": .string(groupId.uuidString), "opened": .bool(true),
+            "still_saved": .bool(false), "missing_workspaces": .array([]),
+        ])
+        #expect(host.openedWindowActivations == [activate])
+        #expect(manager.tabs.count == 1)
+        #expect(try await store.list().isEmpty)
+    }
+
+    @Test func openInAWindowWithoutFocusKeepsItsSelection() async throws {
+        let manager = makeWindow(workspaces: 1)
+        let selected = manager.selectedTabId
+        let groupId = try await save("Tribe", workspaces: 2)
+
+        _ = try ok(await handler.run(
+            .open(savedGroup: groupId.uuidString, destination: .window(manager), activate: false)
+        ))
+
+        #expect(manager.tabs.count == 3)
+        #expect(manager.selectedTabId == selected)
+        #expect(host.activated.isEmpty)
+        #expect(host.openedWindowActivations.isEmpty)
+    }
+
+    @Test func aGroupNamedLikeAnotherGroupsIdIsNotMistakenForIt() async throws {
+        let first = try await save("Tribe", workspaces: 1)
+        let second = try await save(first.uuidString, workspaces: 1)
+
+        #expect(try ok(await handler.run(.delete(savedGroup: first.uuidString)))["group_id"] == .string(first.uuidString))
+        #expect(try ok(await handler.run(.delete(savedGroup: first.uuidString)))["group_id"] == .string(second.uuidString))
+    }
+
+    @Test func aSharedNameListsTheIdsAndChangesNothing() async throws {
+        let first = try await save("Tribe", workspaces: 1)
+        let second = try await save("TRIBE", workspaces: 1)
+
+        for command in [
+            SavedWorkspaceGroupSocketCommand.open(savedGroup: "tribe", destination: .newWindow, activate: false),
+            .delete(savedGroup: "tribe"),
+        ] {
+            let failure = try failure(await handler.run(command))
+            #expect(failure.code == "ambiguous_name")
+            let ids = try array(failure.data["ids"])
+            #expect(ids.count == 2)
+            #expect(ids.contains(.string(first.uuidString)))
+            #expect(ids.contains(.string(second.uuidString)))
+        }
+        #expect(try await store.list().count == 2)
+    }
+
+    @Test func anUngroupedGroupDoesNotOpenAndStaysSaved() async throws {
+        let manager = makeWindow(workspaces: 1)
+        let groupId = try await save("Tribe", workspaces: 2)
+        let copy = try await store.load(id: groupId)
+        _ = try ok(await handler.run(.open(savedGroup: "Tribe", destination: .window(manager), activate: false)))
+        manager.ungroupWorkspaceGroup(groupId: groupId)
+        try await store.save(copy)
+
+        let result = try ok(await handler.run(
+            .open(savedGroup: "Tribe", destination: .window(manager), activate: false)
+        ))
+
+        #expect(result["opened"] == .bool(false))
+        #expect(result["still_saved"] == .bool(true))
+        #expect(manager.tabs.count == 3)
+    }
+
+    @Test func anUnreadableGroupCannotOpenButCanBeDeleted() async throws {
+        let id = try damagedFile()
+
+        let failure = try failure(await handler.run(
+            .open(savedGroup: id.uuidString, destination: .newWindow, activate: false)
+        ))
+        #expect(failure.code == "storage_error")
+        #expect(try await store.list().count == 1)
+
+        _ = try ok(await handler.run(.delete(savedGroup: id.uuidString)))
+        #expect(try await store.list().isEmpty)
+    }
+
+    // MARK: Requests
+
+    @Test func theFourMethodsAreAdvertisedAndOnlyFocusWhenAsked() {
+        let advertised = TerminalController.shared.v2CapabilitiesWithBrowserDesignMode(params: [:])["methods"] as? [String] ?? []
+        for method in Self.methods { #expect(advertised.contains(method)) }
+        func allowsFocus(_ focus: Bool) -> Bool {
+            TerminalController.socketCommandAllowsInAppFocusMutations(
+                commandKey: "workspace.group.open_saved", isV2: true, params: ["focus": focus]
+            )
+        }
+        #expect(allowsFocus(true))
+        #expect(!allowsFocus(false))
+    }
+
+    @Test(arguments: [
+        ("workspace.group.close", #"{}"#),
+        ("workspace.group.close", #"{"group_id":"nope"}"#),
+        ("workspace.group.close", #"{"group_id":"1EA7D9C4-0000-4000-8000-00000000A001","force":"yes"}"#),
+        ("workspace.group.open_saved", #"{}"#),
+        ("workspace.group.open_saved", #"{"saved_group":" "}"#),
+        ("workspace.group.open_saved", #"{"saved_group":"Tribe","current_window":1}"#),
+        ("workspace.group.open_saved", #"{"saved_group":"Tribe","focus":"true"}"#),
+        ("workspace.group.delete_saved", #"{"saved_group":7}"#),
+    ])
+    func malformedRequestsAreInvalid(method: String, params: String) async throws {
+        let fixture = Fixture()
+        defer { fixture.tearDown() }
+        let response = try await fixture.send(method: method, params: params)
+        #expect(response["ok"] as? Bool == false)
+        #expect((response["error"] as? [String: Any])?["code"] as? String == "invalid_params")
+    }
+
+    @Test func requestsReachTheHandlerThroughTheSocketDispatcher() async throws {
+        let fixture = Fixture()
+        defer { fixture.tearDown() }
+        let workspace = try #require(fixture.manager.tabs.first)
+        let panelId = try #require(workspace.focusedPanelId)
+        workspace.updatePanelShellActivityState(panelId: panelId, state: .commandRunning)
+        let groupId = try #require(
+            fixture.manager.createWorkspaceGroup(name: "Tribe", childWorkspaceIds: [workspace.id])
+        )
+        let count = fixture.manager.tabs.count
+
+        let close = try await fixture.send(
+            method: "workspace.group.close",
+            params: #"{"group_id":"\#(groupId.uuidString)","window_id":"\#(fixture.windowId.uuidString)"}"#
+        )
+        #expect((close["error"] as? [String: Any])?["code"] as? String == "needs_confirmation")
+        #expect(fixture.manager.tabs.count == count)
+
+        let saved = try await fixture.send(method: "workspace.group.saved", params: "{}")
+        #expect(saved["ok"] as? Bool == true)
+        #expect((saved["result"] as? [String: Any])?["groups"] is [Any])
+
+        let missing = try await fixture.send(
+            method: "workspace.group.open_saved", params: #"{"saved_group":"\#(UUID().uuidString)"}"#
+        )
+        #expect((missing["error"] as? [String: Any])?["code"] as? String == "not_found")
+
+        let window = try await fixture.send(
+            method: "workspace.group.open_saved",
+            params: #"{"saved_group":"Tribe","current_window":true,"window_id":"\#(UUID().uuidString)"}"#
+        )
+        #expect((window["error"] as? [String: Any])?["code"] as? String == "not_found")
+    }
+
+    /// Calls the handler past the relay's own allowlist, as if that check had been missed.
+    @Test(arguments: methods)
+    func requestsFromARemoteHostAreRefused(method: String) async throws {
+        let fixture = Fixture()
+        defer { fixture.tearDown() }
+        let workspace = try #require(fixture.manager.tabs.first)
+        let connectionId = try fixture.connectRemote(workspace)
+        let groupId = try #require(
+            fixture.manager.createWorkspaceGroup(name: "Tribe", childWorkspaceIds: [workspace.id])
+        )
+        let count = fixture.manager.tabs.count
+
+        let response = try await TerminalController.shared.savedWorkspaceGroupResponse(ControlRequest(
+            id: .string("relayed"),
+            method: method,
+            params: [
+                "group_id": .string(groupId.uuidString),
+                "saved_group": .string("Tribe"),
+                "force": .bool(true),
+                WorkspaceRemoteRelayCommandRewriter.remoteWorkspaceIDKey: .string(workspace.id.uuidString),
+                WorkspaceRemoteRelayCommandRewriter.connectionIDKey: .string(connectionId.uuidString),
+            ]
+        ))
+
+        let decoded = try #require(JSONSerialization.jsonObject(with: Data(response.utf8)) as? [String: Any])
+        #expect((decoded["error"] as? [String: Any])?["code"] as? String == "remote_relay_method_denied")
+        #expect(fixture.manager.tabs.count == count)
+        #expect(fixture.manager.workspaceGroups.contains { $0.id == groupId })
+    }
+
+    // MARK: Helpers
+
+    /// A window the app's own socket dispatcher can find. Nothing here closes or opens anything.
+    @MainActor
+    private struct Fixture {
+        let manager = TabManager(autoWelcomeIfNeeded: false)
+        let windowId: UUID
+        private let appDelegate: AppDelegate
+        private let previousAppDelegate: AppDelegate?
+
+        init() {
+            previousAppDelegate = AppDelegate.shared
+            appDelegate = previousAppDelegate ?? AppDelegate()
+            windowId = appDelegate.registerMainWindowContextForTesting(tabManager: manager)
+            AppDelegate.shared = appDelegate
+        }
+
+        func tearDown() {
+            for workspace in manager.tabs where workspace.isRemoteWorkspace {
+                workspace.disconnectRemoteConnection(clearConfiguration: true)
+            }
+            appDelegate.unregisterMainWindowContextForTesting(windowId: windowId)
+            AppDelegate.shared = previousAppDelegate
+        }
+
+        func send(method: String, params: String) async throws -> [String: Any] {
+            let line = #"{"id":"test","method":"\#(method)","params":\#(params)}"#
+            let response = try #require(
+                await TerminalController.shared.processCommandUsingSocketExecutionPolicyAsync(line)
+            )
+            return try #require(JSONSerialization.jsonObject(with: Data(response.utf8)) as? [String: Any])
+        }
+
+        func connectRemote(_ workspace: Workspace) throws -> UUID {
+            let panelId = try #require(workspace.focusedPanelId)
+            try #require(workspace.configureRemoteConnection(WorkspaceRemoteConfiguration(
+                transport: .ssh,
+                terminalTransport: .ssh,
+                destination: "tiny@remote-only",
+                port: 22,
+                identityFile: nil,
+                sshOptions: [],
+                localProxyPort: nil,
+                relayPort: 22050,
+                relayID: "cmux-saved-group-relay",
+                relayToken: String(repeating: "b", count: 64),
+                localSocketPath: nil,
+                terminalStartupCommand: "cmux remote-shell",
+                preserveAfterTerminalExit: true,
+                persistentDaemonSlot: "cmux-saved-group-relay",
+                skipDaemonBootstrap: false
+            ), autoConnect: false))
+            workspace.trackRemoteTerminalSurface(panelId)
+            let connectionId = UUID()
+            workspace.activeRemoteSessionControllerID = connectionId
+            return connectionId
+        }
+    }
+
+    private func makeWindow(workspaces count: Int) -> TabManager {
+        let manager = host.addManager()
+        while manager.tabs.count < count {
+            manager.addWorkspaceIfActive(placementOverride: .end, autoWelcomeIfNeeded: false)
+        }
+        for workspace in manager.tabs {
+            for panelId in workspace.panels.keys {
+                workspace.updatePanelShellActivityState(panelId: panelId, state: .promptIdle)
+            }
+        }
+        return manager
+    }
+
+    private func makeGroup(in manager: TabManager, _ members: [Workspace], name: String = "Group") throws -> UUID {
+        try #require(manager.createWorkspaceGroup(name: name, childWorkspaceIds: members.map(\.id)))
+    }
+
+    /// Closes a new group into a saved copy and returns its id.
+    private func save(
+        _ name: String, workspaces: Int, savedAt: Date = Date(timeIntervalSince1970: 0)
+    ) async throws -> UUID {
+        let manager = makeWindow(workspaces: workspaces + 1)
+        let groupId = try makeGroup(in: manager, Array(manager.tabs.dropFirst()), name: name)
+        _ = try ok(await handler.run(.close(groupId: groupId, manager: manager, force: true)))
+        host.managers.removeAll { $0 === manager }
+        var copy = try await store.load(id: groupId)
+        copy.savedAt = savedAt
+        try await store.save(copy)
+        return groupId
+    }
+
+    private func damagedFile() throws -> UUID {
+        let id = UUID()
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data("not json".utf8).write(to: folder.appendingPathComponent("\(id.uuidString).json"))
+        return id
+    }
+
+    private func ok(_ result: ControlCallResult) throws -> [String: JSONValue] {
+        guard case .ok(let value) = result else {
+            Issue.record("expected a result, got \(result)")
+            return [:]
+        }
+        return try object(value)
+    }
+
+    private func failure(_ result: ControlCallResult) throws -> (code: String, data: [String: JSONValue]) {
+        guard case .err(let code, let message, let data) = result else {
+            Issue.record("expected an error, got \(result)")
+            return ("", [:])
+        }
+        #expect(!message.isEmpty)
+        return (code, try data.map(object) ?? [:])
+    }
+
+    private func object(_ value: JSONValue?) throws -> [String: JSONValue] {
+        guard case .object(let object)? = value else { throw CocoaError(.coderInvalidValue) }
+        return object
+    }
+
+    private func array(_ value: JSONValue?) throws -> [JSONValue] {
+        guard case .array(let array)? = value else { throw CocoaError(.coderInvalidValue) }
+        return array
+    }
+}

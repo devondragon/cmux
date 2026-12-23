@@ -5,9 +5,12 @@ import Foundation
 struct CLIWorkspaceGroupSafetyMockServer: Sendable {
     private let socketPath: String
     private let listenerDescriptor: Int32
+    /// Fork: a JSON object with the reply's `ok` and `result` or `error`, instead of the built-in ones.
+    private let replyJSON: String?
 
-    init(socketPath: String) throws {
+    init(socketPath: String, replyJSON: String? = nil) throws {
         self.socketPath = socketPath
+        self.replyJSON = replyJSON
         unlink(socketPath)
 
         let descriptor = Darwin.socket(AF_UNIX, SOCK_STREAM, 0)
@@ -76,7 +79,7 @@ struct CLIWorkspaceGroupSafetyMockServer: Sendable {
                 guard let newline = pending.firstRange(of: Data([0x0A])) else { continue }
                 let lineData = pending.subdata(in: 0..<newline.lowerBound)
                 guard let line = String(data: lineData, encoding: .utf8),
-                      Self.writeResponse(for: line, to: clientDescriptor) else {
+                      Self.writeResponse(for: line, replyJSON: replyJSON, to: clientDescriptor) else {
                     return nil
                 }
                 return line
@@ -84,7 +87,7 @@ struct CLIWorkspaceGroupSafetyMockServer: Sendable {
         }
     }
 
-    private static func writeResponse(for line: String, to descriptor: Int32) -> Bool {
+    private static func writeResponse(for line: String, replyJSON: String?, to descriptor: Int32) -> Bool {
         guard let data = line.data(using: .utf8),
               let request = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let requestID = request["id"] as? String,
@@ -115,7 +118,13 @@ struct CLIWorkspaceGroupSafetyMockServer: Sendable {
         default:
             result = [:]
         }
-        let payload: [String: Any] = ["id": requestID, "ok": true, "result": result]
+        var payload: [String: Any] = ["id": requestID, "ok": true, "result": result]
+        if let replyJSON {
+            guard let reply = try? JSONSerialization.jsonObject(with: Data(replyJSON.utf8)) as? [String: Any] else {
+                return false
+            }
+            payload = reply.merging(["id": requestID]) { _, id in id }
+        }
         guard let encoded = try? JSONSerialization.data(withJSONObject: payload) else { return false }
         let response = encoded + Data([0x0A])
         return response.withUnsafeBytes { bytes in

@@ -300,6 +300,11 @@ extension TerminalController {
         if request.method == "agent.wake" {
             return try await agentWakeResponse(request)
         }
+        // Fork: saved workspace groups.
+        if ["workspace.group.close", "workspace.group.saved",
+            "workspace.group.open_saved", "workspace.group.delete_saved"].contains(request.method) {
+            return try await savedWorkspaceGroupResponse(request)
+        }
         if request.method.hasPrefix("agent.message.") {
             if request.params[WorkspaceRemoteRelayCommandRewriter.remoteWorkspaceIDKey] != nil,
                let dispatchError = try await v2MainAsync({

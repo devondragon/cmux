@@ -13291,7 +13291,7 @@ struct CMUXCLI {
         windowOverride: String?
     ) throws {
         guard let sub = commandArgs.first?.lowercased() else {
-            throw CLIError(message: "workspace-group requires a subcommand. Try: list, create, ungroup, delete, rename, collapse, expand, pin, unpin, add, remove, set-anchor, new-workspace, set-color, set-icon, move, focus")
+            throw CLIError(message: "workspace-group requires a subcommand. Try: list, create, ungroup, delete, rename, collapse, expand, pin, unpin, add, remove, set-anchor, new-workspace, set-color, set-icon, move, focus, close, saved, open, delete-saved")
         }
         let rest = Array(commandArgs.dropFirst())
         var params: [String: Any] = [:]
@@ -13506,6 +13506,19 @@ struct CMUXCLI {
             params["group_id"] = try resolveGroupId(in: rest)
             let resp = try client.sendV2(method: "workspace.group.focus", params: params)
             printWorkspaceGroupResponse(resp, jsonOutput: jsonOutput, idFormat: idFormat)
+
+        // Fork: saved workspace groups.
+        case "close":
+            try runWorkspaceGroupClose(args: rest, params: params, client: client, jsonOutput: jsonOutput, idFormat: idFormat)
+
+        case "saved":
+            try runWorkspaceGroupSaved(args: rest, client: client, jsonOutput: jsonOutput, idFormat: idFormat)
+
+        case "open":
+            try runWorkspaceGroupOpen(args: rest, params: params, client: client, jsonOutput: jsonOutput, idFormat: idFormat)
+
+        case "delete-saved":
+            try runWorkspaceGroupDeleteSaved(args: rest, client: client, jsonOutput: jsonOutput, idFormat: idFormat)
 
         default:
             throw CLIError(message: "Unknown workspace-group subcommand: \(sub)")
@@ -22206,6 +22219,7 @@ struct CMUXCLI {
               set-icon <group> [--symbol <sf-symbol>]
               move <group> --to-index <n> | --before <group> | --after <group>
               focus <group>             Focus the group's anchor workspace
+            \(Self.savedWorkspaceGroupHelp)
 
             <group> accepts a UUID or a workspace_group:N ref printed by `list`.
 
