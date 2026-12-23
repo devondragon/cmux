@@ -157,6 +157,56 @@ final class SavedWorkspaceGroupCloseTests {
         #expect(busyCount() == 0)
     }
 
+    @Test func theCallersCommandIsLeftOutInTheDockToo() throws {
+        let manager = makeTabManager(workspaces: 2)
+        let workspace = manager.tabs[1]
+        let dock = workspace.requiredDockSplitForTesting
+        let pane = try #require(dock.bonsplitController.allPaneIds.first)
+        let panelId = try #require(dock.newSurface(kind: .terminal, inPane: pane))
+        func busyPanelIds(caller: UUID?) -> [UUID] {
+            workspace.savedGroupBusyTabs(agentIndex: nil, callerPanelId: caller).map(\.panelId)
+        }
+
+        dock.setAgentLifecycle(key: "codex", panelId: panelId, lifecycle: .running)
+        dock.updatePanelShellActivityState(panelId: panelId, state: .commandRunning)
+        #expect(busyPanelIds(caller: panelId) == [panelId])
+        dock.clearAgentLifecycle(key: "codex", panelId: panelId)
+        let terminal = try #require(dock.panels[panelId] as? TerminalPanel)
+        terminal.surface.setNeedsConfirmCloseOverrideForTesting(true)
+        defer { terminal.surface.setNeedsConfirmCloseOverrideForTesting(nil) }
+        #expect(busyPanelIds(caller: nil) == [panelId])
+        #expect(busyPanelIds(caller: panelId).isEmpty)
+    }
+
+    /// The group changes during the first save, so the caller is checked twice more.
+    @Test(arguments: [false, true])
+    func theCallerIsLeftOutOfEveryCheckAfterASave(agentStarts: Bool) async throws {
+        let manager = makeTabManager(workspaces: 3)
+        let caller = manager.tabs[1]
+        let groupId = try makeGroup(in: manager, Array(manager.tabs[1...2]))
+        let panelId = try #require(caller.focusedPanelId)
+        caller.updatePanelShellActivityState(panelId: panelId, state: .commandRunning)
+        #expect(controller.closeReview(groupId: groupId, in: manager)?.busy.map(\.panelId) == [panelId])
+        host.whileSaving = {
+            manager.renameWorkspaceGroup(groupId: groupId, name: "Renamed")
+            if agentStarts { caller.setAgentLifecycle(key: "codex", panelId: panelId, lifecycle: .running) }
+        }
+
+        do {
+            let result = try await controller.close(
+                groupId: groupId, in: manager, approval: .none, callerPanelId: panelId
+            )
+            #expect(!agentStarts)
+            #expect(result.closedWorkspaceCount == 2)
+            #expect(try await store.load(id: groupId).name == "Renamed")
+        } catch SavedWorkspaceGroupError.needsConfirmation(let review) {
+            #expect(agentStarts)
+            #expect(review.busy.map(\.panelId) == [panelId])
+            #expect(manager.tabs.count == 3)
+            #expect(savedFileNames().isEmpty)
+        }
+    }
+
     // MARK: Closing
 
     @Test func closeSavesThenRemovesTheGroup() async throws {

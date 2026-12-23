@@ -7,6 +7,7 @@ struct CLISavedWorkspaceGroupTests {
     private static let groupId = "11111111-1111-1111-1111-111111111111"
     private static let windowId = "22222222-2222-2222-2222-222222222222"
     private static let workspaceId = "33333333-3333-3333-3333-333333333333"
+    private static let surfaceId = "44444444-4444-4444-4444-444444444444"
 
     // MARK: close
 
@@ -69,6 +70,78 @@ struct CLISavedWorkspaceGroupTests {
         #expect(lines.contains { $0.contains("Agent[2J") && $0.contains("claudeforged line") })
         #expect(lines.contains { $0.contains("Remote box") })
         #expect(!run.errors.contains("\u{1b}"))
+    }
+
+    /// The CLI's own command makes the calling tab look busy, so the app has to know which one it is.
+    @Test(arguments: [[], ["--window", windowId]])
+    func closeNamesTheCallingTab(flags: [String]) async throws {
+        let run = try await run(
+            ["close", "workspace_group:1"] + flags, result: "{}", environment: ["CMUX_SURFACE_ID": Self.surfaceId]
+        )
+        let params = try run.params(of: "workspace.group.close")
+        #expect(params["caller_surface_id"] as? String == Self.surfaceId)
+        #expect(params["window_id"] as? String == flags.last)
+
+        let outside = try await self.run(["close", "workspace_group:1"] + flags, result: "{}")
+        #expect(try outside.params(of: "workspace.group.close")["caller_surface_id"] == nil)
+    }
+
+    // MARK: Error reports
+
+    @Test(arguments: [
+        (["close", "workspace_group:1"], #"{"code":"needs_confirmation","message":"Static.","data":{"busy":[{"workspace_title":"Secret title","tab_title":"make"}],"unsavable":[{"title":"Secret title"}]}}"#),
+        (["open", "Tribe"], #"{"code":"ambiguous_name","message":"Static.","data":{"ids":["Secret title"]}}"#),
+        (["close", "workspace_group:1"], #"{"code":"in_progress","message":"Static."}"#),
+        (["close", "workspace_group:1"], #"{"code":"nothing_to_save","message":"Static."}"#),
+        (["close", "workspace_group:1"], #"{"code":"too_many_workspaces","message":"Static."}"#),
+        (["close", "workspace_group:1"], #"{"code":"changed_while_saving","message":"Static."}"#),
+    ])
+    func expectedOutcomesAreNotReported(arguments: [String], error: String) async throws {
+        let (run, report) = try await reportedRun(arguments, error: error)
+        #expect(report == nil)
+        #expect(run.status != 0)
+        #expect(run.errors.contains("Static."))
+        #expect(run.errors.contains("Secret title") == error.contains("Secret title"))
+    }
+
+    @Test(arguments: [["saved"], ["open", "Tribe"], ["close", "workspace_group:1"], ["delete-saved", "Tribe"]])
+    func aStorageErrorIsReportedWithoutItsReason(arguments: [String]) async throws {
+        let (run, report) = try await reportedRun(arguments, error: """
+        {"code":"storage_error","message":"Static.","data":{"reason":"Can't write \(Self.groupId).json"}}
+        """)
+        let text = try #require(report)
+        #expect(text.contains("storage_error: Static."))
+        #expect(!text.contains(Self.groupId))
+        #expect(run.errors.contains("Can't write \(Self.groupId).json"))
+    }
+
+    @Test func terminalDetailsStayOutOfEveryErrorDescription() {
+        var error = CLIError(message: "Static.", v2Code: "needs_confirmation")
+        error.terminalDetails = CLIError.TerminalDetails(text: "Secret title")
+        var dumped = ""
+        dump(error, to: &dumped)
+        dump(error as NSError, to: &dumped)
+        let bridged = error as NSError
+        for text in [
+            dumped, String(describing: error), String(reflecting: error), error.localizedDescription,
+            bridged.description, bridged.debugDescription, String(describing: bridged.userInfo),
+            String(describing: error.terminalDetails), String(reflecting: error.terminalDetails),
+        ] {
+            #expect(!text.contains("Secret"))
+        }
+        #expect(error.terminalDetails?.text == "Secret title")
+    }
+
+    @Test(arguments: [["close", "workspace_group:1"], ["open", "Tribe"], ["delete-saved", "Tribe"]])
+    func aTimeoutSaysThatTheWorkMayStillFinish(arguments: [String]) async throws {
+        let run = try await run(
+            arguments, replyJSON: "", environment: ["CMUXTERM_CLI_RESPONSE_TIMEOUT_SEC": "0.3"]
+        )
+        #expect(run.request != nil)
+        #expect(run.status != 0)
+        #expect(run.errors.contains("Command timed out"))
+        #expect(run.errors.contains("may still finish"))
+        #expect(run.errors.contains("cmux workspace-group saved"))
     }
 
     // MARK: saved
@@ -155,7 +228,9 @@ struct CLISavedWorkspaceGroupTests {
 
     @Test(arguments: [[], ["--json"]])
     func openFailsWhenTheWorkspacesAreOpenOnTheirOwn(flags: [String]) async throws {
-        let run = try await run(["open", "Tribe"] + flags, result: Self.opened(false, stillSaved: true))
+        let run = try await run(
+            ["open", "Tribe"] + flags, result: Self.opened(false, stillSaved: true, openOutsideGroup: true)
+        )
 
         #expect(run.status != 0)
         #expect(!run.output.contains("OK"))
@@ -171,6 +246,16 @@ struct CLISavedWorkspaceGroupTests {
         #expect(run.errors.contains("didn't open"))
         #expect(run.errors.contains("Docs"))
         #expect(!run.errors.contains("already open outside the group"))
+    }
+
+    /// An empty saved group has no workspaces that could be open somewhere else.
+    @Test func openDoesNotInventAReason() async throws {
+        let run = try await run(["open", "Tribe"], result: Self.opened(false, stillSaved: true))
+
+        #expect(run.status != 0)
+        #expect(run.output.isEmpty)
+        #expect(run.errors.contains("didn't open"))
+        #expect(!run.errors.contains("already open"))
     }
 
     // MARK: delete-saved and names
@@ -222,11 +307,32 @@ struct CLISavedWorkspaceGroupTests {
         }
     }
 
-    private static func opened(_ opened: Bool = true, stillSaved: Bool = false, missing: [String] = []) -> String {
+    private static func opened(
+        _ opened: Bool = true, stillSaved: Bool = false, missing: [String] = [], openOutsideGroup: Bool = false
+    ) -> String {
         let titles = missing.map { "\"\($0)\"" }.joined(separator: ",")
         return """
-        {"group_id":"\(groupId)","opened":\(opened),"still_saved":\(stillSaved),"missing_workspaces":[\(titles)]}
+        {"group_id":"\(groupId)","opened":\(opened),"still_saved":\(stillSaved),
+         "open_outside_group":\(openOutsideGroup),"missing_workspaces":[\(titles)]}
         """
+    }
+
+    /// Runs a command that fails, with error reporting on, and returns what a
+    /// report would have said. Reports stay in a temporary home folder.
+    private func reportedRun(_ arguments: [String], error: String) async throws -> (run: Run, report: String?) {
+        let home = FileManager.default.temporaryDirectory
+            .appendingPathComponent("cli-saved-group-report-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: home) }
+        let probe = home.appendingPathComponent("probe.txt")
+        let run = try await run(arguments, replyJSON: #"{"ok":false,"error":\#(error)}"#, environment: [
+            "HOME": home.path,
+            "CFFIXED_USER_HOME": home.path,
+            "CMUX_BUNDLE_ID": "com.cmuxterm.app.debug.saved-groups",
+            "CMUX_CLI_SENTRY_DISABLED": "0",
+            "CMUX_CLI_SENTRY_CAPTURE_PROBE_PATH": probe.path,
+        ])
+        return (run, try? String(contentsOf: probe, encoding: .utf8))
     }
 
     private func run(

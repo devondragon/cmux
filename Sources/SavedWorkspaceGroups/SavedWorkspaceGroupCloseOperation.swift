@@ -10,6 +10,8 @@ struct SavedWorkspaceGroupCloseOperation {
     let groupId: UUID
     let manager: TabManager
     let approval: SavedWorkspaceGroupCloseApproval
+    /// The terminal whose own command asked for this close. Every check leaves that command out.
+    let callerPanelId: UUID?
     let store: SavedWorkspaceGroupStore<SessionWindowSnapshot>
     let host: any SavedWorkspaceGroupHosting
 
@@ -92,7 +94,9 @@ struct SavedWorkspaceGroupCloseOperation {
             // Only later joiners are left in the group.
             throw SavedWorkspaceGroupError.changedWhileSaving
         }
-        let review = manager.savedGroupCloseReview(of: confirmation, agentIndex: agentIndex)
+        let review = manager.savedGroupCloseReview(
+            of: confirmation, agentIndex: agentIndex, callerPanelId: callerPanelId
+        )
         guard review.workspaceCount == 0 || review.unsavable.count < review.workspaceCount else {
             throw SavedWorkspaceGroupError.nothingToSave
         }

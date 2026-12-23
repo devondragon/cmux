@@ -80,12 +80,16 @@ Agents that were running come back asleep. Each one resumes its own conversation
 
 - An agent you had already exited comes back as a shell. You can resume it by hand.
 - With **Resume Agent Sessions on Reopen** turned off in Settings, every agent comes back that way.
+- An agent whose launch command cannot be reproduced comes back as a shell. So does a tab whose Claude session is also shown by another tab in the same workspace.
 - A Claude session that Claude's background daemon still runs reattaches, even if it was asleep when you closed the group.
 - A terminal that was attached to a tmux session reattaches when the group opens, unless Claude's daemon runs its session.
 
 ### What does not come back
 
-SSH workspaces, Cloud workspaces and mirrored remote tmux sessions are not saved. Closing the group ends them, so cmux names them and asks first.
+These workspaces are not saved. Closing the group ends them, so cmux names them and asks first:
+
+- SSH workspaces, Cloud workspaces and mirrored remote tmux sessions.
+- Workspaces that hold a phone pairing, account sign-in or VPN setup tab.
 
 These close without a warning. Quitting and reopening the app loses them too:
 
@@ -134,13 +138,28 @@ Use a stable `--idempotency-key` (or `--external-id`) when more than one control
 
 `close` saves the group and closes it. It never shows a dialog. If work would stop or a workspace can't be saved, it lists each one, closes nothing and exits with an error. `--force` closes the group anyway.
 
+You can run `close` in a terminal of the group itself. The command does not count as work in its own tab, unless that tab has a tracked agent. An agent that closes its own group is in the middle of a task, so its tab is listed like any other. The terminal closes with the group, so you do not see the command's result. `cmux workspace-group saved` shows it.
+
 `saved` lists the saved groups with their IDs, newest first. `<saved-group>` is one of those IDs, or the group's whole name in any case. If two saved groups share the name, the command lists their IDs and changes nothing. A group that can't be read can still be deleted by its ID.
 
 `open` uses a new window. `--current-window` uses the window that the command runs in, and `--window <id>` uses that window. It switches to the group when you run it yourself and stays in the background when an agent or script runs it; `--focus` and `--no-focus` override that. It exits with an error if the group did not open. `delete-saved` deletes the saved copy without asking. Workspaces that are open stay open.
 
 These four commands are refused when they come from a remote host over SSH.
 
-The socket methods are `workspace.group.close` (`group_id`, `force`), `workspace.group.saved`, `workspace.group.open_saved` (`saved_group`, `current_window`, `focus`) and `workspace.group.delete_saved` (`saved_group`). In the `open_saved` result, `opened` says whether the group is open, `still_saved` says whether its complete copy is still in the saved list, and `missing_workspaces` names the workspaces that did not open and are still saved.
+If `close`, `open` or `delete-saved` times out, the app may still finish the work. Run `cmux workspace-group saved` to check.
+
+The socket methods are:
+
+- `workspace.group.close` (`group_id`, `force`, `caller_surface_id`, `window_id`, `workspace_id`)
+- `workspace.group.saved`
+- `workspace.group.open_saved` (`saved_group`, `current_window`, `focus`, `window_id`, `workspace_id`)
+- `workspace.group.delete_saved` (`saved_group`)
+
+`window_id` names the window: `close` looks for the group only there, and `open_saved` opens the group there. A group that is already open stays in its own window. A window that is not open is a `not_found` error. `workspace_id` names the caller's workspace. With `current_window`, `open_saved` uses the window of that workspace. `caller_surface_id` is the terminal that a `close` request comes from, and its own command does not count as work. The CLI sends it from `CMUX_SURFACE_ID`. It does not choose a window, and an ID that matches no tab changes nothing.
+
+In the `open_saved` result, `opened` says whether the group is open. `still_saved` is true when the group did not open, and when all of its workspaces opened but its copy is still in the saved list. `missing_workspaces` names the workspaces that did not open. They always stay saved, even when `still_saved` is false. `open_outside_group` is true when the group did not open because its workspaces are already open without it.
+
+An error's `message` never names a group, workspace, tab or file. Those are in `data`: `busy` and `unsavable` for `needs_confirmation`, `ids` for `ambiguous_name` and `reason` for `storage_error`.
 
 ### Examples
 

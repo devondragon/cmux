@@ -17,11 +17,17 @@ extension Workspace {
     /// The tabs whose work closing this workspace would interrupt, in pane order
     /// and then Dock order.
     ///
-    /// - Parameter agentIndex: Supplies the state of an agent that has not reported one to the app.
-    func savedGroupBusyTabs(agentIndex: RestorableAgentSessionIndex?) -> [SavedWorkspaceGroupCloseReview.Item] {
+    /// - Parameters:
+    ///   - agentIndex: Supplies the state of an agent that has not reported one to the app.
+    ///   - callerPanelId: The terminal whose own command asked for the close, if
+    ///     any. It is left out unless it has a tracked agent, which is then mid-task.
+    func savedGroupBusyTabs(
+        agentIndex: RestorableAgentSessionIndex?, callerPanelId: UUID?
+    ) -> [SavedWorkspaceGroupCloseReview.Item] {
         let rule = SavedWorkspaceGroupBusyRule()
         var busy = sidebarOrderedPanelIds().filter { panelId in
             let hasTrackedAgent = agentRuntimeState(forPanelId: panelId) != nil
+            if panelId == callerPanelId, !hasTrackedAgent, terminalPanel(for: panelId) != nil { return false }
             return rule.isBusy(
                 shellIsAtPrompt: panelShellActivityStates[panelId] == .promptIdle,
                 isAsleep: terminalPanel(for: panelId)?.isAgentHibernated == true,
@@ -38,6 +44,7 @@ extension Workspace {
             guard let panel = dock.panel(for: tabId) else { continue }
             let terminal = panel as? TerminalPanel
             let hasTrackedAgent = dock.agentRuntimeByPanelId[panel.id] != nil
+            if panel.id == callerPanelId, !hasTrackedAgent, terminal != nil { continue }
             let warnsOnClose = dock.dockPanelNeedsConfirmClose(panel)
             let isBusy = rule.isBusy(
                 // A Dock terminal starts out marked as at its prompt, and stays

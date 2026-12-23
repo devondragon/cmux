@@ -1,9 +1,16 @@
 import Foundation
 
 /// `cmux workspace-group close`, `saved`, `open` and `delete-saved`.
+///
+/// Error reports can include an error's message, so messages here never name a
+/// group, workspace, tab or file. Those go in ``CLIError/terminalDetails``.
 extension CMUXCLI {
     /// Closing and opening wait for files, and for a scan of the running agents.
-    private static let savedWorkspaceGroupTimeout: TimeInterval = 120
+    /// A timeout set in the environment still applies.
+    private static var savedWorkspaceGroupTimeout: TimeInterval {
+        ProcessInfo.processInfo.environment["CMUXTERM_CLI_RESPONSE_TIMEOUT_SEC"] == nil
+            ? 120 : SocketClient.responseTimeoutSeconds
+    }
 
     /// - Parameter params: The caller's window or workspace.
     func runWorkspaceGroupClose(
@@ -30,6 +37,8 @@ extension CMUXCLI {
         var params = params
         params["group_id"] = group
         params["force"] = flags.contains("--force")
+        // This command makes its own terminal look busy, so say which one it is.
+        params["caller_surface_id"] = ProcessInfo.processInfo.environment["CMUX_SURFACE_ID"]
 
         let response = try sendSavedWorkspaceGroupRequest("workspace.group.close", params: params, client: client)
         if jsonOutput || args.contains("--json") {
@@ -49,7 +58,7 @@ extension CMUXCLI {
             args, commandName: "workspace-group saved",
             valueOptions: ["--window"], flags: ["--json"], maxPositionals: 0
         )
-        let response = try client.sendV2(method: "workspace.group.saved")
+        let response = try sendSavedWorkspaceGroupRequest("workspace.group.saved", params: [:], client: client)
         if jsonOutput || args.contains("--json") {
             print(jsonString(formatIDs(response, mode: idFormat)))
             return
@@ -106,17 +115,17 @@ extension CMUXCLI {
             ))
         }
         guard opened else {
-            // Nothing is missing, so every workspace was found open without its group.
-            notes.insert(missing.isEmpty
+            var failure = CLIError(message: response["open_outside_group"] as? Bool == true
                 ? String(
-                    localized: "savedWorkspaceGroups.open.alreadyOpen",
-                    defaultValue: "The workspaces of \"\(name)\" are already open outside the group. The group is still saved. To open it, close those workspaces first."
+                    localized: "cli.savedWorkspaceGroups.openOutsideGroup",
+                    defaultValue: "The group's workspaces are already open outside the group. The group is still saved. To open it, close those workspaces first."
                 )
                 : String(
-                    localized: "savedWorkspaceGroups.open.alreadyOpen.title",
-                    defaultValue: "\"\(name)\" didn't open"
-                ), at: 0)
-            throw CLIError(message: notes.joined(separator: "\n"))
+                    localized: "socket.savedWorkspaceGroups.openFailed",
+                    defaultValue: "The group didn't open. It is still saved. Try again."
+                ))
+            failure.terminalDetails = Self.terminalDetails(notes)
+            throw failure
         }
         if response["still_saved"] as? Bool == true {
             notes.append(String(
@@ -159,32 +168,40 @@ extension CMUXCLI {
         return savedGroup
     }
 
-    /// Sends a request and adds the items an error names to its message, one per line.
+    /// Sends a request. An error keeps its message, and what the terminal shows below it is added.
     private func sendSavedWorkspaceGroupRequest(
         _ method: String, params: [String: Any], client: SocketClient
     ) throws -> [String: Any] {
+        var data: [String: Any] = [:]
         do {
             return try client.sendV2(
-                method: method, params: params, responseTimeout: Self.savedWorkspaceGroupTimeout
+                method: method, params: params, responseTimeout: Self.savedWorkspaceGroupTimeout,
+                onErrorData: { data = $0 }
             )
-        } catch let error as CLIError {
-            guard let json = error.v2DataJSON,
-                  let data = try? JSONSerialization.jsonObject(with: json) as? [String: Any] else { throw error }
-            let details: [String]
+        } catch var error as CLIError {
             switch error.v2Code {
-            case "needs_confirmation": details = closeDetails(data)
+            case "needs_confirmation":
+                error.terminalDetails = Self.terminalDetails(closeDetails(data))
             case "ambiguous_name":
-                details = (data["ids"] as? [String] ?? []).map { "  \(CLITerminalText.printable($0))" }
-            default: throw error
+                error.terminalDetails = Self.terminalDetails(
+                    (data["ids"] as? [String] ?? []).map { "  \(CLITerminalText.printable($0))" }
+                )
+            case "storage_error":
+                error.terminalDetails = Self.terminalDetails([data["reason"] as? String].compactMap { $0 })
+            case nil where method != "workspace.group.saved"
+                && (error.message == "Command timed out" || error.message == "Relay command timed out"):
+                error.terminalDetails = Self.terminalDetails([String(
+                    localized: "cli.savedWorkspaceGroups.timedOut",
+                    defaultValue: "The app may still finish this. To check, run: cmux workspace-group saved"
+                )])
+            default: break
             }
-            throw CLIError(
-                message: ([error.message] + details).joined(separator: "\n"),
-                exitCode: error.exitCode,
-                v2Code: error.v2Code,
-                isStructuredProtocolResponse: true,
-                v2Method: method
-            )
+            throw error
         }
+    }
+
+    private static func terminalDetails(_ lines: [String]) -> CLIError.TerminalDetails? {
+        lines.isEmpty ? nil : CLIError.TerminalDetails(text: lines.joined(separator: "\n"))
     }
 
     private func closeDetails(_ data: [String: Any]) -> [String] {

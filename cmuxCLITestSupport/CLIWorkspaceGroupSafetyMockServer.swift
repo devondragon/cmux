@@ -6,6 +6,7 @@ struct CLIWorkspaceGroupSafetyMockServer: Sendable {
     private let socketPath: String
     private let listenerDescriptor: Int32
     /// Fork: a JSON object with the reply's `ok` and `result` or `error`, instead of the built-in ones.
+    /// An empty string never replies and waits for the CLI to give up.
     private let replyJSON: String?
 
     init(socketPath: String, replyJSON: String? = nil) throws {
@@ -78,6 +79,10 @@ struct CLIWorkspaceGroupSafetyMockServer: Sendable {
                 pending.append(buffer, count: count)
                 guard let newline = pending.firstRange(of: Data([0x0A])) else { continue }
                 let lineData = pending.subdata(in: 0..<newline.lowerBound)
+                if replyJSON?.isEmpty == true {
+                    while Darwin.read(clientDescriptor, &buffer, buffer.count) > 0 {}
+                    return String(data: lineData, encoding: .utf8)
+                }
                 guard let line = String(data: lineData, encoding: .utf8),
                       Self.writeResponse(for: line, replyJSON: replyJSON, to: clientDescriptor) else {
                     return nil

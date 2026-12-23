@@ -2,6 +2,7 @@ import CmuxControlSocket
 import CmuxWorkspaces
 import Foundation
 
+/// Messages here never name a group, workspace, tab or file. Those go in `data`.
 extension SavedWorkspaceGroupSocketHandler {
     var savedGroupNotFound: ControlCallResult {
         .err(
@@ -81,11 +82,10 @@ extension SavedWorkspaceGroupSocketHandler {
                 defaultValue: "An earlier saved copy of this group can't be read, so nothing was closed. Delete that saved copy, then try again."
             ))
         case .storage(.notFound), .storage(.writeFailed), .storage(.listFailed), nil:
-            let reason = reason(for: error)
             return storageFailure(String(
-                localized: "savedWorkspaceGroups.close.error.write",
-                defaultValue: "The group couldn't be saved, so nothing was closed. Check that your disk isn't full, then try again.\n\n\(reason)"
-            ))
+                localized: "socket.savedWorkspaceGroups.saveFailed",
+                defaultValue: "The group couldn't be saved, so nothing was closed. Check that your disk isn't full, then try again."
+            ), reason: error)
         }
     }
 
@@ -111,11 +111,9 @@ extension SavedWorkspaceGroupSocketHandler {
                 defaultValue: "The saved group can't be read. It may be damaged, or saved by a newer version of the app. It is still saved."
             ))
         default:
-            let reason = reason(for: error)
             return storageFailure(String(
-                localized: "socket.savedWorkspaceGroups.openFailed",
-                defaultValue: "The group didn't open. It is still saved. Try again.\n\n\(reason)"
-            ))
+                localized: "socket.savedWorkspaceGroups.openFailed", defaultValue: "The group didn't open. It is still saved. Try again."
+            ), reason: error)
         }
     }
 
@@ -126,20 +124,17 @@ extension SavedWorkspaceGroupSocketHandler {
         case .alreadyInProgress:
             return inProgress
         default:
-            let reason = reason(for: error)
             return storageFailure(String(
-                localized: "socket.savedWorkspaceGroups.deleteFailed",
-                defaultValue: "The saved group wasn't deleted. Try again.\n\n\(reason)"
-            ))
+                localized: "socket.savedWorkspaceGroups.deleteFailed", defaultValue: "The saved group wasn't deleted. Try again."
+            ), reason: error)
         }
     }
 
     func listFailure(_ error: any Error) -> ControlCallResult {
-        let reason = reason(for: error)
-        return storageFailure(String(
+        storageFailure(String(
             localized: "socket.savedWorkspaceGroups.listFailed",
-            defaultValue: "The folder with the saved groups couldn't be read. This error didn't change any saved group.\n\n\(reason)"
-        ))
+            defaultValue: "The folder with the saved groups couldn't be read. This error didn't change any saved group."
+        ), reason: error)
     }
 
     private var inProgress: ControlCallResult {
@@ -153,15 +148,16 @@ extension SavedWorkspaceGroupSocketHandler {
         )
     }
 
-    private func storageFailure(_ message: String) -> ControlCallResult {
-        .err(code: "storage_error", message: message, data: nil)
-    }
-
-    private func reason(for error: any Error) -> String {
-        switch error as? SavedWorkspaceGroupError {
+    /// The system's reason goes in `data`, not in the message, because it can
+    /// name a file and the CLI's error reports include the message.
+    private func storageFailure(_ message: String, reason error: (any Error)? = nil) -> ControlCallResult {
+        let reason: String? = switch error as? SavedWorkspaceGroupError {
         case .storage(.writeFailed(let reason)), .storage(.listFailed(let reason)): reason
-        default: error.localizedDescription
+        default: error?.localizedDescription
         }
+        return .err(
+            code: "storage_error", message: message, data: reason.map { .object(["reason": .string($0)]) }
+        )
     }
 
     private func details(of review: SavedWorkspaceGroupCloseReview) -> JSONValue {

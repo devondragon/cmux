@@ -23,6 +23,16 @@ import Testing
         ))
     }
 
+    /// Fork: saved workspace groups refuse a request for these reasons.
+    @Test(arguments: [
+        "needs_confirmation", "ambiguous_name", "in_progress",
+        "nothing_to_save", "too_many_workspaces", "changed_while_saving",
+    ])
+    func dropsSavedWorkspaceGroupRefusals(code: String) {
+        #expect(filter.isExpectedCLIProtocolOutcomeCode(code))
+        #expect(!filter.isExpectedCLIProtocolOutcomeCode("storage_error"))
+    }
+
     @Test func dropsExpectedUnavailableCLIErrorInSocketStages() {
         #expect(filter.isExpectedCLIErrorCode(" unavailable "))
         #expect(!filter.isExpectedCLIErrorCode("internal_error"))

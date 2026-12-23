@@ -229,6 +229,8 @@ cmux workspace-group delete-saved <saved group>
 - `close` saves the group and closes it. If something is busy or cannot be
   saved, it lists those items and fails unless `--force` is given. It never
   shows a dialog.
+- `close` can run in a terminal of the group itself. Its own command does not
+  count as busy there, unless the tab has a tracked agent.
 - `<saved group>` is an ID or a name. A name shared by two saved groups fails
   and lists their IDs.
 - `--current-window` means the caller's window. Focus follows the existing

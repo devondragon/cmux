@@ -30,13 +30,17 @@ final class SavedWorkspaceGroupController {
     ///
     /// Nothing closes unless the saved copy is on disk and matches what is open.
     ///
-    /// - Parameter approval: What the caller accepted, usually the review it showed.
+    /// - Parameters:
+    ///   - approval: What the caller accepted, usually the review it showed.
+    ///   - callerPanelId: The terminal whose own command asked for this, if any.
+    ///     That command does not count as work unless the terminal has a tracked agent.
     /// - Throws: ``SavedWorkspaceGroupError``. Nothing has closed then, and an
     ///   earlier saved copy is unchanged.
     func close(
         groupId: UUID,
         in manager: TabManager,
-        approval: SavedWorkspaceGroupCloseApproval
+        approval: SavedWorkspaceGroupCloseApproval,
+        callerPanelId: UUID? = nil
     ) async throws -> SavedWorkspaceGroupCloseResult {
         guard groupsInProgress.insert(groupId).inserted else {
             throw SavedWorkspaceGroupError.alreadyInProgress
@@ -44,7 +48,8 @@ final class SavedWorkspaceGroupController {
         defer { groupsInProgress.remove(groupId) }
         let host = host
         let result = try await SavedWorkspaceGroupCloseOperation(
-            groupId: groupId, manager: manager, approval: approval, store: store, host: host
+            groupId: groupId, manager: manager, approval: approval, callerPanelId: callerPanelId,
+            store: store, host: host
         ).run()
         // If this write fails, the next launch brings the group back and it
         // still has its saved copy, which opening handles.

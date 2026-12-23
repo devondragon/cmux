@@ -56,16 +56,27 @@ extension TerminalController {
                     ))
                 }
                 let force = try savedWorkspaceGroupFlag("force", in: request)
+                let callerPanelId = try savedWorkspaceGroupCaller(in: request)
+                let manager = try savedWorkspaceGroupWindow(of: request)
+                guard !savedWorkspaceGroupNamesWindow(request)
+                    || manager.workspaceGroups.contains(where: { $0.id == groupId }) else {
+                    throw savedWorkspaceGroupNotFound(String(
+                        localized: "socket.savedWorkspaceGroups.groupNotInWindow",
+                        defaultValue: "The group isn't in that window. Nothing was closed."
+                    ))
+                }
                 return .success(.close(
-                    groupId: groupId, manager: try savedWorkspaceGroupWindow(of: request), force: force
+                    groupId: groupId, manager: manager, force: force, callerPanelId: callerPanelId
                 ))
             case "workspace.group.open_saved":
                 v2RefreshKnownRefs()
                 let savedGroup = try savedWorkspaceGroupSelector(in: request)
                 let focus = try savedWorkspaceGroupFlag("focus", in: request)
-                let destination: SavedWorkspaceGroupDestination =
-                    try savedWorkspaceGroupFlag("current_window", in: request)
-                        ? .window(try savedWorkspaceGroupWindow(of: request)) : .newWindow
+                // Naming a window asks for that window.
+                let usesCurrentWindow = try savedWorkspaceGroupFlag("current_window", in: request)
+                    || savedWorkspaceGroupNamesWindow(request)
+                let destination: SavedWorkspaceGroupDestination = usesCurrentWindow
+                    ? .window(try savedWorkspaceGroupWindow(of: request)) : .newWindow
                 return .success(.open(
                     savedGroup: savedGroup,
                     destination: destination,
@@ -108,20 +119,39 @@ extension TerminalController {
         }
     }
 
+    /// The terminal that sent the request. An ID that matches no tab changes nothing.
+    private func savedWorkspaceGroupCaller(
+        in request: ControlRequest
+    ) throws(SavedWorkspaceGroupRefusal) -> UUID? {
+        switch request.params["caller_surface_id"] {
+        case nil, .null?: return nil
+        case .string(let raw)?: return v2UUIDAny(raw)
+        default:
+            throw savedWorkspaceGroupInvalidParams(String(
+                localized: "socket.savedWorkspaceGroups.callerInvalid",
+                defaultValue: "caller_surface_id must be a string"
+            ))
+        }
+    }
+
+    private func savedWorkspaceGroupNamesWindow(_ request: ControlRequest) -> Bool {
+        v2HasNonNullParam(request.params.mapValues(\.foundationObject), "window_id")
+    }
+
     private func savedWorkspaceGroupWindow(
         of request: ControlRequest
     ) throws(SavedWorkspaceGroupRefusal) -> TabManager {
         guard let manager = v2ResolveTabManager(params: request.params.mapValues(\.foundationObject)) else {
-            throw SavedWorkspaceGroupRefusal(result: .err(
-                code: "not_found",
-                message: String(
-                    localized: "socket.savedWorkspaceGroups.windowNotFound",
-                    defaultValue: "That window isn't open."
-                ),
-                data: nil
+            throw savedWorkspaceGroupNotFound(String(
+                localized: "socket.savedWorkspaceGroups.windowNotFound",
+                defaultValue: "That window isn't open."
             ))
         }
         return manager
+    }
+
+    private func savedWorkspaceGroupNotFound(_ message: String) -> SavedWorkspaceGroupRefusal {
+        SavedWorkspaceGroupRefusal(result: .err(code: "not_found", message: message, data: nil))
     }
 
     private func savedWorkspaceGroupInvalidParams(_ message: String) -> SavedWorkspaceGroupRefusal {

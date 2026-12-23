@@ -9,8 +9,8 @@ struct SavedWorkspaceGroupSocketHandler {
 
     func run(_ command: SavedWorkspaceGroupSocketCommand) async -> ControlCallResult {
         switch command {
-        case .close(let groupId, let manager, let force):
-            await close(groupId, in: manager, force: force)
+        case .close(let groupId, let manager, let force, let callerPanelId):
+            await close(groupId, in: manager, force: force, callerPanelId: callerPanelId)
         case .list:
             await list()
         case .open(let savedGroup, let destination, let activate):
@@ -20,10 +20,12 @@ struct SavedWorkspaceGroupSocketHandler {
         }
     }
 
-    private func close(_ groupId: UUID, in manager: TabManager, force: Bool) async -> ControlCallResult {
+    private func close(
+        _ groupId: UUID, in manager: TabManager, force: Bool, callerPanelId: UUID?
+    ) async -> ControlCallResult {
         do {
             let result = try await controller.close(
-                groupId: groupId, in: manager, approval: force ? .force : .none
+                groupId: groupId, in: manager, approval: force ? .force : .none, callerPanelId: callerPanelId
             )
             return .ok(.object([
                 "group_id": .string(result.groupId.uuidString),
@@ -57,7 +59,8 @@ struct SavedWorkspaceGroupSocketHandler {
     private func open(
         _ savedGroup: String, destination: SavedWorkspaceGroupDestination, activate: Bool
     ) async -> ControlCallResult {
-        await withSavedGroup(savedGroup) { id in
+        await withSavedGroup(savedGroup) { listing in
+            let id = listing.id
             do {
                 let result = try await controller.open(ids: [id], destination: destination, activate: activate)
                 let opened = result.openedGroupIds.contains(id)
@@ -66,6 +69,10 @@ struct SavedWorkspaceGroupSocketHandler {
                     "opened": .bool(opened),
                     // A group that did not open keeps its whole copy. One that did can keep it too.
                     "still_saved": .bool(!opened || result.keptGroupIds.contains(id)),
+                    // Nothing failed, so every workspace was open already, without its group.
+                    "open_outside_group": .bool(
+                        !opened && result.missingWorkspaceTitles.isEmpty && (listing.workspaceCount ?? 0) > 0
+                    ),
                     "missing_workspaces": .array(result.missingWorkspaceTitles.map(JSONValue.string)),
                 ]))
             } catch {
@@ -75,10 +82,10 @@ struct SavedWorkspaceGroupSocketHandler {
     }
 
     private func delete(_ savedGroup: String) async -> ControlCallResult {
-        await withSavedGroup(savedGroup) { id in
+        await withSavedGroup(savedGroup) { listing in
             do {
-                try await controller.delete(id: id)
-                return .ok(.object(["group_id": .string(id.uuidString)]))
+                try await controller.delete(id: listing.id)
+                return .ok(.object(["group_id": .string(listing.id.uuidString)]))
             } catch {
                 return deleteFailure(error)
             }
@@ -87,7 +94,7 @@ struct SavedWorkspaceGroupSocketHandler {
 
     /// Runs `body` with the group that `savedGroup` names: an ID, or a whole name in any case.
     private func withSavedGroup(
-        _ savedGroup: String, _ body: (UUID) async -> ControlCallResult
+        _ savedGroup: String, _ body: (SavedWorkspaceGroupListing) async -> ControlCallResult
     ) async -> ControlCallResult {
         let listings: [SavedWorkspaceGroupListing]
         do {
@@ -95,13 +102,13 @@ struct SavedWorkspaceGroupSocketHandler {
         } catch {
             return listFailure(error)
         }
-        if let id = UUID(uuidString: savedGroup), listings.contains(where: { $0.id == id }) {
-            return await body(id)
+        if let id = UUID(uuidString: savedGroup), let listing = listings.first(where: { $0.id == id }) {
+            return await body(listing)
         }
         let matches = listings.filter { $0.name?.compare(savedGroup, options: .caseInsensitive) == .orderedSame }
         switch matches.count {
         case 0: return savedGroupNotFound
-        case 1: return await body(matches[0].id)
+        case 1: return await body(matches[0])
         default: return ambiguousName(ids: matches.map(\.id))
         }
     }

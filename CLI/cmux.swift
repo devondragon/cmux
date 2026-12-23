@@ -46163,6 +46163,12 @@ struct CMUXTermMain {
                 CMUXCLIOutput.writeStandardError(
                     "Error: \(CLITerminalText.printable(String(describing: error), keepingLineBreaks: true))\n"
                 )
+                // Fork: printed apart from the error, which error reports can include.
+                if let details = (error as? CLIError)?.terminalDetails?.text {
+                    CMUXCLIOutput.writeStandardError(
+                        "\(CLITerminalText.printable(details, keepingLineBreaks: true))\n"
+                    )
+                }
             }
             let exitCode = (error as? CLIError)?.exitCode ?? 1
             exit(exitCode)
