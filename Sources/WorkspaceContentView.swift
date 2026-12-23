@@ -377,7 +377,7 @@ struct WorkspaceContentView: View {
             updateAgentHibernationPresentationVisibility()
         }
         .onDisappear {
-            workspace.setAgentHibernationAutoResumePresentationVisible(false)
+            endAgentHibernationPresentation(of: .splits) // Fork: ignore a switch to canvas.
         }
         .onChange(of: notificationStore.notifications) { _, _ in
             syncBonsplitNotificationBadges()
@@ -436,6 +436,11 @@ struct WorkspaceContentView: View {
                     portalPriority: workspacePortalPriority,
                     appearance: appearance, windowAppearance: windowAppearance
                 )
+                // Fork: showing a canvas wakes its agents, as showing splits does.
+                .onAppear { updateAgentHibernationPresentationVisibility() }
+                .onChange(of: isWorkspaceVisible) { _, _ in updateAgentHibernationPresentationVisibility() }
+                .onChange(of: isWorkspaceInputActive) { _, _ in updateAgentHibernationPresentationVisibility() }
+                .onDisappear { endAgentHibernationPresentation(of: .canvas) }
             } else {
                 bonsplitView
             }
@@ -606,6 +611,14 @@ struct WorkspaceContentView: View {
 
     private func updateAgentHibernationPresentationVisibility() {
         workspace.setAgentHibernationAutoResumePresentationVisible(isWorkspaceVisible && isWorkspaceInputActive)
+    }
+
+    // Fork: after a layout switch the old layout can disappear once the new one
+    // has appeared. The workspace is still shown then, so only the current
+    // layout's disappearance counts.
+    private func endAgentHibernationPresentation(of layout: WorkspaceLayoutMode) {
+        guard workspace.layoutMode == layout else { return }
+        workspace.setAgentHibernationAutoResumePresentationVisible(false)
     }
 
     private func refreshGhosttyAppearanceConfig(

@@ -12361,13 +12361,14 @@ final class Workspace: Identifiable, ObservableObject, FilePreviewTabMetadataHos
     func setAgentHibernationAutoResumePresentationVisible(_ isVisible: Bool) {
         // Fork: showing the workspace always ends a saved group's hold.
         let endsHold = isVisible && holdsAgentsAsleep
+        let needsFocus = endsHold && focusedTerminalIsAsleep
         if endsHold { holdsAgentsAsleep = false }
         guard endsHold || agentHibernationAutoResumePresentationVisible != isVisible else { return }
         agentHibernationAutoResumePresentationVisible = isVisible
         guard isVisible else { return }
         _ = resumeVisibleAgentHibernationPanels(panelIds: agentHibernationVisiblePanelIdsForCurrentLayout())
         // Fork: focus requests made during the hold were dropped, so focus the terminal now.
-        if endsHold { scheduleFocusReconcile() }
+        if needsFocus { scheduleFocusReconcile() }
     }
 
     /// Create a new terminal panel (used when replacing the last panel)

@@ -14,28 +14,38 @@ struct SavedWorkspaceGroupOpenPreparation: Sendable {
     /// Returns `workspace` with every agent, in its panes and in its Dock,
     /// either asleep or left as a shell to resume by hand.
     func prepare(_ workspace: SessionWorkspaceSnapshot) -> SessionWorkspaceSnapshot {
+        let viewed = SavedWorkspaceGroupViewedClaudeSessions(
+            terminals: (workspace.panels + (workspace.dock?.panels ?? [])).compactMap(\.terminal)
+        )
         var prepared = workspace
         prepared.holdsAgentsAsleepUntilShown = true
-        prepared.panels = workspace.panels.map(prepare)
+        prepared.panels = workspace.panels.map { prepare($0, viewed: viewed) }
         if let dockPanels = workspace.dock?.panels {
-            prepared.dock?.panels = dockPanels.map(prepare)
+            prepared.dock?.panels = dockPanels.map { prepare($0, viewed: viewed) }
         }
         return prepared
     }
 
-    private func prepare(_ panel: SessionPanelSnapshot) -> SessionPanelSnapshot {
+    private func prepare(
+        _ panel: SessionPanelSnapshot,
+        viewed: SavedWorkspaceGroupViewedClaudeSessions
+    ) -> SessionPanelSnapshot {
         guard let terminal = panel.terminal else { return panel }
         var prepared = panel
-        prepared.terminal = prepare(terminal)
+        prepared.terminal = prepare(terminal, viewed: viewed)
         return prepared
     }
 
-    private func prepare(_ terminal: SessionTerminalPanelSnapshot) -> SessionTerminalPanelSnapshot {
-        // These reattach to a session that is still alive somewhere else.
-        // Marking one asleep would resume it as a second writer.
-        guard terminal.tmuxStartCommand == nil, terminal.claudeBackgroundViewer == nil else {
-            return terminal
-        }
+    private func prepare(
+        _ terminal: SessionTerminalPanelSnapshot,
+        viewed: SavedWorkspaceGroupViewedClaudeSessions
+    ) -> SessionTerminalPanelSnapshot {
+        // This reattaches to a session that is still alive somewhere else.
+        // Marking it asleep would resume it as a second writer.
+        guard terminal.tmuxStartCommand == nil else { return terminal }
+        // Restore reattaches a viewer while Claude still runs the session. If
+        // it does not, these values stop restore from resuming the session.
+        guard terminal.claudeBackgroundViewer == nil else { return shell(terminal) }
         guard let agent = Workspace.restorableAgentForSessionRestore(
             terminal.agent,
             resumeBinding: terminal.resumeBinding
@@ -49,6 +59,7 @@ struct SavedWorkspaceGroupOpenPreparation: Sendable {
         guard autoResumesAgents,
               agent.resumeCommand != nil,
               agent.hibernationLaunchFidelityProblem == nil,
+              !viewed.contains(agent),
               terminal.hibernation != nil || terminal.wasAgentRunning != false else {
             return shell(terminal)
         }

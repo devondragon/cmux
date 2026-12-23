@@ -3193,6 +3193,7 @@
 		C0DE1A070000000000000001 /* SavedLayoutStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE1A070000000000000002 /* SavedLayoutStoreTests.swift */; };
 		004C9C5256CAF84A37C34F68 /* SavedWorkspaceGroupAgentTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D2B346B4D497881E4097AF58 /* SavedWorkspaceGroupAgentTests.swift */; };
 		2D5DB3156D088B0D04F5F335 /* SavedWorkspaceGroupOpenPreparation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 56EF34F657828E5EE7DC1A47 /* SavedWorkspaceGroupOpenPreparation.swift */; };
+		EEB64F9BE11CAF9F88B14932 /* SavedWorkspaceGroupViewedClaudeSessions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0C50ACA19B4587C348C0C642 /* SavedWorkspaceGroupViewedClaudeSessions.swift */; };
 		F12748000000000000000003 /* SavingTextView+WordWrapShortcut.swift in Sources */ = {isa = PBXBuildFile; fileRef = F12748000000000000000004 /* SavingTextView+WordWrapShortcut.swift */; };
 		E8BA79E246754A8B99A0B823 /* ScreenIdentity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 47D5AA7D29C94F5CA865B2BF /* ScreenIdentity.swift */; };
 		D1F0A00600000000000000F1 /* ScreenLockObserver.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1F0A00600000000000000F2 /* ScreenLockObserver.swift */; };
@@ -7755,6 +7756,7 @@
 		C0DE1A070000000000000002 /* SavedLayoutStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SavedLayoutStoreTests.swift; sourceTree = "<group>"; };
 		D2B346B4D497881E4097AF58 /* SavedWorkspaceGroupAgentTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SavedWorkspaceGroupAgentTests.swift"; sourceTree = "<group>"; };
 		56EF34F657828E5EE7DC1A47 /* SavedWorkspaceGroupOpenPreparation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SavedWorkspaceGroups/SavedWorkspaceGroupOpenPreparation.swift; sourceTree = "<group>"; };
+		0C50ACA19B4587C348C0C642 /* SavedWorkspaceGroupViewedClaudeSessions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SavedWorkspaceGroups/SavedWorkspaceGroupViewedClaudeSessions.swift; sourceTree = "<group>"; };
 		F12748000000000000000004 /* SavingTextView+WordWrapShortcut.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Panels/SavingTextView+WordWrapShortcut.swift"; sourceTree = "<group>"; };
 		47D5AA7D29C94F5CA865B2BF /* ScreenIdentity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = App/ScreenIdentity.swift; sourceTree = "<group>"; };
 		D1F0A00600000000000000F2 /* ScreenLockObserver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenLockObserver.swift; sourceTree = "<group>"; };
@@ -12352,6 +12354,7 @@
 				34F76A7191862A9BFADE3869 /* PostHogContextCalls.swift */,
 				56EF34F657828E5EE7DC1A47 /* SavedWorkspaceGroupOpenPreparation.swift */,
 				FDC1A8B80098F958D843717F /* Workspace+SavedGroupAgentHold.swift */,
+				0C50ACA19B4587C348C0C642 /* SavedWorkspaceGroupViewedClaudeSessions.swift */,
 			);
 			path = Sources;
 			sourceTree = "<group>";
@@ -16431,6 +16434,7 @@
 				FE003107 /* RovoDevTranscriptPreview.swift in Sources */,
 				C0DE1A020000000000000001 /* SavedLayoutStore.swift in Sources */,
 				2D5DB3156D088B0D04F5F335 /* SavedWorkspaceGroupOpenPreparation.swift in Sources */,
+				EEB64F9BE11CAF9F88B14932 /* SavedWorkspaceGroupViewedClaudeSessions.swift in Sources */,
 				F12748000000000000000003 /* SavingTextView+WordWrapShortcut.swift in Sources */,
 				E8BA79E246754A8B99A0B823 /* ScreenIdentity.swift in Sources */,
 				D1F0A00600000000000000F1 /* ScreenLockObserver.swift in Sources */,

@@ -183,6 +183,7 @@ struct ClaudeBackgroundSessionRestoreTests {
         _ fixture: Fixture,
         roundTrip: Bool = false,
         restorableAgentIndexProvider: (@MainActor () -> RestorableAgentSessionIndex?)? = nil,
+        fromSavedGroup: Bool = false,
         mutate: (inout SessionTerminalPanelSnapshot) -> Void
     ) throws -> Restored {
         let source = Workspace(
@@ -197,6 +198,7 @@ struct ClaudeBackgroundSessionRestoreTests {
         terminal.workingDirectory = fixture.workingDirectory.path
         mutate(&terminal)
         snapshot.panels[panelIndex].terminal = terminal
+        if fromSavedGroup { snapshot = openedFromSavedGroup(snapshot) }
         if roundTrip {
             let data = try JSONEncoder().encode(snapshot)
             snapshot = try JSONDecoder().decode(SessionWorkspaceSnapshot.self, from: data)
@@ -222,6 +224,43 @@ struct ClaudeBackgroundSessionRestoreTests {
             )
         }
         return Restored(input: panel.surface.debugInitialInputForTesting(), binding: binding, record: record)
+    }
+
+    private func openedFromSavedGroup(_ snapshot: SessionWorkspaceSnapshot) -> SessionWorkspaceSnapshot {
+        SavedWorkspaceGroupOpenPreparation(
+            autoResumesAgents: true,
+            now: Date(timeIntervalSince1970: 5_000)
+        ).prepare(snapshot)
+    }
+
+    @Test("Opening a saved group reattaches a viewer only while the daemon hosts its session", arguments: [true, false])
+    func savedGroupViewerNeverStartsAnAgent(daemonHostsSession: Bool) throws {
+        let fixture = try makeFixture()
+        defer { fixture.cleanup() }
+        if daemonHostsSession {
+            try fixture.registerSession(kind: "bg", sessionID: sessionID, jobID: jobID, processID: fixture.daemonProcessID)
+        }
+
+        let restored = try restore(fixture, fromSavedGroup: true) { terminal in
+            terminal.agent = agent(fixture, hadActivePromptTurn: false)
+            terminal.resumeBinding = hookBinding(fixture, autoResume: true)
+            terminal.wasAgentRunning = true
+            terminal.claudeBackgroundViewer = viewer(fixture)
+        }
+
+        if daemonHostsSession {
+            let input = try #require(restored.input)
+            #expect(input.contains("'\(executable)' 'attach' '\(jobID)'"), Comment(rawValue: input))
+            #expect(!input.contains(" restore "), Comment(rawValue: input))
+        } else {
+            #expect(restored.input == nil, Comment(rawValue: restored.input ?? ""))
+        }
+        // `cmux restore --surface` can still resume the session by hand.
+        #expect(restored.binding?.checkpointId == sessionID)
+        #expect(restored.binding?.autoResume == false)
+        let record = try #require(restored.record)
+        #expect(record.modeRawValue == "resumeAgent")
+        #expect(record.checkpointID == sessionID)
     }
 
     @Test("A claude attach pane restores as an attach with the binding's environment")
@@ -526,8 +565,11 @@ struct ClaudeBackgroundSessionRestoreTests {
         #expect(!input.contains("'attach'"), Comment(rawValue: input))
     }
 
-    @Test("Two panes on one background session: only the viewer pane attaches, neither resumes")
-    func onePaneAttachesPerSession() throws {
+    @Test(
+        "Two panes on one background session: only the viewer pane attaches, neither resumes",
+        arguments: [false, true]
+    )
+    func onePaneAttachesPerSession(fromSavedGroup: Bool) throws {
         let fixture = try makeFixture()
         defer { fixture.cleanup() }
         try fixture.registerSession(kind: "bg", sessionID: sessionID, jobID: jobID, processID: fixture.daemonProcessID)
@@ -552,6 +594,7 @@ struct ClaudeBackgroundSessionRestoreTests {
         // Put the viewer pane last so a first-come choice would pick the wrong pane.
         snapshot.panels = snapshot.panels.filter { $0.id != viewerPanelID }
             + snapshot.panels.filter { $0.id == viewerPanelID }
+        if fromSavedGroup { snapshot = openedFromSavedGroup(snapshot) }
 
         let restored = Workspace(agentSessionAutoResumeDefaults: fixture.defaults)
         defer { restored.teardownAllPanels() }
@@ -566,6 +609,8 @@ struct ClaudeBackgroundSessionRestoreTests {
 
         #expect(viewerInput.contains("'attach' '\(jobID)'"), Comment(rawValue: viewerInput))
         #expect(spawningInput == nil, Comment(rawValue: spawningInput ?? ""))
+        // A sleeping pane would resume the session once it is viewed.
+        #expect(restored.terminalPanel(for: restoredSpawningPanelID)?.isAgentHibernated == false)
     }
 
     /// A viewer pane's snapshot, as Close Tab saves it into closed-item history

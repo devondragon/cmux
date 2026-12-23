@@ -43,8 +43,8 @@ struct SavedWorkspaceGroupAgentTests {
 
         var outcome: Outcome {
             switch self {
-            case .tmuxStartCommand, .claudeBackgroundViewer, .noAgent: .unchanged
-            case .autoResumeOff, .autoResumeOffWhileAsleep, .noResumeCommand, .launchCannotBeReproduced,
+            case .tmuxStartCommand, .noAgent: .unchanged
+            case .claudeBackgroundViewer, .autoResumeOff, .autoResumeOffWhileAsleep, .noResumeCommand, .launchCannotBeReproduced,
                  .bindingOnly, .managedBindingOnly, .bindingForAnotherSession, .exited: .shell
             case .alreadyAsleep, .running, .unknownRunningState: .asleep
             }
@@ -76,6 +76,7 @@ struct SavedWorkspaceGroupAgentTests {
 
         #expect(prepared.holdsAgentsAsleepUntilShown == true)
         #expect(result.agent?.sessionId == original.agent?.sessionId)
+        #expect(result.claudeBackgroundViewer == original.claudeBackgroundViewer)
         switch row.outcome {
         case .unchanged:
             #expect(result.hibernation?.hibernatedAt == original.hibernation?.hibernatedAt)
@@ -145,6 +146,57 @@ struct SavedWorkspaceGroupAgentTests {
         #expect(panels.last?.terminal?.resumeBinding?.autoResume == false)
     }
 
+    enum ViewerReference: String, CaseIterable, Sendable {
+        case sessionId, shortId, name
+
+        var value: String {
+            switch self {
+            case .sessionId: Agent.claude.sessionId.uppercased()
+            case .shortId: String(Agent.claude.sessionId.prefix(8))
+            case .name: "Release notes"
+            }
+        }
+    }
+
+    /// Waking the second terminal would resume a session that Claude still runs in the background.
+    @Test(arguments: ViewerReference.allCases, [false, true])
+    func agentViewedByAnotherTerminalBecomesAShell(reference: ViewerReference, viewerInDock: Bool) throws {
+        let source = Workspace()
+        defer { source.teardownAllPanels() }
+        var snapshot = source.sessionSnapshot(includeScrollback: false)
+        let base = snapshot.panels[0]
+        // Only the viewer's own agent links a name to a session.
+        let viewer = SessionTerminalPanelSnapshot(
+            agent: reference == .name ? agentSnapshot(.claude) : nil,
+            wasAgentRunning: false,
+            claudeBackgroundViewer: ClaudeBackgroundSessionViewer(
+                reference: reference.value, launchArguments: ["claude"], environment: nil
+            )
+        )
+        let second = SessionTerminalPanelSnapshot(
+            agent: agentSnapshot(.claude), resumeBinding: hookBinding(.claude), wasAgentRunning: true
+        )
+        let codex = SessionTerminalPanelSnapshot(agent: agentSnapshot(.codex), wasAgentRunning: true)
+        var otherClaude = second
+        otherClaude.agent?.sessionId = "another-session"
+        otherClaude.resumeBinding = nil
+        let panes = viewerInDock ? [second, codex, otherClaude] : [viewer]
+        let docked = viewerInDock ? [viewer] : [second, codex, otherClaude]
+        snapshot.panels = panes.map { panel($0, basedOn: base) }
+        let dockIds = docked.map { _ in UUID() }
+        snapshot.dock = dock(Array(zip(dockIds, docked)), selected: dockIds[0], basedOn: base)
+
+        let prepared = prepare(snapshot)
+        let agents = try #require(viewerInDock ? prepared.panels : prepared.dock?.panels).compactMap(\.terminal)
+
+        #expect(agents.count == 3)
+        #expect(agents[0].hibernation == nil)
+        #expect(agents[0].wasAgentRunning == false)
+        #expect(agents[0].resumeBinding?.autoResume == false)
+        #expect(agents[1].hibernation != nil)
+        #expect(agents[2].hibernation != nil)
+    }
+
     // MARK: Hold on waking
 
     @Test
@@ -180,6 +232,96 @@ struct SavedWorkspaceGroupAgentTests {
 
         restored.setAgentHibernationAutoResumePresentationVisible(true)
         #expect(panels.allSatisfy { !$0.isAgentHibernated })
+    }
+
+    @Test
+    func canvasAgentsStayAsleepUntilTheWorkspaceIsShown() async throws {
+        var (snapshot, oldIds) = try workspaceSnapshot(agents: [.claude, .codex, .claude], split: true)
+        snapshot.layoutMode = WorkspaceLayoutMode.canvas.rawValue
+        // The third agent is a background tab of the first canvas pane.
+        snapshot.canvasPanes = [
+            SessionCanvasPaneSnapshot(
+                panelId: oldIds[0], x: 0, y: 0, width: 400, height: 300,
+                panelIds: [oldIds[0], oldIds[2]], selectedPanelId: oldIds[0]
+            ),
+            SessionCanvasPaneSnapshot(panelId: oldIds[1], x: 500, y: 0, width: 400, height: 300),
+        ]
+        let restored = Workspace()
+        defer { restored.teardownAllPanels() }
+
+        let panels = try restore(prepare(snapshot), into: restored, oldIds: oldIds)
+        await drainMainQueue()
+        #expect(restored.layoutMode == .canvas)
+        panels.forEach { expectAsleep($0) }
+
+        restored.setAgentHibernationAutoResumePresentationVisible(true)
+        await drainMainQueue()
+
+        #expect(!panels[0].isAgentHibernated)
+        #expect(!panels[1].isAgentHibernated)
+        expectAsleep(panels[2])
+        restored.focusPanel(panels[2].id)
+        #expect(!panels[2].isAgentHibernated)
+    }
+
+    @Test(.exclusiveAppContext, arguments: [WorkspaceLayoutMode.splits, .canvas])
+    func showingTheWorkspaceInAWindowEndsTheHold(layout: WorkspaceLayoutMode) async throws {
+        try await withWorkspaceInWindow { manager, workspace in
+            workspace.setLayoutMode(layout)
+            workspace.holdAgentsAsleepUntilShown()
+            await drainMainQueue()
+            #expect(workspace.holdsAgentsAsleep)
+
+            manager.selectWorkspace(workspace)
+
+            #expect(await AppKitTestEventPump().waitUntil(timeout: .seconds(10)) { !workspace.holdsAgentsAsleep })
+            #expect(!workspace.agentHibernationVisiblePanelIdsForCurrentLayout().isEmpty)
+        }
+    }
+
+    @Test(.exclusiveAppContext)
+    func switchingLayoutsKeepsAShownWorkspaceVisible() async throws {
+        try await withWorkspaceInWindow { manager, workspace in
+            let pump = AppKitTestEventPump()
+            let isVisible = { !workspace.agentHibernationVisiblePanelIdsForCurrentLayout().isEmpty }
+            let other = try #require(manager.selectedWorkspace)
+            manager.selectWorkspace(workspace)
+            #expect(await pump.waitUntil(timeout: .seconds(10), isVisible))
+
+            for layout in [WorkspaceLayoutMode.canvas, .splits, .canvas] {
+                workspace.setLayoutMode(layout)
+                // Lets the old layout disappear and the new one appear, in either order.
+                _ = await pump.waitUntil(timeout: .milliseconds(500)) { false }
+                #expect(isVisible(), "\(layout.rawValue)")
+            }
+
+            manager.selectWorkspace(other)
+            #expect(await pump.waitUntil(timeout: .seconds(10)) { !isVisible() })
+        }
+    }
+
+    @Test
+    func onlyAFocusedSleepingTerminalNeedsFocusWhenTheHoldEnds() throws {
+        let (snapshot, oldIds) = try workspaceSnapshot(agents: [.claude])
+        let restored = Workspace()
+        defer { restored.teardownAllPanels() }
+        let agent = try restore(prepare(snapshot), into: restored, oldIds: oldIds)[0]
+        let pane = try #require(restored.paneId(forPanelId: agent.id))
+        #expect(restored.focusedTerminalIsAsleep)
+
+        let browser = try #require(restored.newBrowserSurface(inPane: pane, focus: true))
+        #expect(restored.focusedPanelId == browser.id)
+        #expect(agent.isAgentHibernated)
+        #expect(!restored.focusedTerminalIsAsleep)
+
+        let shell = try #require(restored.newTerminalSurface(inPane: pane, focus: true))
+        #expect(restored.focusedPanelId == shell.id)
+        #expect(!restored.focusedTerminalIsAsleep)
+
+        restored.focusPanel(agent.id)
+        #expect(restored.focusedTerminalIsAsleep)
+        restored.setAgentHibernationAutoResumePresentationVisible(true)
+        #expect(!restored.focusedTerminalIsAsleep)
     }
 
     @Test
@@ -409,6 +551,30 @@ struct SavedWorkspaceGroupAgentTests {
         return (snapshot, panelIds)
     }
 
+    /// Runs `body` with a workspace that is in a real window but not selected.
+    private func withWorkspaceInWindow(
+        _ body: (TabManager, Workspace) async throws -> Void
+    ) async throws {
+        let appDelegate = try #require(AppDelegate.shared)
+        let windowId = appDelegate.createMainWindow()
+        defer { appDelegate.discardMainWindowWithoutClosedHistory(windowId: windowId) }
+        let manager = try #require(appDelegate.tabManagerFor(windowId: windowId))
+        appDelegate.windowForMainWindowId(windowId)?.displayIfNeeded()
+        let workspace = manager.addWorkspace(select: false, autoWelcomeIfNeeded: false)
+        try await body(manager, workspace)
+    }
+
+    private func panel(
+        _ terminal: SessionTerminalPanelSnapshot,
+        basedOn panel: SessionPanelSnapshot
+    ) -> SessionPanelSnapshot {
+        var panel = panel
+        panel.id = UUID()
+        panel.stableSurfaceId = nil
+        panel.terminal = terminal
+        return panel
+    }
+
     private func restore(
         _ snapshot: SessionWorkspaceSnapshot,
         into workspace: Workspace,
@@ -430,11 +596,9 @@ struct SavedWorkspaceGroupAgentTests {
             focusedPanelId: selected,
             layout: .pane(SessionPaneLayoutSnapshot(panelIds: terminals.map(\.id), selectedPanelId: selected)),
             panels: terminals.map { entry in
-                var panel = panel
-                panel.id = entry.id
-                panel.stableSurfaceId = nil
-                panel.terminal = entry.terminal
-                return panel
+                var docked = self.panel(entry.terminal, basedOn: panel)
+                docked.id = entry.id
+                return docked
             }
         )
     }
