@@ -13,6 +13,8 @@ struct SavedWorkspaceGroupOpenOperation {
     let activate: Bool
     /// Prepares every workspace of this open.
     let preparation: SavedWorkspaceGroupOpenPreparation
+    /// Groups whose saved copy must stay, from ``SavedWorkspaceGroupOpenResult/groupsNeedingCopy``.
+    let groupsNeedingCopy: Set<UUID>
     let store: SavedWorkspaceGroupStore<SessionWindowSnapshot>
     let host: any SavedWorkspaceGroupHosting
 
@@ -44,7 +46,7 @@ struct SavedWorkspaceGroupOpenOperation {
         var keptGroupIds: [UUID] = []
         for copy in copies {
             var isComplete = true
-            if let session {
+            if let session, !groupsNeedingCopy.contains(copy.id) {
                 isComplete = await !removeOpenWorkspaces(from: copy, writtenIn: session, ignoring: blankStableIds)
             }
             if isComplete, opened.missingIndices(of: copy).isEmpty { keptGroupIds.append(copy.id) }
@@ -62,7 +64,8 @@ struct SavedWorkspaceGroupOpenOperation {
                 !opened.hasGroup(copy.id)
                     && !copy.snapshot.tabManager.workspaces.isEmpty
                     && opened.missingIndices(of: copy).isEmpty
-            }.map(\.id)
+            }.map(\.id),
+            groupsNeedingCopy: session == nil && !newWorkspaces.isEmpty ? Set(groupIds) : []
         )
     }
 

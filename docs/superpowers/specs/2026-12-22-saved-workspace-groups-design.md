@@ -103,6 +103,9 @@ Items marked "(my call)" were not discussed with Devon.
    waiting for input is not busy, and any other record, or none, is. Claude
    records idle when it starts or resumes, but the agent index skips a session
    that has no transcript yet, so a new one is busy until its first message.
+   Claude also reports a start after it compacts a conversation, often in the
+   middle of a turn. That start keeps the recorded state, so an agent that is
+   working still counts as busy.
    Other agents record an unknown state, so they are busy until their first
    turn. The check loads a fresh agent index, because a cached one can be
    older than a resume. Any other tab is busy when closing it would warn
@@ -176,7 +179,12 @@ Agents:
   state. It comes back as a shell to resume by hand (my call), so that reopening
   never starts agents in the background.
 - Waking an agent must go through the existing ownership check, so a session
-  that is already live elsewhere is not resumed a second time.
+  that is already live elsewhere is not resumed a second time. That check also
+  refuses a session that was resumed less than a minute ago, or whose old
+  process has not exited yet, and leaves a plain shell. So closing a group
+  releases the resume claims of the agents it stopped, and opening the group
+  again first waits up to five seconds for their processes to exit. An agent
+  that was asleep at close keeps its claim, which can only belong to another tab.
 - A tab that was viewing a Claude background session (`claude attach`)
   reattaches when the group opens, as it does after a relaunch. Marking it
   asleep would resume the session as a second writer (my call).
@@ -211,7 +219,9 @@ A saved copy is removed only after the group is open and the app session has
 been written with the group in it. A crash in between leaves both, which the
 "already open" rule handles. That session write has no scrollback, so the
 scrollback of the reopened terminals goes into the app's crash checkpoints
-first. If that fails, the copy stays.
+first. If that fails, the copy stays, also when the group is opened again
+while it is open. It goes away as usual once the group has been closed and
+saved again, or after a relaunch.
 
 ## Storage
 

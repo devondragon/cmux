@@ -1,3 +1,4 @@
+import CmuxFoundation
 import CmuxWorkspaces
 import Foundation
 import Observation
@@ -13,10 +14,23 @@ final class SavedWorkspaceGroupController {
     @ObservationIgnored private unowned let host: any SavedWorkspaceGroupHosting
     /// Groups being closed or opened. Both suspend, so a second request can arrive meanwhile.
     private var groupsInProgress: Set<UUID> = []
+    @ObservationIgnored private let resumeLaunchGuard: AgentResumeLaunchGuard
+    @ObservationIgnored private let processExit: SavedWorkspaceGroupProcessExit
+    /// The processes of agents that closing a group stopped, by group. They may still be exiting.
+    @ObservationIgnored private var stoppedProcesses: [UUID: Set<AgentPIDProcessIdentity>] = [:]
+    /// Open groups whose saved copy may hold the only scrollback on disk.
+    @ObservationIgnored private var groupsNeedingCopy: Set<UUID> = []
 
-    init(store: SavedWorkspaceGroupStore<SessionWindowSnapshot>, host: any SavedWorkspaceGroupHosting) {
+    init(
+        store: SavedWorkspaceGroupStore<SessionWindowSnapshot>,
+        host: any SavedWorkspaceGroupHosting,
+        resumeLaunchGuard: AgentResumeLaunchGuard = .shared,
+        processExit: SavedWorkspaceGroupProcessExit = SavedWorkspaceGroupProcessExit()
+    ) {
         self.store = store
         self.host = host
+        self.resumeLaunchGuard = resumeLaunchGuard
+        self.processExit = processExit
     }
 
     /// Saves the group, then closes its workspaces, and its window if nothing else is in it.
@@ -45,6 +59,13 @@ final class SavedWorkspaceGroupController {
             groupId: groupId, manager: manager, approval: approval, callerPanelId: callerPanelId,
             store: store, host: host
         ).run()
+        // A claim lasts a minute. Without this, reopening the group sooner
+        // leaves a shell where the agent was.
+        for agent in result.stoppedAgents {
+            resumeLaunchGuard.releaseResumeLaunch(kind: agent.kind, sessionId: agent.sessionId)
+        }
+        groupsNeedingCopy.remove(groupId)
+        stoppedProcesses[groupId] = result.stoppedAgents.reduce(into: []) { $0.formUnion($1.processes) }
         // If this write fails, the next launch brings the group back and it
         // still has its saved copy, which opening handles.
         _ = await host.persistSession(keepingScrollbackOf: [])
@@ -85,16 +106,23 @@ final class SavedWorkspaceGroupController {
         groupsInProgress.formUnion(groupIds)
         defer { groupsInProgress.subtract(groupIds) }
         let host = host
-        return try await SavedWorkspaceGroupOpenOperation(
+        // An agent can't resume here while its old process is still exiting.
+        await processExit.wait(for: groupIds.reduce(into: []) { processes, id in
+            processes.formUnion(stoppedProcesses.removeValue(forKey: id) ?? [])
+        })
+        let result = try await SavedWorkspaceGroupOpenOperation(
             groupIds: groupIds,
             destination: destination,
             activate: activate,
             preparation: SavedWorkspaceGroupOpenPreparation(
                 autoResumesAgents: AgentSessionAutoResumeSettings.isEnabled(), now: Date()
             ),
+            groupsNeedingCopy: groupsNeedingCopy,
             store: store,
             host: host
         ).run()
+        groupsNeedingCopy.formUnion(result.groupsNeedingCopy)
+        return result
     }
 
     /// Lists the saved groups, newest first.

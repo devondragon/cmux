@@ -24,8 +24,14 @@ struct SavedWorkspaceGroupOpenResult: Sendable {
     /// failed to open: the app session could not be written or did not include
     /// the group, the copy could not be removed, the group itself is not open, or
     /// all of its workspaces were closed again while the session was written.
+    /// Also a group that an earlier open put in ``groupsNeedingCopy``.
     let keptGroupIds: [UUID]
     /// The groups that did not open because all of their workspaces are already
     /// open without the group. A group that was saved empty is never one of them.
     let openOutsideGroupIds: [UUID]
+    /// The groups whose scrollback may not be on disk outside their saved
+    /// copies, because the write after opening failed. Opening such a group
+    /// again adds no workspace, so that write has nothing to keep and succeeds.
+    /// The copy must stay all the same, until the group is closed and saved again.
+    var groupsNeedingCopy: Set<UUID> = []
 }

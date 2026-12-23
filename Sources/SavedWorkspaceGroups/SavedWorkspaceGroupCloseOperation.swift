@@ -52,17 +52,27 @@ struct SavedWorkspaceGroupCloseOperation {
                 guard try currentState(
                     agentIndex: agentIndex, closableIds: closableIds, windowMayClose: windowMayClose
                 ) == state else { continue }
+                let openStableIds = Set(manager.savedGroupMembers(of: state.confirmation).map(\.stableId))
+                // The copy can also hold workspaces of an earlier copy, which are not open.
+                func stoppedAgents(stillOpen: Set<UUID> = []) -> [SavedWorkspaceGroupStoppedAgent] {
+                    let closed = copy.snapshot.tabManager.workspaces.filter { workspace in
+                        workspace.stableId.map { openStableIds.contains($0) && !stillOpen.contains($0) } ?? false
+                    }
+                    return SavedWorkspaceGroupStoppedAgent.agents(in: closed, agentIndex: agentIndex)
+                }
                 guard state.closesWindow else {
                     let closedCount = manager.workspaceGrouping.deleteWorkspaceGroup(
                         confirmed: state.confirmation, recordHistory: false
                     )
                     return SavedWorkspaceGroupCloseResult(
-                        groupId: groupId, closedWorkspaceCount: closedCount, closedWindow: false
+                        groupId: groupId, closedWorkspaceCount: closedCount, closedWindow: false,
+                        stoppedAgents: stoppedAgents(stillOpen: Set(manager.tabs.map(\.stableId)))
                     )
                 }
                 if host.closeWindow(owning: manager) {
                     return SavedWorkspaceGroupCloseResult(
-                        groupId: groupId, closedWorkspaceCount: state.windowWorkspaceIds.count, closedWindow: true
+                        groupId: groupId, closedWorkspaceCount: state.windowWorkspaceIds.count, closedWindow: true,
+                        stoppedAgents: stoppedAgents()
                     )
                 }
                 // The copy says the window closed, so write it once more
