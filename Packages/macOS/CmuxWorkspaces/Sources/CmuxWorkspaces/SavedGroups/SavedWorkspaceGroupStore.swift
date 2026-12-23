@@ -9,7 +9,7 @@ public import Foundation
 /// ```swift
 /// let store = SavedWorkspaceGroupStore<SessionWindowSnapshot>(directory: folder)
 /// try await store.save(group)
-/// let rows = await store.list()
+/// let rows = try await store.list()
 /// let reopened = try await store.load(id: group.id)
 /// ```
 public actor SavedWorkspaceGroupStore<Snapshot: Codable & Sendable> {
