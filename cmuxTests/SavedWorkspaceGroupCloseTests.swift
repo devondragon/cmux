@@ -2,6 +2,7 @@ import AppKit
 import CmuxCore
 import CmuxFoundation
 import CmuxSettings
+import CmuxSidebar
 import CmuxWorkspaces
 import Foundation
 import Testing
@@ -769,6 +770,67 @@ final class SavedWorkspaceGroupCloseTests {
         #expect(try await store.load(id: groupId).snapshot.tabManager.workspaces.first?.dock?.panels.count == 1)
     }
 
+    enum EditDuringSave: CaseIterable { case draft, dockDraft, title, pinnedTab }
+
+    /// Closing keeps no history, so what the user changes meanwhile must be in the copy.
+    @Test(arguments: EditDuringSave.allCases)
+    func editDuringTheSaveIsInTheSavedCopy(edit: EditDuringSave) async throws {
+        let manager = makeTabManager(workspaces: 2)
+        let workspace = manager.tabs[1]
+        let groupId = try makeGroup(in: manager, [workspace])
+        let panelId = try #require(workspace.focusedPanelId)
+        let terminal = try #require(workspace.panels[panelId] as? TerminalPanel)
+        let dock = workspace.requiredDockSplitForTesting
+        let dockPane = try #require(dock.bonsplitController.allPaneIds.first)
+        let dockPanelId = try #require(dock.newSurface(kind: .terminal, inPane: dockPane))
+        dock.updatePanelShellActivityState(panelId: dockPanelId, state: .promptIdle)
+        let dockTerminal = try #require(dock.panels[dockPanelId] as? TerminalPanel)
+        func write(_ text: String, in terminal: TerminalPanel) {
+            terminal.restoreSessionTextBoxDraft(SessionTextBoxInputDraftSnapshot(isActive: true, parts: [.text(text)]))
+        }
+        write("FIRST", in: terminal)
+        write("FIRST", in: dockTerminal)
+        host.whileSaving = {
+            switch edit {
+            case .draft: write("SECOND", in: terminal)
+            case .dockDraft: write("SECOND", in: dockTerminal)
+            case .title: workspace.setCustomTitle("SECOND")
+            case .pinnedTab: workspace.setPanelPinned(panelId: panelId, pinned: true)
+            }
+        }
+
+        _ = try await controller.close(groupId: groupId, in: manager, approval: .force)
+
+        let saved = try #require(try await store.load(id: groupId).snapshot.tabManager.workspaces.first)
+        let panel = try #require(saved.panels.first { $0.id == panelId })
+        #expect(panel.terminal?.textBoxDraft?.parts == [.text(edit == .draft ? "SECOND" : "FIRST")])
+        #expect(saved.dock?.panels.first?.terminal?.textBoxDraft?.parts
+            == [.text(edit == .dockDraft ? "SECOND" : "FIRST")])
+        #expect((saved.customTitle == "SECOND") == (edit == .title))
+        #expect(panel.isPinned == (edit == .pinnedTab))
+    }
+
+    /// A program that keeps updating its title or status must not keep the group open.
+    @Test func outputDuringEverySaveDoesNotStopTheClose() async throws {
+        let manager = makeTabManager(workspaces: 2)
+        let workspace = manager.tabs[1]
+        let groupId = try makeGroup(in: manager, [workspace])
+        let panelId = try startWork(in: workspace)
+        var updates = 0
+        host.interruptsEverySave = true
+        host.whileSaving = {
+            updates += 1
+            workspace.panelTitles[panelId] = "Working \(updates)"
+            workspace.processTitle = "Working \(updates)"
+            workspace.statusEntries["codex"] = SidebarStatusEntry(key: "codex", value: "Step \(updates)")
+        }
+
+        let result = try await controller.close(groupId: groupId, in: manager, approval: .force)
+
+        #expect(result.closedWorkspaceCount == 1)
+        #expect(updates == 1)
+    }
+
     @Test func agentThatStartsDuringTheSaveNeedsConfirmation() async throws {
         let manager = makeTabManager(workspaces: 2)
         let workspace = manager.tabs[1]
@@ -967,6 +1029,51 @@ final class SavedWorkspaceGroupCloseTests {
         try await saveEarlierCopy(groupId, Array(waiting.dropLast()))
         _ = try await controller.close(groupId: groupId, in: manager, approval: .none)
         #expect(try await store.load(id: groupId).workspaceCount == 128)
+    }
+
+    /// A snapshot holds 512 tabs and drops the rest.
+    @Test(arguments: [false, true])
+    func moreThan512TabsIsRefused(inDock: Bool) async throws {
+        let manager = makeTabManager(workspaces: 2)
+        let workspace = manager.tabs[1]
+        let groupId = try makeGroup(in: manager, [workspace])
+        let panel = try #require(workspace.focusedPanelId.flatMap { workspace.panels[$0] })
+        let dock = workspace.requiredDockSplitForTesting
+        let extra = (0..<513).map { _ in UUID() }
+        for id in inDock ? extra : Array(extra.dropLast()) {
+            if inDock { dock.panels[id] = panel } else { workspace.panels[id] = panel }
+        }
+        defer { for id in extra { workspace.panels[id] = nil; dock.panels[id] = nil } }
+
+        let error = await closeError(groupId, in: manager, approval: .force)
+
+        #expect(error.map { String(describing: $0) } == "tooManyTabs(limit: 512)")
+        #expect(manager.tabs.count == 2)
+        #expect(savedFileNames().isEmpty)
+    }
+
+    /// The file decodes, but holds no group or another one. Only deleting it can lose what it has.
+    @Test(arguments: [false, true])
+    func copyOfAnotherGroupIsNotListedAsReadableOrOverwritten(hasOtherGroup: Bool) async throws {
+        let manager = makeTabManager(workspaces: 2)
+        let groupId = try makeGroup(in: manager, [manager.tabs[1]])
+        try await saveEarlierCopy(
+            groupId, [manager.tabs[1].sessionSnapshot(includeScrollback: false)],
+            groupIds: hasOtherGroup ? [UUID()] : []
+        )
+        let file = folder.appendingPathComponent("\(groupId.uuidString).json")
+        let contents = try Data(contentsOf: file)
+
+        #expect(try await controller.listings().map(\.isReadable) == [false])
+        guard case .storage(.unreadable(groupId)) = await closeError(groupId, in: manager) else {
+            Issue.record("Expected an unreadable copy")
+            return
+        }
+        #expect(try Data(contentsOf: file) == contents)
+        #expect(manager.tabs.count == 2)
+
+        try await controller.delete(id: groupId)
+        #expect(savedFileNames().isEmpty)
     }
 
     @Test func missingGroupIsNotFound() async throws {
@@ -1176,7 +1283,10 @@ final class SavedWorkspaceGroupCloseTests {
         }
     }
 
-    private func saveEarlierCopy(_ groupId: UUID, _ workspaces: [SessionWorkspaceSnapshot]) async throws {
+    /// - Parameter groupIds: The groups that the copy describes, or `nil` for the one it is named after.
+    private func saveEarlierCopy(
+        _ groupId: UUID, _ workspaces: [SessionWorkspaceSnapshot], groupIds: [UUID]? = nil
+    ) async throws {
         try await store.save(SavedSidebarGroup(
             id: groupId,
             name: "Earlier",
@@ -1186,7 +1296,13 @@ final class SavedWorkspaceGroupCloseTests {
             snapshot: SessionWindowSnapshot(
                 frame: nil,
                 display: nil,
-                tabManager: SessionTabManagerSnapshot(selectedWorkspaceIndex: nil, workspaces: workspaces),
+                tabManager: SessionTabManagerSnapshot(
+                    selectedWorkspaceIndex: nil,
+                    workspaces: workspaces,
+                    workspaceGroups: (groupIds ?? [groupId]).map {
+                        SessionWorkspaceGroupSnapshot(id: $0, name: "Earlier", isCollapsed: false)
+                    }
+                ),
                 sidebar: SessionSidebarSnapshot(isVisible: true, selection: .tabs, width: nil)
             )
         ))

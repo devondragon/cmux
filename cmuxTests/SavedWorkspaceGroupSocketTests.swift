@@ -415,6 +415,22 @@ final class SavedWorkspaceGroupSocketTests {
         #expect(try ok(await handler.run(.delete(savedGroup: first.uuidString)))["group_id"] == .string(second.uuidString))
     }
 
+    /// An ID names its file, so the other saved groups are not read. A folder
+    /// that can't be listed shows that nothing looks for them.
+    @Test func anIdIsFoundWithoutListingEveryGroup() async throws {
+        let first = try await save("Tribe", workspaces: 1)
+        let second = try await save("Side projects", workspaces: 1)
+        try FileManager.default.setAttributes([.posixPermissions: 0o300], ofItemAtPath: folder.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder.path) }
+        #expect(try failure(await handler.run(.list)).code == "storage_error")
+
+        #expect(try ok(await handler.run(.delete(savedGroup: first.uuidString)))["group_id"] == .string(first.uuidString))
+        let opened = try ok(await handler.run(
+            .open(savedGroup: second.uuidString.lowercased(), destination: .newWindow, activate: false)
+        ))
+        #expect(opened["opened"] == .bool(true))
+    }
+
     @Test func aSharedNameListsTheIdsAndChangesNothing() async throws {
         let first = try await save("Tribe", workspaces: 1)
         let second = try await save("TRIBE", workspaces: 1)
@@ -565,6 +581,46 @@ final class SavedWorkspaceGroupSocketTests {
         #expect(try caller(["caller_surface_id": .string("nope")]) == nil)
         #expect(try caller(["caller_surface_id": .null]) == nil)
         #expect(try caller(["surface_id": .string(panelId.uuidString)]) == nil)
+    }
+
+    /// The CLI sends the terminal it runs in, because the surface ID it has is inherited.
+    /// `/dev/null` and `/dev/zero` stand in for terminals.
+    @Test(arguments: [false, true])
+    func theCallersTTYMustBelongToItsTab(inDock: Bool) throws {
+        let fixture = Fixture()
+        defer { fixture.tearDown() }
+        let workspace = try #require(fixture.manager.tabs.first)
+        let panelId = try #require(workspace.focusedPanelId)
+        let pane = try #require(workspace.bonsplitController.allPaneIds.first)
+        let other = try #require(workspace.newTerminalSurface(inPane: pane, focus: false))
+        let groupId = try #require(
+            fixture.manager.createWorkspaceGroup(name: "Tribe", childWorkspaceIds: [workspace.id])
+        )
+        workspace.registerReportedSurfaceTTYName("/dev/null", panelId: panelId)
+        if inDock {
+            let dock = workspace.requiredDockSplitForTesting
+            let transfer = try #require(workspace.detachSurface(panelId: panelId))
+            let dockPane = try #require(dock.bonsplitController.allPaneIds.first)
+            #expect(dock.attachDetachedSurface(transfer, inPane: dockPane, focus: false) == panelId)
+        }
+        func caller(_ surfaceId: UUID, _ tty: JSONValue) throws -> UUID? {
+            let command = try fixture.command("workspace.group.close", [
+                "group_id": .string(groupId.uuidString),
+                "caller_surface_id": .string(surfaceId.uuidString), "caller_tty": tty,
+            ])
+            guard case .close(_, _, _, let callerPanelId) = command else { return nil }
+            return callerPanelId
+        }
+
+        #expect(try caller(panelId, .string("null")) == panelId)
+        #expect(try caller(panelId, .string("/dev/null")) == panelId)
+        #expect(try caller(panelId, .string("zero")) == nil)
+        #expect(try caller(panelId, .string("ttys-none")) == nil)
+        #expect(try caller(panelId, .int(3)) == nil)
+        #expect(try caller(other.id, .string("null")) == nil)
+        // Two tabs claim the TTY, so it says nothing.
+        workspace.registerReportedSurfaceTTYName("/dev/null", panelId: other.id)
+        #expect(try caller(panelId, .string("null")) == nil)
     }
 
     @Test func aNamedWindowIsTheOnlyOneUsed() async throws {

@@ -1,5 +1,6 @@
 import AppKit
 import CmuxCommandPalette
+import CmuxFoundation
 import CmuxSettings
 import CmuxWorkspaces
 import Foundation
@@ -19,6 +20,8 @@ private final class StubSavedWorkspaceGroupPickerHost: SavedWorkspaceGroupHostin
     var whileLoadingIndexes: (() async -> Void)?
     /// The hook records that a fresh look for agents finds.
     var agentIndex = RestorableAgentSessionIndex.empty
+    /// The look for agents took too long, so `agentIndex` is what was known before.
+    var lookupTimesOut = false
     var refusesWindows = false
     private(set) var openedWindows: [SessionWindowSnapshot] = []
 
@@ -37,7 +40,8 @@ private final class StubSavedWorkspaceGroupPickerHost: SavedWorkspaceGroupHostin
 
     func loadResumeIndexes() async -> ProcessDetectedResumeIndexes {
         await whileLoadingIndexes?()
-        return ProcessDetectedResumeIndexes.cached(restorableAgentIndex: agentIndex)
+        if lookupTimesOut { return ProcessDetectedResumeIndexes.cached(restorableAgentIndex: agentIndex) }
+        return ProcessDetectedResumeIndexes(restorableAgentIndex: agentIndex, surfaceResumeBindingIndex: .empty)
     }
 
     func canCloseWindow(owning manager: TabManager) -> Bool { managers.count > 1 }
@@ -95,6 +99,8 @@ private final class StubSavedWorkspaceGroupPickerHost: SavedWorkspaceGroupHostin
 @MainActor
 private final class StubSavedWorkspaceGroupPrompts: SavedWorkspaceGroupPrompting {
     var confirmsDelete = true
+    /// Runs while a delete dialog is open. The number counts dialogs from 1.
+    var whileConfirmingDelete: (Int) async -> Void = { _ in }
     /// Answers a close dialog. The number counts dialogs from 1.
     var answerClose: (Int) async -> Bool = { _ in true }
     private(set) var closeReviews: [SavedWorkspaceGroupCloseReview] = []
@@ -108,6 +114,7 @@ private final class StubSavedWorkspaceGroupPrompts: SavedWorkspaceGroupPrompting
 
     func confirmDelete(_ rows: [SavedWorkspaceGroupPickerRow], in window: NSWindow?) async -> Bool {
         deletedRows.append(rows)
+        await whileConfirmingDelete(deletedRows.count)
         return confirmsDelete
     }
 
@@ -423,6 +430,33 @@ final class SavedWorkspaceGroupPickerTests {
         #expect(prompts.messages.isEmpty)
     }
 
+    /// Reopening and closing a group replaces its file under the same id.
+    @Test(arguments: [false, true])
+    func aCopyReplacedSinceItWasListedNeedsAnotherConfirmation(confirmsAgain: Bool) async throws {
+        let id = try await save("Old", daysAgo: 3)
+        let other = try await save("Other", daysAgo: 4)
+        let model = makeModel()
+        await model.reload()
+        model.selection = [id, other]
+        prompts.whileConfirmingDelete = { [self] dialog in
+            if dialog == 1 {
+                guard var copy = try? await store.load(id: id) else { return }
+                copy.name = "New"
+                try? await store.save(copy)
+            } else {
+                prompts.confirmsDelete = confirmsAgain
+            }
+        }
+
+        await model.deleteSelection()
+
+        #expect(prompts.deletedRows.map { $0.map(\.name) } == [["Old", "Other"], ["New"]])
+        #expect(prompts.messages.isEmpty)
+        #expect(try await store.list().map(\.name) == (confirmsAgain ? [] : ["New"]))
+        #expect(model.rows.map(\.name) == (confirmsAgain ? [] : ["New"]))
+        #expect(!model.isBusy)
+    }
+
     // MARK: Closing
 
     @Test func idleGroupClosesWithoutADialog() async throws {
@@ -448,13 +482,10 @@ final class SavedWorkspaceGroupPickerTests {
             let dock = workspace.requiredDockSplitForTesting
             let pane = try #require(dock.bonsplitController.allPaneIds.first)
             panelId = try #require(dock.newSurface(kind: .terminal, inPane: pane))
-            dock.setAgentLifecycle(key: "claude_code", panelId: panelId, lifecycle: .unknown)
-            dock.updatePanelShellActivityState(panelId: panelId, state: .commandRunning)
         } else {
             panelId = try #require(workspace.focusedPanelId)
-            workspace.setAgentLifecycle(key: "claude_code", panelId: panelId, lifecycle: .unknown)
-            workspace.updatePanelShellActivityState(panelId: panelId, state: .commandRunning)
         }
+        track("claude_code", in: workspace, panelId: panelId, inDock: inDock)
         if let record {
             host.agentIndex = try claudeIndex(record, workspaceId: workspace.id, panelId: panelId)
             #expect(host.agentIndex.lifecycle(workspaceId: workspace.id, panelId: panelId) == record)
@@ -467,6 +498,53 @@ final class SavedWorkspaceGroupPickerTests {
         #expect(prompts.messages.isEmpty)
         #expect(manager.tabs.count == 1)
         #expect(try await controller.listings().map(\.id) == [groupId])
+    }
+
+    enum OtherEvidence: CaseIterable, Sendable { case lookupTimedOut, otherAgent, otherProcess }
+
+    /// An idle record counts only when a fresh look ties it to the agent that runs now.
+    @Test(arguments: [false, true], OtherEvidence.allCases)
+    func anIdleRecordOfAnotherSessionDoesNotCloseTheGroup(
+        inDock: Bool, evidence: OtherEvidence
+    ) async throws {
+        let (manager, groupId, workspace) = try makeOpenGroup()
+        var panelId = try #require(workspace.focusedPanelId)
+        if inDock {
+            let dock = workspace.requiredDockSplitForTesting
+            let pane = try #require(dock.bonsplitController.allPaneIds.first)
+            panelId = try #require(dock.newSurface(kind: .terminal, inPane: pane))
+        }
+        host.lookupTimesOut = evidence == .lookupTimedOut
+        host.agentIndex = try claudeIndex(.idle, workspaceId: workspace.id, panelId: panelId)
+        track(
+            evidence == .otherAgent ? "codex.new-session" : "claude_code",
+            pid: evidence == .lookupTimedOut ? getpid() : getppid(),
+            in: workspace, panelId: panelId, inDock: inDock
+        )
+        prompts.answerClose = { _ in false }
+
+        await makeCloseFlow().run(groupId: groupId, in: manager, window: nil)
+
+        #expect(prompts.closeReviews.map { $0.busy.map(\.panelId) } == [[panelId]])
+        #expect(manager.tabs.count == 2)
+        #expect(try await controller.listings().isEmpty)
+    }
+
+    /// Reports an agent that has not had a turn yet, as its hooks do.
+    private func track(
+        _ key: String, pid: pid_t = getpid(), in workspace: Workspace, panelId: UUID, inDock: Bool
+    ) {
+        let statusKey = key.split(separator: ".").first.map(String.init) ?? key
+        if inDock {
+            let dock = workspace.requiredDockSplitForTesting
+            dock.recordAgentPID(key: key, pid: pid, panelId: panelId)
+            dock.setAgentLifecycle(key: statusKey, panelId: panelId, lifecycle: .unknown)
+            dock.updatePanelShellActivityState(panelId: panelId, state: .commandRunning)
+        } else {
+            workspace.recordAgentPID(key: key, pid: pid, panelId: panelId, refreshPorts: false)
+            workspace.setAgentLifecycle(key: statusKey, panelId: panelId, lifecycle: .unknown)
+            workspace.updatePanelShellActivityState(panelId: panelId, state: .commandRunning)
+        }
     }
 
     @Test func busyGroupStaysOpenWhenTheDialogIsCanceled() async throws {
@@ -763,7 +841,7 @@ final class SavedWorkspaceGroupPickerTests {
     }
 
     /// The index that a hook record with this state gives for a resumed Claude session.
-    /// Such a session has a transcript. The index skips a Claude record without one.
+    /// This process stands in for Claude. Such a session has a transcript. The index skips a Claude record without one.
     private func claudeIndex(
         _ lifecycle: AgentHibernationLifecycleState, workspaceId: UUID, panelId: UUID
     ) throws -> RestorableAgentSessionIndex {
@@ -773,6 +851,7 @@ final class SavedWorkspaceGroupPickerTests {
             at: file.deletingLastPathComponent(), withIntermediateDirectories: true
         )
         defer { try? FileManager.default.removeItem(at: home) }
+        let identity = try #require(AgentPIDProcessIdentity(pid: getpid()))
         let transcript = home.appendingPathComponent("saved-group-claude.jsonl")
         try Data(#"{"type":"user","sessionId":"saved-group-claude","cwd":"/tmp"}"#.utf8).write(to: transcript)
         let session: [String: Any] = [
@@ -782,6 +861,9 @@ final class SavedWorkspaceGroupPickerTests {
             "cwd": "/tmp",
             "transcriptPath": transcript.path,
             "agentLifecycle": lifecycle.rawValue,
+            "pid": Int(getpid()),
+            "pidStartSeconds": identity.startSeconds,
+            "pidStartMicroseconds": identity.startMicroseconds,
             "updatedAt": Date().timeIntervalSince1970,
             "launchCommand": [
                 "launcher": "claude",
@@ -792,7 +874,24 @@ final class SavedWorkspaceGroupPickerTests {
         ]
         try JSONSerialization.data(withJSONObject: ["version": 1, "sessions": ["saved-group-claude": session]])
             .write(to: file)
-        return RestorableAgentSessionIndex.load(homeDirectory: home.path)
+        let index = RestorableAgentSessionIndex.load(
+            homeDirectory: home.path,
+            fileManager: .default,
+            registry: CmuxVaultAgentRegistry(registrations: []),
+            detectedSnapshots: [:],
+            processArgumentsProvider: { pid in
+                pid != Int(getpid()) ? nil : CmuxTopProcessArguments(
+                    arguments: ["/usr/local/bin/claude"],
+                    environment: [
+                        "CMUX_WORKSPACE_ID": workspaceId.uuidString,
+                        "CMUX_SURFACE_ID": panelId.uuidString,
+                        "CMUX_AGENT_LAUNCH_KIND": "claude",
+                    ]
+                )
+            }
+        )
+        #expect(index.hasLiveProcess(workspaceId: workspaceId, panelId: panelId))
+        return index
     }
 
     private func startWork(in workspace: Workspace) throws {
