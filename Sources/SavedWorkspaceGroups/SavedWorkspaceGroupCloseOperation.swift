@@ -16,15 +16,18 @@ struct SavedWorkspaceGroupCloseOperation {
     /// Saves and closes the group.
     ///
     /// The user can change the group while its file is being written. The copy
-    /// is then rebuilt and written again, at most three times.
+    /// is then rebuilt and written again, at most three times. A workspace that
+    /// joins the group after the first write starts is not saved. It stays open,
+    /// outside the group.
     ///
     /// - Throws: ``SavedWorkspaceGroupError``. Nothing has closed then, and the
     ///   saved copy is as it was before.
     func run() async throws -> SavedWorkspaceGroupCloseResult {
-        _ = try currentState(agentIndex: SharedLiveAgentIndex.shared.index, windowMayClose: true)
+        _ = try currentState(agentIndex: SharedLiveAgentIndex.shared.index, closableIds: nil, windowMayClose: true)
         let earlierCopy = try await loadEarlierCopy()
 
         var hasSaved = false
+        var closableIds: Set<UUID>?
         var windowMayClose = true
         var savesLeft = 3
         do {
@@ -32,16 +35,20 @@ struct SavedWorkspaceGroupCloseOperation {
                 let resumeIndexes = await host.loadResumeIndexes()
                 let agentIndex = resumeIndexes.restorableAgentIndex
                 // Nothing suspends between reading the state and building the copy.
-                let state = try currentState(agentIndex: agentIndex, windowMayClose: windowMayClose)
+                let state = try currentState(
+                    agentIndex: agentIndex, closableIds: closableIds, windowMayClose: windowMayClose
+                )
+                // A later round can drop members, but never adds one.
+                closableIds = Set(state.confirmation.memberWorkspaceIds)
                 let copy = try makeCopy(of: state, addingTo: earlierCopy, resumeIndexes: resumeIndexes)
                 try await SavedWorkspaceGroupError.wrappingStoreErrors { try await store.save(copy) }
                 hasSaved = true
                 savesLeft -= 1
 
                 // Nothing suspends between this check and closing.
-                guard try currentState(agentIndex: agentIndex, windowMayClose: windowMayClose) == state else {
-                    continue
-                }
+                guard try currentState(
+                    agentIndex: agentIndex, closableIds: closableIds, windowMayClose: windowMayClose
+                ) == state else { continue }
                 guard state.closesWindow else {
                     let closedCount = manager.workspaceGrouping.deleteWorkspaceGroup(
                         confirmed: state.confirmation, recordHistory: false
@@ -68,15 +75,24 @@ struct SavedWorkspaceGroupCloseOperation {
     }
 
     /// Reads what is open now, or throws if it cannot be closed with this approval.
+    ///
+    /// - Parameter closableIds: The members in the last copy, or `nil` before
+    ///   the first one. Later joiners are left out of everything except the window's workspaces.
     private func currentState(
         agentIndex: RestorableAgentSessionIndex?,
+        closableIds: Set<UUID>?,
         windowMayClose: Bool
     ) throws -> SavedWorkspaceGroupCloseState {
         guard let group = manager.workspaceGroups.first(where: { $0.id == groupId }),
-              let confirmation = manager.workspaceGrouping.deletionConfirmation(groupId: groupId),
-              let review = manager.savedGroupCloseReview(groupId: groupId, agentIndex: agentIndex) else {
+              let everyMember = manager.workspaceGrouping.deletionConfirmation(groupId: groupId) else {
             throw SavedWorkspaceGroupError.groupNotFound
         }
+        let confirmation = closableIds.map { everyMember.keepingOnly($0) } ?? everyMember
+        if closableIds?.isEmpty == false, confirmation.memberCount == 0, everyMember.memberCount > 0 {
+            // Only later joiners are left in the group.
+            throw SavedWorkspaceGroupError.nothingToSave
+        }
+        let review = manager.savedGroupCloseReview(of: confirmation, agentIndex: agentIndex)
         guard review.workspaceCount == 0 || review.unsavable.count < review.workspaceCount else {
             throw SavedWorkspaceGroupError.nothingToSave
         }

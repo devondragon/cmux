@@ -482,9 +482,10 @@ final class SavedWorkspaceGroupCloseTests {
 
     // MARK: Changes during the save
 
-    @Test func workspaceThatJoinsTheGroupDuringTheSaveIsSavedToo() async throws {
+    @Test func workspaceAddedDuringTheSaveStaysOpen() async throws {
         let manager = makeTabManager(workspaces: 2)
-        let groupId = try makeGroup(in: manager, manager.tabs)
+        let members = manager.tabs
+        let groupId = try makeGroup(in: manager, members)
         host.windowCanClose = true
         var joined: Workspace?
         host.whileSaving = {
@@ -493,11 +494,104 @@ final class SavedWorkspaceGroupCloseTests {
 
         let result = try await controller.close(groupId: groupId, in: manager, approval: .none)
 
-        let saved = try await store.load(id: groupId)
-        #expect(result.closedWindow)
-        #expect(result.closedWorkspaceCount == 3)
-        #expect(saved.workspaceCount == 3)
-        #expect(saved.snapshot.tabManager.workspaces.contains { $0.stableId == joined?.stableId })
+        let workspace = try #require(joined)
+        try await expectOnlySaved(members, of: groupId, result: result)
+        #expect(manager.tabs.map(\.id) == [workspace.id])
+        #expect(workspace.groupId == nil)
+        #expect(manager.workspaceGroups.isEmpty)
+    }
+
+    enum Joiner: CaseIterable { case idle, busy, remote }
+
+    @Test(arguments: Joiner.allCases)
+    func workspaceDraggedInDuringTheSaveStaysOpen(_ joiner: Joiner) async throws {
+        let manager = makeTabManager(workspaces: 3)
+        let (joining, members) = (manager.tabs[0], Array(manager.tabs[1...2]))
+        let groupId = try makeGroup(in: manager, members)
+        switch joiner {
+        case .idle: break
+        case .busy: try startWork(in: joining)
+        case .remote: makeRemote(joining)
+        }
+        host.windowCanClose = true
+        var joinedGroup = false
+        host.whileSaving = {
+            manager.addWorkspaceToGroup(workspaceId: joining.id, groupId: groupId)
+            joinedGroup = joining.groupId == groupId
+        }
+
+        // The joiner does not close, so its work needs no confirmation.
+        let result = try await controller.close(groupId: groupId, in: manager, approval: .none)
+
+        #expect(joinedGroup)
+        try await expectOnlySaved(members, of: groupId, result: result)
+        #expect(manager.tabs.map(\.id) == [joining.id])
+        #expect(joining.groupId == nil)
+        #expect(joining.panels.isEmpty == false)
+        #expect(manager.workspaceGroups.isEmpty)
+    }
+
+    @Test func workspaceThatJoinsBeforeTheFirstSaveIsAMember() async throws {
+        let manager = makeTabManager(workspaces: 3)
+        let (first, joining) = (manager.tabs[1], manager.tabs[2])
+        let groupId = try makeGroup(in: manager, [first])
+        try startWork(in: joining)
+        host.whileLoadingIndexes = { manager.addWorkspaceToGroup(workspaceId: joining.id, groupId: groupId) }
+
+        guard case .needsConfirmation(let review) = await closeError(groupId, in: manager) else {
+            Issue.record("Expected a confirmation")
+            return
+        }
+        #expect(review.busy.map(\.workspaceId) == [joining.id])
+
+        let result = try await controller.close(groupId: groupId, in: manager, approval: .reviewed(review))
+        #expect(result.closedWorkspaceCount == 2)
+        #expect(try await store.load(id: groupId).workspaceCount == 2)
+    }
+
+    @Test func memberThatLeavesAndComesBackStaysOpen() async throws {
+        let manager = makeTabManager(workspaces: 3)
+        let members = Array(manager.tabs[1...2])
+        let groupId = try makeGroup(in: manager, members)
+        let anchorId = try #require(manager.workspaceGroups.first).anchorWorkspaceId
+        let staying = try #require(members.first { $0.id == anchorId })
+        let returning = try #require(members.first { $0.id != anchorId })
+        host.interruptsEverySave = true
+        host.whileSaving = { [host] in
+            if returning.groupId == groupId {
+                manager.removeWorkspaceFromGroup(workspaceId: returning.id)
+            } else {
+                manager.addWorkspaceToGroup(workspaceId: returning.id, groupId: groupId)
+                host.whileSaving = nil
+            }
+        }
+
+        let result = try await controller.close(groupId: groupId, in: manager, approval: .none)
+
+        try await expectOnlySaved([staying], of: groupId, result: result)
+        #expect(manager.tabs.contains { $0 === returning })
+        #expect(returning.groupId == nil)
+        #expect(manager.workspaceGroups.isEmpty)
+    }
+
+    @Test func groupWithOnlyJoinersLeftStaysOpen() async throws {
+        let manager = makeTabManager(workspaces: 3)
+        let (member, joining) = (manager.tabs[1], manager.tabs[2])
+        let groupId = try makeGroup(in: manager, [member])
+        host.whileSaving = {
+            manager.addWorkspaceToGroup(workspaceId: joining.id, groupId: groupId)
+            // Taking the anchor out would ungroup everything.
+            manager.setWorkspaceGroupAnchor(groupId: groupId, workspaceId: joining.id)
+            manager.removeWorkspaceFromGroup(workspaceId: member.id)
+        }
+
+        guard case .nothingToSave = await closeError(groupId, in: manager) else {
+            Issue.record("Expected nothingToSave")
+            return
+        }
+        #expect(manager.tabs.count == 3)
+        #expect(joining.groupId == groupId)
+        #expect(savedFileNames().isEmpty)
     }
 
     @Test func workspaceOpenedBesideTheGroupDuringTheSaveKeepsTheWindow() async throws {
@@ -961,6 +1055,19 @@ final class SavedWorkspaceGroupCloseTests {
                 sidebar: SessionSidebarSnapshot(isVisible: true, selection: .tabs, width: nil)
             )
         ))
+    }
+
+    /// Checks that `members` closed into the saved copy and that the window stayed open.
+    private func expectOnlySaved(
+        _ members: [Workspace], of groupId: UUID, result: SavedWorkspaceGroupCloseResult
+    ) async throws {
+        let saved = try await store.load(id: groupId)
+        #expect(!result.closedWindow)
+        #expect(result.closedWorkspaceCount == members.count)
+        #expect(!saved.closedItsWindow)
+        #expect(saved.snapshot.frame == nil)
+        #expect(saved.workspaceCount == members.count)
+        #expect(Set(saved.snapshot.tabManager.workspaces.map(\.stableId)) == Set(members.map(\.stableId)))
     }
 
     private func savedFileNames() -> [String] {

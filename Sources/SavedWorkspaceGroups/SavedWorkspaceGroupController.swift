@@ -21,7 +21,9 @@ final class SavedWorkspaceGroupController {
 
     /// Describes what closing the group would interrupt or lose, or returns `nil` if there is no such group.
     func closeReview(groupId: UUID, in manager: TabManager) -> SavedWorkspaceGroupCloseReview? {
-        manager.savedGroupCloseReview(groupId: groupId, agentIndex: SharedLiveAgentIndex.shared.index)
+        manager.workspaceGrouping.deletionConfirmation(groupId: groupId).map {
+            manager.savedGroupCloseReview(of: $0, agentIndex: SharedLiveAgentIndex.shared.index)
+        }
     }
 
     /// Saves the group, then closes its workspaces, and its window if nothing else is in it.

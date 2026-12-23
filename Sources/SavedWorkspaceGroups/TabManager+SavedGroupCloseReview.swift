@@ -2,17 +2,16 @@ import CmuxWorkspaces
 import Foundation
 
 extension TabManager {
-    /// Describes what closing the group would interrupt or lose, or returns `nil` if there is no such group.
+    /// Describes what closing the confirmation's workspaces would interrupt or lose.
     ///
     /// - Parameter agentIndex: Supplies the state of agents that have not reported one to the app.
     func savedGroupCloseReview(
-        groupId: UUID,
+        of confirmation: WorkspaceGroupDeletionConfirmation,
         agentIndex: RestorableAgentSessionIndex?
-    ) -> SavedWorkspaceGroupCloseReview? {
-        guard let confirmation = workspaceGrouping.deletionConfirmation(groupId: groupId) else { return nil }
+    ) -> SavedWorkspaceGroupCloseReview {
         let members = savedGroupMembers(of: confirmation)
         return SavedWorkspaceGroupCloseReview(
-            groupId: groupId,
+            groupId: confirmation.groupId,
             groupName: confirmation.groupName,
             workspaceCount: members.count,
             busy: members.flatMap { $0.savedGroupBusyTabs(agentIndex: agentIndex) },
