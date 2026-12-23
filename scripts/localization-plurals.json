@@ -781,5 +781,11 @@
     "arguments": [
       1
     ]
+  },
+  "savedWorkspaceGroups.picker.workspaceCount": {
+    "source": "%lld workspaces",
+    "arguments": [
+      1
+    ]
   }
 }

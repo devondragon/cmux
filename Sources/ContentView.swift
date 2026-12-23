@@ -7357,6 +7357,8 @@ struct ContentView: View {
             let pinState = WorkspaceActionDispatcher.pinState(in: tabManager, target: pinTarget)
             snapshot.setBool(CommandPaletteContextKeys.hasWorkspace, true)
             snapshot.setBool(Self.commandPaletteWorkspaceIsRemoteKey, workspace.isRemoteWorkspace)
+            // Fork: saved workspace groups.
+            snapshot.setBool(Self.commandPaletteWorkspaceIsInGroupKey, workspace.groupId != nil)
             snapshot.setBool(
                 CommandPaletteContextKeys.workspaceIsCloud,
                 workspace.isManagedCloudVMWorkspace || workspace.cloudVMID != nil
@@ -8192,6 +8194,7 @@ struct ContentView: View {
         )
         appendSavedLayoutCommandContributions(to: &contributions, workspaceSubtitle: workspaceSubtitle)
         appendKeymapPresetCommandContributions(to: &contributions)
+        contributions += Self.commandPaletteSavedWorkspaceGroupContributions() // Fork
 
         contributions.append(
             CommandPaletteCommandContribution(
@@ -9167,6 +9170,7 @@ struct ContentView: View {
         registerComputerUseCommandPaletteHandlers(&registry)
         registerSavedLayoutCommandHandlers(&registry)
         registerKeymapPresetCommandHandlers(&registry)
+        registerSavedWorkspaceGroupCommandHandlers(&registry) // Fork
         registry.register(commandId: "palette.showNotifications") {
             AppDelegate.shared?.toggleNotificationsPopover(animated: false)
         }

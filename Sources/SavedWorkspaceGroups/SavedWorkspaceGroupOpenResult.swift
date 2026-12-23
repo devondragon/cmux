@@ -6,12 +6,13 @@ import Foundation
 ///
 /// - Only in ``openedGroupIds``: the group is open. Its saved copy is gone, or
 ///   remains because it has workspaces that ``missingWorkspaceTitles`` lists.
-/// - In ``openedGroupIds`` and ``keptGroupIds``: the group is open and is also
+/// - In ``openedGroupIds`` and ``keptGroupIds``: the group opened and is also
 ///   still listed as saved. Opening it again is safe and adds nothing twice.
 /// - Only in ``keptGroupIds``: the group did not open and is still saved.
 ///   Usually it was ungrouped and its workspaces are all open on their own.
-/// - In neither: none of its workspaces opened. They are all listed in
-///   ``missingWorkspaceTitles``, and the group is still saved.
+/// - In neither: the group did not open and is still saved. The workspaces that
+///   failed are in ``missingWorkspaceTitles``. The rest, if any, were already
+///   open outside the group and are not listed.
 struct SavedWorkspaceGroupOpenResult: Sendable {
     /// The requested groups that are open, including any that were open before.
     let openedGroupIds: [UUID]
@@ -21,6 +22,7 @@ struct SavedWorkspaceGroupOpenResult: Sendable {
     let missingWorkspaceTitles: [String]
     /// The groups whose saved copy is still complete although no workspace
     /// failed to open: the app session could not be written or did not include
-    /// the group, the copy could not be removed, or the group itself is not open.
+    /// the group, the copy could not be removed, the group itself is not open, or
+    /// all of its workspaces were closed again while the session was written.
     let keptGroupIds: [UUID]
 }

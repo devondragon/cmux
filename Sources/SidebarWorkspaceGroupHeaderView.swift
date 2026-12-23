@@ -446,6 +446,11 @@ struct SidebarWorkspaceGroupHeaderView: View, Equatable {
                     action: actions.onUngroup
                 )
             }
+            // Fork: saved workspace groups.
+            Button(
+                String(localized: "workspaceGroup.contextMenu.closeAndSave", defaultValue: "Close and Save Group"),
+                action: actions.onCloseAndSave
+            )
             Button(
                 role: .destructive,
                 action: actions.onDelete

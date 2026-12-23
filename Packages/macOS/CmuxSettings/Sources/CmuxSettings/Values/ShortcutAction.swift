@@ -111,6 +111,8 @@ public enum ShortcutAction: String, CaseIterable, Sendable, Hashable, SettingCod
     /// Toggles collapse for the group containing the focused workspace.
     case toggleFocusedWorkspaceGroupCollapsed
     case reopenClosedWorkspace
+    /// Fork: shows the list of saved workspace groups.
+    case openSavedWorkspaceGroup
     case reopenClosedBrowserPanel
     case newSurface
     case toggleTerminalCopyMode

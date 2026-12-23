@@ -2615,6 +2615,7 @@ enum CmuxEmbeddedConfigSchema {
               "groupSelectedWorkspaces",
               "toggleFocusedWorkspaceGroupCollapsed",
               "reopenClosedWorkspace",
+              "openSavedWorkspaceGroup",
               "reopenClosedBrowserPanel",
               "newSurface",
               "toggleTerminalCopyMode",

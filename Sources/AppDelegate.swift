@@ -1334,6 +1334,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         store: SavedWorkspaceGroupStore(directory: Self.savedWorkspaceGroupsDirectory()),
         host: self
     )
+    /// Fork: the dialogs around closing a group into a saved copy.
+    private(set) lazy var savedWorkspaceGroupCloseFlow = SavedWorkspaceGroupCloseFlow(
+        controller: savedWorkspaceGroupController, prompts: SavedWorkspaceGroupDialogs()
+    )
+    /// Fork: the Open Saved Workspace Group window.
+    private(set) lazy var savedWorkspaceGroupPicker = SavedWorkspaceGroupPickerWindowController(
+        controller: savedWorkspaceGroupController, prompts: SavedWorkspaceGroupDialogs()
+    )
     private lazy var sessionAutosaveCoordinator = SessionAutosaveCoordinator(
         isTerminatingApp: { [weak self] in self?.isTerminatingApp ?? true },
         isStartupSessionRestorePending: { [weak self] in
@@ -16893,6 +16901,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         if matchConfiguredShortcut(event: event, action: .reopenClosedWorkspace) {
             let routedManager = preferredMainWindowContextForShortcutRouting(event: event)?.tabManager ?? tabManager
             _ = reopenMostRecentlyClosedWorkspace(preferredTabManager: routedManager)
+            return true
+        }
+
+        // Fork: list the saved workspace groups.
+        if matchConfiguredShortcut(event: event, action: .openSavedWorkspaceGroup) {
+            showOpenSavedWorkspaceGroupPicker(preferredWindow: mainWindowForShortcutEvent(event))
             return true
         }
 

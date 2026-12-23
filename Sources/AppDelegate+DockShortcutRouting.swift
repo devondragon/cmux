@@ -122,7 +122,7 @@ extension KeyboardShortcutSettings.Action {
              .closeWorkspace,
              .newWorkspaceGroup, .groupSelectedWorkspaces,
              .toggleFocusedWorkspaceGroupCollapsed,
-             .reopenClosedWorkspace,
+             .reopenClosedWorkspace, .openSavedWorkspaceGroup, // Fork: saved workspace groups
              .sizeTerminalToMyWindow,
              .increaseWorkspaceTerminalFontSize,
              .decreaseWorkspaceTerminalFontSize,

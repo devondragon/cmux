@@ -678,6 +678,11 @@ final class SidebarGroupHeaderTableCellView: NSTableCellView {
                 action: actions.onUngroup
             ))
         }
+        // Fork: saved workspace groups.
+        menu.addItem(menuItem(
+            String(localized: "workspaceGroup.contextMenu.closeAndSave", defaultValue: "Close and Save Group"),
+            action: actions.onCloseAndSave
+        ))
         menu.addItem(menuItem(
             String(localized: "workspaceGroup.contextMenu.delete", defaultValue: "Delete Group"),
             action: actions.onDelete

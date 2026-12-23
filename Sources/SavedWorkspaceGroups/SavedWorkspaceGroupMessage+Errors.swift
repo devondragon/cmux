@@ -1,0 +1,120 @@
+import CmuxWorkspaces
+import Foundation
+
+extension SavedWorkspaceGroupMessage {
+    /// Explains why a group did not close, or returns `nil` when there is nothing to tell the user.
+    init?(closeError error: any Error) {
+        switch error as? SavedWorkspaceGroupError {
+        case .alreadyInProgress, .needsConfirmation:
+            return nil
+        case .groupNotFound:
+            text = String(
+                localized: "savedWorkspaceGroups.close.error.notFound",
+                defaultValue: "This group is no longer in the window. Nothing was closed."
+            )
+        case .nothingToSave:
+            text = String(
+                localized: "savedWorkspaceGroups.close.error.nothingToSave",
+                defaultValue: "None of this group's workspaces can be saved, so nothing was closed. To close the group without saving it, right-click it in the sidebar and choose Delete Group."
+            )
+        case .tooManyWorkspaces(let limit):
+            let limit = limit.formatted()
+            text = String(
+                localized: "savedWorkspaceGroups.close.error.tooMany",
+                defaultValue: "A saved group can't have more than \(limit) workspaces, and this one would. Nothing was closed. Move some workspaces out of the group, then try again."
+            )
+        case .changedWhileSaving:
+            text = String(
+                localized: "savedWorkspaceGroups.close.error.changed",
+                defaultValue: "The group kept changing while it was being saved, so nothing was closed. Try again."
+            )
+        case .storage(.unreadable), .storage(.newerFormat):
+            text = String(
+                localized: "savedWorkspaceGroups.close.error.earlierCopy",
+                defaultValue: "An earlier saved copy of this group can't be read, so nothing was closed. Choose File > Open Saved Workspace Group, delete the copy that can't be read, then try again."
+            )
+        case .storage(.notFound), .storage(.writeFailed), .storage(.listFailed), nil:
+            let reason = Self.reason(for: error)
+            text = String(
+                localized: "savedWorkspaceGroups.close.error.write",
+                defaultValue: "The group couldn't be saved, so nothing was closed. Check that your disk isn't full, then try again.\n\n\(reason)"
+            )
+        }
+        title = String(localized: "savedWorkspaceGroups.close.error.title", defaultValue: "The group didn't close")
+    }
+
+    /// Explains why nothing opened.
+    init(openError error: any Error) {
+        title = String(localized: "savedWorkspaceGroups.open.error.title", defaultValue: "Nothing was opened")
+        switch error as? SavedWorkspaceGroupError {
+        case .tooManyWorkspaces(let limit):
+            let limit = limit.formatted()
+            text = String(
+                localized: "savedWorkspaceGroups.open.error.tooMany",
+                defaultValue: "One window can't hold that many workspaces. The limit is \(limit). Everything is still saved. Open fewer groups at once, or choose New Window."
+            )
+        case .alreadyInProgress:
+            text = Self.inProgressText
+        case .groupNotFound, .storage(.notFound):
+            text = String(
+                localized: "savedWorkspaceGroups.open.error.notFound",
+                defaultValue: "A group you chose is no longer saved. Choose from the updated list."
+            )
+        case .storage(.unreadable), .storage(.newerFormat):
+            text = String(
+                localized: "savedWorkspaceGroups.open.error.unreadable",
+                defaultValue: "A group you chose can't be read. It may be damaged, or saved by a newer version of the app. It is still saved."
+            )
+        default:
+            let reason = Self.reason(for: error)
+            text = String(
+                localized: "savedWorkspaceGroups.open.error.other",
+                defaultValue: "Everything is still saved. Try again.\n\n\(reason)"
+            )
+        }
+    }
+
+    /// Explains why a saved group was not deleted.
+    init(deleteError error: any Error) {
+        title = String(
+            localized: "savedWorkspaceGroups.delete.error.title",
+            defaultValue: "A saved group wasn't deleted"
+        )
+        if case .alreadyInProgress = error as? SavedWorkspaceGroupError {
+            text = Self.inProgressText
+        } else {
+            let reason = Self.reason(for: error)
+            text = String(
+                localized: "savedWorkspaceGroups.delete.error.other",
+                defaultValue: "It is still saved. Try again.\n\n\(reason)"
+            )
+        }
+    }
+
+    /// Explains why the picker has no list.
+    init(listError error: any Error) {
+        let reason = Self.reason(for: error)
+        title = String(
+            localized: "savedWorkspaceGroups.list.error.title",
+            defaultValue: "The saved groups can't be shown"
+        )
+        text = String(
+            localized: "savedWorkspaceGroups.list.error.text",
+            defaultValue: "The folder that holds them couldn't be read. Nothing was deleted. Close this window and open it again to retry.\n\n\(reason)"
+        )
+    }
+
+    private static var inProgressText: String {
+        String(
+            localized: "savedWorkspaceGroups.error.inProgress",
+            defaultValue: "The group is being closed or opened right now. Try again in a moment."
+        )
+    }
+
+    private static func reason(for error: any Error) -> String {
+        switch error as? SavedWorkspaceGroupError {
+        case .storage(.writeFailed(let reason)), .storage(.listFailed(let reason)): reason
+        default: error.localizedDescription
+        }
+    }
+}

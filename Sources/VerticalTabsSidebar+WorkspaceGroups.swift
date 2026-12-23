@@ -548,6 +548,11 @@ extension VerticalTabsSidebar {
             onUngroup: { [weak tabManager] in
                 tabManager?.ungroupWorkspaceGroup(groupId: groupId)
             },
+            // Fork: saved workspace groups.
+            onCloseAndSave: { [weak tabManager] in
+                guard let tabManager else { return }
+                AppDelegate.shared?.closeAndSaveWorkspaceGroup(groupId: groupId, in: tabManager)
+            },
             onDelete: { [weak tabManager] in
                 guard let tabManager,
                       let confirmation = tabManager.workspaceGrouping.deletionConfirmation(

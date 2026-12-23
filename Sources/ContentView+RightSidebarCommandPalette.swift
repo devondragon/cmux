@@ -34,6 +34,8 @@ extension ContentView {
             return .reopenPreviousSession
         case "palette.reopenClosedWorkspace":
             return .reopenClosedWorkspace
+        case "palette.openSavedWorkspaceGroup": // Fork: saved workspace groups
+            return .openSavedWorkspaceGroup
         case "palette.reopenClosedBrowserTab":
             return .reopenClosedBrowserPanel
         case "palette.newTerminalTab":
