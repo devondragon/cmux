@@ -98,10 +98,16 @@ Items marked "(my call)" were not discussed with Devon.
 1. Collect the group's workspaces, including its anchor.
 2. Check for busy work. A terminal with a tracked agent is busy only while the
    agent is working. An agent waiting at its prompt, waiting for input or
-   already asleep is not busy; an unknown agent state counts as busy. Any
-   other tab is busy when closing it would warn today: a running command or
-   unsaved edits. If anything is busy, one dialog lists each workspace and
-   what would stop. Cancel changes nothing.
+   already asleep is not busy. The app does not know the state of an agent
+   that just started or resumed. The agent's hook record decides then: idle or
+   waiting for input is not busy, and any other record, or none, is. Claude
+   records idle when it starts or resumes, but the agent index skips a session
+   that has no transcript yet, so a new one is busy until its first message.
+   Other agents record an unknown state, so they are busy until their first
+   turn. The check loads a fresh agent index, because a cached one can be
+   older than a resume. Any other tab is busy when closing it would warn
+   today: a running command or unsaved edits. If anything is busy, one dialog
+   lists each workspace and what would stop. Cancel changes nothing.
 3. Some workspaces cannot be saved. These are the ones a session snapshot
    skips, such as a remote tmux mirror, and any SSH or Cloud workspace,
    because closing one ends its remote session and a later reattach would
@@ -161,7 +167,9 @@ Agents:
   (`Workspace.applyTabSelectionNow`), even in a workspace nobody is looking
   at. Opening a saved group needs a hold on waking that lasts until the
   workspace is first shown, because some focus work runs after the restore has
-  finished. Ordinary session restore keeps its current behavior.
+  finished. Session snapshots record the hold while it lasts, so after a
+  relaunch the agents in a workspace nobody has looked at are still asleep. A
+  workspace without the hold restores as it did before.
 - With `terminal.autoResumeAgentSessions` off, every agent comes back as a
   shell to resume by hand (my call).
 - An agent whose launch command cannot be reproduced cannot use the sleeping
@@ -201,7 +209,9 @@ redraw their own conversation when they resume.
 
 A saved copy is removed only after the group is open and the app session has
 been written with the group in it. A crash in between leaves both, which the
-"already open" rule handles.
+"already open" rule handles. That session write has no scrollback, so the
+scrollback of the reopened terminals goes into the app's crash checkpoints
+first. If that fails, the copy stays.
 
 ## Storage
 

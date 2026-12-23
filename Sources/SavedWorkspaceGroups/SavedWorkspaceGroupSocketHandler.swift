@@ -10,13 +10,13 @@ struct SavedWorkspaceGroupSocketHandler {
     func run(_ command: SavedWorkspaceGroupSocketCommand) async -> ControlCallResult {
         switch command {
         case .close(let groupId, let manager, let force, let callerPanelId):
-            await close(groupId, in: manager, force: force, callerPanelId: callerPanelId)
+            return await close(groupId, in: manager, force: force, callerPanelId: callerPanelId)
         case .list:
-            await list()
+            return await list()
         case .open(let savedGroup, let destination, let activate):
-            await open(savedGroup, destination: destination, activate: activate)
+            return await open(savedGroup, destination: destination, activate: activate)
         case .delete(let savedGroup):
-            await delete(savedGroup)
+            return await delete(savedGroup)
         }
     }
 

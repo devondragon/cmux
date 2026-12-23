@@ -17,6 +17,8 @@ private final class StubSavedWorkspaceGroupPickerHost: SavedWorkspaceGroupHostin
     var managers: [TabManager] = []
     /// Runs while a close looks for agents, so before anything is saved.
     var whileLoadingIndexes: (() async -> Void)?
+    /// The hook records that a fresh look for agents finds.
+    var agentIndex = RestorableAgentSessionIndex.empty
     var refusesWindows = false
     private(set) var openedWindows: [SessionWindowSnapshot] = []
 
@@ -35,7 +37,7 @@ private final class StubSavedWorkspaceGroupPickerHost: SavedWorkspaceGroupHostin
 
     func loadResumeIndexes() async -> ProcessDetectedResumeIndexes {
         await whileLoadingIndexes?()
-        return ProcessDetectedResumeIndexes.cached(restorableAgentIndex: .empty)
+        return ProcessDetectedResumeIndexes.cached(restorableAgentIndex: agentIndex)
     }
 
     func canCloseWindow(owning manager: TabManager) -> Bool { managers.count > 1 }
@@ -56,7 +58,7 @@ private final class StubSavedWorkspaceGroupPickerHost: SavedWorkspaceGroupHostin
         )
     }
 
-    func persistSession() async -> AppSessionSnapshot? {
+    func persistSession(keepingScrollbackOf workspaces: [Workspace]) async -> AppSessionSnapshot? {
         AppSessionSnapshot(
             version: SessionSnapshotSchema.currentVersion,
             createdAt: 1,
@@ -434,6 +436,39 @@ final class SavedWorkspaceGroupPickerTests {
         #expect(try await controller.listings().map(\.id) == [groupId])
     }
 
+    /// A resumed Claude session reports `unknown` to the app and `idle` in its hook
+    /// record. The record is newer than the app's cached index, which has no entry for it.
+    @Test(arguments: [false, true], [nil, .idle, .running] as [AgentHibernationLifecycleState?])
+    func resumedAgentAtItsPromptClosesWithoutADialog(
+        inDock: Bool, record: AgentHibernationLifecycleState?
+    ) async throws {
+        let (manager, groupId, workspace) = try makeOpenGroup()
+        let panelId: UUID
+        if inDock {
+            let dock = workspace.requiredDockSplitForTesting
+            let pane = try #require(dock.bonsplitController.allPaneIds.first)
+            panelId = try #require(dock.newSurface(kind: .terminal, inPane: pane))
+            dock.setAgentLifecycle(key: "claude_code", panelId: panelId, lifecycle: .unknown)
+            dock.updatePanelShellActivityState(panelId: panelId, state: .commandRunning)
+        } else {
+            panelId = try #require(workspace.focusedPanelId)
+            workspace.setAgentLifecycle(key: "claude_code", panelId: panelId, lifecycle: .unknown)
+            workspace.updatePanelShellActivityState(panelId: panelId, state: .commandRunning)
+        }
+        if let record {
+            host.agentIndex = try claudeIndex(record, workspaceId: workspace.id, panelId: panelId)
+            #expect(host.agentIndex.lifecycle(workspaceId: workspace.id, panelId: panelId) == record)
+        }
+        #expect(SharedLiveAgentIndex.shared.index?.lifecycle(workspaceId: workspace.id, panelId: panelId) == nil)
+
+        await makeCloseFlow().run(groupId: groupId, in: manager, window: nil)
+
+        #expect(prompts.closeReviews.map { $0.busy.map(\.panelId) } == (record == .idle ? [] : [[panelId]]))
+        #expect(prompts.messages.isEmpty)
+        #expect(manager.tabs.count == 1)
+        #expect(try await controller.listings().map(\.id) == [groupId])
+    }
+
     @Test func busyGroupStaysOpenWhenTheDialogIsCanceled() async throws {
         let (manager, groupId, workspace) = try makeOpenGroup()
         try startWork(in: workspace)
@@ -725,6 +760,39 @@ final class SavedWorkspaceGroupPickerTests {
             }
         }
         return manager
+    }
+
+    /// The index that a hook record with this state gives for a resumed Claude session.
+    /// Such a session has a transcript. The index skips a Claude record without one.
+    private func claudeIndex(
+        _ lifecycle: AgentHibernationLifecycleState, workspaceId: UUID, panelId: UUID
+    ) throws -> RestorableAgentSessionIndex {
+        let home = folder.appendingPathComponent("home", isDirectory: true)
+        let file = RestorableAgentKind.claude.hookStoreFileURL(homeDirectory: home.path)
+        try FileManager.default.createDirectory(
+            at: file.deletingLastPathComponent(), withIntermediateDirectories: true
+        )
+        defer { try? FileManager.default.removeItem(at: home) }
+        let transcript = home.appendingPathComponent("saved-group-claude.jsonl")
+        try Data(#"{"type":"user","sessionId":"saved-group-claude","cwd":"/tmp"}"#.utf8).write(to: transcript)
+        let session: [String: Any] = [
+            "sessionId": "saved-group-claude",
+            "workspaceId": workspaceId.uuidString,
+            "surfaceId": panelId.uuidString,
+            "cwd": "/tmp",
+            "transcriptPath": transcript.path,
+            "agentLifecycle": lifecycle.rawValue,
+            "updatedAt": Date().timeIntervalSince1970,
+            "launchCommand": [
+                "launcher": "claude",
+                "executablePath": "/usr/local/bin/claude",
+                "arguments": ["/usr/local/bin/claude"],
+                "workingDirectory": "/tmp",
+            ],
+        ]
+        try JSONSerialization.data(withJSONObject: ["version": 1, "sessions": ["saved-group-claude": session]])
+            .write(to: file)
+        return RestorableAgentSessionIndex.load(homeDirectory: home.path)
     }
 
     private func startWork(in workspace: Workspace) throws {

@@ -18,7 +18,9 @@ extension Workspace {
     /// and then Dock order.
     ///
     /// - Parameters:
-    ///   - agentIndex: Supplies the state of an agent that has not reported one to the app.
+    ///   - agentIndex: Supplies the recorded state of an agent that the app knows
+    ///     nothing or only `unknown` about. Load it for the decision: a cached
+    ///     index can be older than the agent.
     ///   - callerPanelId: The terminal whose own command asked for the close, if
     ///     any. It is left out unless it has a tracked agent, which is then mid-task.
     func savedGroupBusyTabs(
@@ -28,13 +30,13 @@ extension Workspace {
         var busy = sidebarOrderedPanelIds().filter { panelId in
             let hasTrackedAgent = agentRuntimeState(forPanelId: panelId) != nil
             if panelId == callerPanelId, !hasTrackedAgent, terminalPanel(for: panelId) != nil { return false }
+            let recordedState = agentIndex?.lifecycle(workspaceId: id, panelId: panelId)
             return rule.isBusy(
                 shellIsAtPrompt: panelShellActivityStates[panelId] == .promptIdle,
                 isAsleep: terminalPanel(for: panelId)?.isAgentHibernated == true,
-                agentState: hasTrackedAgent ? agentHibernationLifecycleState(
-                    panelId: panelId,
-                    fallback: agentIndex?.lifecycle(workspaceId: id, panelId: panelId)
-                ) : nil,
+                agentState: hasTrackedAgent
+                    ? agentHibernationLifecycleState(panelId: panelId, fallback: recordedState) : nil,
+                recordedAgentState: recordedState,
                 warnsOnClose: panelNeedsConfirmClose(panelId: panelId)
             )
         }.map { busyItem(panelId: $0, title: panelTitle(panelId: $0)) }
@@ -46,15 +48,15 @@ extension Workspace {
             let hasTrackedAgent = dock.agentRuntimeByPanelId[panel.id] != nil
             if panel.id == callerPanelId, !hasTrackedAgent, terminal != nil { continue }
             let warnsOnClose = dock.dockPanelNeedsConfirmClose(panel)
+            let recordedState = agentIndex?.lifecycle(workspaceId: dock.workspaceId, panelId: panel.id)
             let isBusy = rule.isBusy(
                 // A Dock terminal starts out marked as at its prompt, and stays
                 // so without shell integration, so the terminal must agree.
                 shellIsAtPrompt: terminal?.shellActivity.state == .promptIdle && !warnsOnClose,
                 isAsleep: terminal?.isAgentHibernated == true,
-                agentState: hasTrackedAgent ? dock.agentHibernationLifecycleState(
-                    panelId: panel.id,
-                    fallback: agentIndex?.lifecycle(workspaceId: dock.workspaceId, panelId: panel.id)
-                ) : nil,
+                agentState: hasTrackedAgent
+                    ? dock.agentHibernationLifecycleState(panelId: panel.id, fallback: recordedState) : nil,
+                recordedAgentState: recordedState,
                 warnsOnClose: warnsOnClose
             )
             if isBusy {

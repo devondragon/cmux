@@ -20,21 +20,15 @@ final class SavedWorkspaceGroupCloseFlow {
         guard groupsInProgress.insert(groupId).inserted else { return }
         defer { groupsInProgress.remove(groupId) }
 
-        // When nothing in the group can be saved, closing fails and there is nothing to confirm.
-        var review = controller.closeReview(groupId: groupId, in: manager).flatMap {
-            $0.needsConfirmation && $0.unsavable.count < $0.workspaceCount ? $0 : nil
-        }
+        var approval = SavedWorkspaceGroupCloseApproval.none
         while true {
-            var approval = SavedWorkspaceGroupCloseApproval.none
-            if let review {
-                guard await prompts.confirmClose(review, in: window) else { return }
-                approval = .reviewed(review)
-            }
             do {
                 _ = try await controller.close(groupId: groupId, in: manager, approval: approval)
                 return
-            } catch SavedWorkspaceGroupError.needsConfirmation(let changedReview) {
-                review = changedReview
+            } catch SavedWorkspaceGroupError.needsConfirmation(let review) {
+                // Nothing was saved or closed.
+                guard await prompts.confirmClose(review, in: window) else { return }
+                approval = .reviewed(review)
             } catch {
                 if let message = SavedWorkspaceGroupMessage(closeError: error) {
                     await prompts.show(message, in: window)

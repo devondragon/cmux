@@ -5,7 +5,8 @@ extension TabManager {
     /// Describes what closing the confirmation's workspaces would interrupt or lose.
     ///
     /// - Parameters:
-    ///   - agentIndex: Supplies the state of agents that have not reported one to the app.
+    ///   - agentIndex: Supplies the recorded state of agents that the app knows nothing
+    ///     or only `unknown` about. Load it for the decision.
     ///   - callerPanelId: The terminal whose own command asked for the close, if any.
     func savedGroupCloseReview(
         of confirmation: WorkspaceGroupDeletionConfirmation,

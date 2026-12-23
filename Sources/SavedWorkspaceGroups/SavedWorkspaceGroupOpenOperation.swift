@@ -31,12 +31,16 @@ struct SavedWorkspaceGroupOpenOperation {
         }
 
         // Nothing suspends between reading what is open and opening the rest.
+        let earlierWorkspaceIds = Set(host.liveManagers().flatMap(\.tabs).map(\.id))
         let blankStableIds = try open(copies)
         let opened = SavedWorkspaceGroupOpenContents(managers: host.liveManagers(), ignoring: blankStableIds)
 
+        // The saved copies are the only place on disk that has the scrollback of what just opened.
+        let newWorkspaces = host.liveManagers().flatMap(\.tabs).filter { !earlierWorkspaceIds.contains($0.id) }
+
         // One write covers every group. Removing a copy suspends, so each copy
         // is compared again with what is open at that moment.
-        let session = await host.persistSession()
+        let session = await host.persistSession(keepingScrollbackOf: newWorkspaces)
         var keptGroupIds: [UUID] = []
         for copy in copies {
             var isComplete = true

@@ -56,7 +56,8 @@ Pressing `⌘N` while the active workspace is a group anchor or group member als
 
 - Nothing closes unless the saved copy was written. If saving fails, the group stays open.
 - If an agent is working, a command is running or a file has unsaved edits, cmux lists what would stop and asks first.
-- If the group is all that is in its window, the window closes too. The last window stays open with a new workspace.
+- An agent other than Claude counts as working from when it starts or resumes until its first turn, so cmux asks about it even if it is waiting at its prompt. A new Claude session counts as working until its first message; a resumed one does not.
+- If the group is all that is in its window, the window closes too. The last window stays open with a new workspace. So does a window whose own Dock has tabs.
 - The closed workspaces do not appear in Recently Closed. The saved copy is the way back.
 - A saved group can hold 128 workspaces at most.
 
@@ -76,7 +77,7 @@ The group comes back with its name, color, icon, workspaces, splits and tabs, an
 
 ### Agents
 
-Agents that were running come back asleep. Each one resumes its own conversation when you first view its tab, so opening a large group does not start every agent at once. The tab you land on is being viewed, so its agent resumes right away.
+Agents that were running come back asleep. Each one resumes its own conversation when you first view its tab, so opening a large group does not start every agent at once. The tab you land on is being viewed, so its agent resumes right away. Agents in tabs you have not viewed also stay asleep after you quit and reopen the app.
 
 - An agent you had already exited comes back as a shell. You can resume it by hand.
 - With **Resume Agent Sessions on Reopen** turned off in Settings, every agent comes back that way.

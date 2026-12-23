@@ -1875,7 +1875,7 @@ struct SessionWorkspaceSnapshot: Codable, Sendable {
     var taskStatusHidden: Bool? = nil
     var checklist: [SessionChecklistItemSnapshot]? = nil
     var dock: SessionSplitContainerSnapshot? = nil // Missing legacy fields continue to seed from dock.json.
-    /// Fork: set only on the copy of a saved group that is being opened, never when saving.
+    /// Fork: `true` while a workspace from a saved group has not been shown, absent otherwise. Older builds ignore it.
     var holdsAgentsAsleepUntilShown: Bool? = nil
 }
 extension SessionWorkspaceSnapshot: WorkspaceSessionRemoteRestoreSnapshot {}

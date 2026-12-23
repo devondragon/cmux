@@ -72,18 +72,23 @@ extension TerminalController {
                 v2RefreshKnownRefs()
                 let savedGroup = try savedWorkspaceGroupSelector(in: request)
                 let focus = try savedWorkspaceGroupFlag("focus", in: request)
+                let asksForCurrentWindow = try savedWorkspaceGroupFlag("current_window", in: request)
+                let destination: SavedWorkspaceGroupDestination
                 // Naming a window asks for that window.
-                let usesCurrentWindow = try savedWorkspaceGroupFlag("current_window", in: request)
-                    || savedWorkspaceGroupNamesWindow(request)
-                let destination: SavedWorkspaceGroupDestination = usesCurrentWindow
-                    ? .window(try savedWorkspaceGroupWindow(of: request)) : .newWindow
+                if asksForCurrentWindow || savedWorkspaceGroupNamesWindow(request) {
+                    let manager = try savedWorkspaceGroupWindow(of: request)
+                    destination = .window(manager)
+                } else {
+                    destination = .newWindow
+                }
                 return .success(.open(
                     savedGroup: savedGroup,
                     destination: destination,
                     activate: v2FocusAllowed(requested: focus)
                 ))
             default:
-                return .success(.delete(savedGroup: try savedWorkspaceGroupSelector(in: request)))
+                let savedGroup = try savedWorkspaceGroupSelector(in: request)
+                return .success(.delete(savedGroup: savedGroup))
             }
         } catch {
             return .failure(error)

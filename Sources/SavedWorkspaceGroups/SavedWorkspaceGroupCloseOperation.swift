@@ -25,7 +25,6 @@ struct SavedWorkspaceGroupCloseOperation {
     /// - Throws: ``SavedWorkspaceGroupError``. Nothing has closed then, and the
     ///   saved copy is as it was before.
     func run() async throws -> SavedWorkspaceGroupCloseResult {
-        _ = try currentState(agentIndex: SharedLiveAgentIndex.shared.index, closableIds: nil, windowMayClose: true)
         let earlierCopy = try await loadEarlierCopy()
 
         var hasSaved = false
@@ -34,6 +33,8 @@ struct SavedWorkspaceGroupCloseOperation {
         var savesLeft = 3
         do {
             while savesLeft > 0 {
+                // Also before the first save: the app's cached index can be older
+                // than an agent that just resumed.
                 let resumeIndexes = await host.loadResumeIndexes()
                 let agentIndex = resumeIndexes.restorableAgentIndex
                 // Nothing suspends between reading the state and building the copy.

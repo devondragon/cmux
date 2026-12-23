@@ -61,7 +61,7 @@ private final class StubSavedWorkspaceGroupHost: SavedWorkspaceGroupHosting {
         )
     }
 
-    func persistSession() async -> AppSessionSnapshot? {
+    func persistSession(keepingScrollbackOf workspaces: [Workspace]) async -> AppSessionSnapshot? {
         persistCount += 1
         return nil
     }
@@ -82,11 +82,13 @@ final class SavedWorkspaceGroupCloseTests {
         var atPrompt = false
         var asleep = false
         var agent: AgentHibernationLifecycleState?
+        var record: AgentHibernationLifecycleState?
         var warns = false
         let busy: Bool
 
         var testDescription: String {
-            "prompt=\(atPrompt) asleep=\(asleep) agent=\(agent?.rawValue ?? "none") warns=\(warns)"
+            "prompt=\(atPrompt) asleep=\(asleep) agent=\(agent?.rawValue ?? "none")"
+                + " record=\(record?.rawValue ?? "none") warns=\(warns)"
         }
     }
 
@@ -111,7 +113,19 @@ final class SavedWorkspaceGroupCloseTests {
     @Test(arguments: [
         BusyCase(agent: .running, busy: true),
         BusyCase(agent: .backgroundWorkPending, busy: true),
+        // An agent that just started or resumed is unknown until its first turn.
         BusyCase(agent: .unknown, busy: true),
+        BusyCase(agent: .unknown, record: .unknown, busy: true),
+        BusyCase(agent: .unknown, record: .running, busy: true),
+        BusyCase(agent: .unknown, record: .backgroundWorkPending, busy: true),
+        BusyCase(agent: .unknown, record: .idle, warns: true, busy: false),
+        BusyCase(agent: .unknown, record: .needsInput, warns: true, busy: false),
+        // The record says nothing about a state that the app knows.
+        BusyCase(agent: .running, record: .idle, busy: true),
+        BusyCase(agent: .backgroundWorkPending, record: .idle, busy: true),
+        BusyCase(agent: .idle, record: .running, warns: true, busy: false),
+        BusyCase(agent: .needsInput, record: .running, warns: true, busy: false),
+        BusyCase(record: .idle, warns: true, busy: true),
         BusyCase(agent: .idle, warns: true, busy: false),
         BusyCase(agent: .needsInput, warns: true, busy: false),
         BusyCase(atPrompt: true, agent: .running, warns: true, busy: false),
@@ -126,6 +140,7 @@ final class SavedWorkspaceGroupCloseTests {
             shellIsAtPrompt: example.atPrompt,
             isAsleep: example.asleep,
             agentState: example.agent,
+            recordedAgentState: example.record,
             warnsOnClose: example.warns
         ) == example.busy)
     }
@@ -135,7 +150,7 @@ final class SavedWorkspaceGroupCloseTests {
         let workspace = manager.tabs[1]
         let groupId = try makeGroup(in: manager, [workspace])
         let panelId = try #require(workspace.focusedPanelId)
-        func busyCount() -> Int? { controller.closeReview(groupId: groupId, in: manager)?.busy.count }
+        func busyCount() -> Int? { closeReview(groupId, in: manager)?.busy.count }
 
         workspace.updatePanelShellActivityState(panelId: panelId, state: .commandRunning)
         #expect(busyCount() == 1)
@@ -186,7 +201,7 @@ final class SavedWorkspaceGroupCloseTests {
         let groupId = try makeGroup(in: manager, Array(manager.tabs[1...2]))
         let panelId = try #require(caller.focusedPanelId)
         caller.updatePanelShellActivityState(panelId: panelId, state: .commandRunning)
-        #expect(controller.closeReview(groupId: groupId, in: manager)?.busy.map(\.panelId) == [panelId])
+        #expect(closeReview(groupId, in: manager)?.busy.map(\.panelId) == [panelId])
         host.whileSaving = {
             manager.renameWorkspaceGroup(groupId: groupId, name: "Renamed")
             if agentStarts { caller.setAgentLifecycle(key: "codex", panelId: panelId, lifecycle: .running) }
@@ -357,7 +372,7 @@ final class SavedWorkspaceGroupCloseTests {
         cloud.cloudVMBinding = WorkspaceCloudVMBinding(vmID: "saved-group-test", isBase: false)
         #expect(!cloud.isRemoteWorkspace)
 
-        let review = try #require(controller.closeReview(groupId: groupId, in: manager))
+        let review = try #require(closeReview(groupId, in: manager))
         #expect(review.unsavable.map(\.workspaceId) == [cloud.id])
 
         _ = try await controller.close(groupId: groupId, in: manager, approval: .reviewed(review))
@@ -369,7 +384,7 @@ final class SavedWorkspaceGroupCloseTests {
         let (local, remote) = (manager.tabs[1], manager.tabs[2])
         let groupId = try makeGroup(in: manager, [local])
         try startWork(in: local)
-        let review = try #require(controller.closeReview(groupId: groupId, in: manager))
+        let review = try #require(closeReview(groupId, in: manager))
         makeRemote(remote)
         manager.addWorkspaceToGroup(workspaceId: remote.id, groupId: groupId)
 
@@ -393,7 +408,7 @@ final class SavedWorkspaceGroupCloseTests {
         let members = Array(manager.tabs[1...2])
         let groupId = try makeGroup(in: manager, members)
         try startWork(in: members[0])
-        let review = try #require(controller.closeReview(groupId: groupId, in: manager))
+        let review = try #require(closeReview(groupId, in: manager))
         let second = try startWork(in: members[1])
 
         guard case .needsConfirmation(let newReview) = await closeError(
@@ -416,7 +431,7 @@ final class SavedWorkspaceGroupCloseTests {
         let groupId = try makeGroup(in: manager, members)
         let first = try startWork(in: members[0])
         try startWork(in: members[1])
-        let review = try #require(controller.closeReview(groupId: groupId, in: manager))
+        let review = try #require(closeReview(groupId, in: manager))
         members[0].updatePanelShellActivityState(panelId: first, state: .promptIdle)
 
         let result = try await controller.close(groupId: groupId, in: manager, approval: .reviewed(review))
@@ -433,11 +448,11 @@ final class SavedWorkspaceGroupCloseTests {
         let pane = try #require(workspace.bonsplitController.allPaneIds.first)
         let panel = try #require(workspace.newFilePreviewSurface(inPane: pane, filePath: file.path, focus: true))
         await panel.loadTextContent().value
-        #expect(controller.closeReview(groupId: groupId, in: manager)?.busy.isEmpty == true)
+        #expect(closeReview(groupId, in: manager)?.busy.isEmpty == true)
 
         panel.updateTextContent("edited")
 
-        #expect(controller.closeReview(groupId: groupId, in: manager)?.busy.map(\.panelId) == [panel.id])
+        #expect(closeReview(groupId, in: manager)?.busy.map(\.panelId) == [panel.id])
     }
 
     @Test func reviewListsWorkInACanvasWorkspace() throws {
@@ -449,7 +464,7 @@ final class SavedWorkspaceGroupCloseTests {
         workspace.setLayoutMode(.canvas)
         workspace.updatePanelShellActivityState(panelId: second, state: .commandRunning)
 
-        #expect(controller.closeReview(groupId: groupId, in: manager)?.busy.map(\.panelId) == [second])
+        #expect(closeReview(groupId, in: manager)?.busy.map(\.panelId) == [second])
     }
 
     @Test func closedWorkspacesAreNotInRecentlyClosed() async throws {
@@ -956,7 +971,6 @@ final class SavedWorkspaceGroupCloseTests {
 
     @Test func missingGroupIsNotFound() async throws {
         let manager = makeTabManager(workspaces: 1)
-        #expect(controller.closeReview(groupId: UUID(), in: manager) == nil)
         guard case .groupNotFound = await closeError(UUID(), in: manager) else {
             Issue.record("Expected groupNotFound")
             return
@@ -1140,6 +1154,13 @@ final class SavedWorkspaceGroupCloseTests {
             ),
             autoConnect: false
         )
+    }
+
+    /// What closing the group would interrupt or lose now, without hook records.
+    private func closeReview(_ groupId: UUID, in manager: TabManager) -> SavedWorkspaceGroupCloseReview? {
+        manager.workspaceGrouping.deletionConfirmation(groupId: groupId).map {
+            manager.savedGroupCloseReview(of: $0, agentIndex: nil)
+        }
     }
 
     private func closeError(

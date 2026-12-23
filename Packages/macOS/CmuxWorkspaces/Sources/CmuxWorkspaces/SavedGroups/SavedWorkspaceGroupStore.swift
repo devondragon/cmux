@@ -51,7 +51,7 @@ public actor SavedWorkspaceGroupStore<Snapshot: Codable & Sendable> {
             throw SavedWorkspaceGroupStoreError.listFailed(error.localizedDescription)
         }
         return names
-            .compactMap(listing(fileName:))
+            .compactMap { listing(fileName: $0) }
             .sorted { ($0.savedAt, $0.id.uuidString) > ($1.savedAt, $1.id.uuidString) }
     }
 

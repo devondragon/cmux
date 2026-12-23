@@ -19,19 +19,13 @@ final class SavedWorkspaceGroupController {
         self.host = host
     }
 
-    /// Describes what closing the group would interrupt or lose, or returns `nil` if there is no such group.
-    func closeReview(groupId: UUID, in manager: TabManager) -> SavedWorkspaceGroupCloseReview? {
-        manager.workspaceGrouping.deletionConfirmation(groupId: groupId).map {
-            manager.savedGroupCloseReview(of: $0, agentIndex: SharedLiveAgentIndex.shared.index)
-        }
-    }
-
     /// Saves the group, then closes its workspaces, and its window if nothing else is in it.
     ///
     /// Nothing closes unless the saved copy is on disk and matches what is open.
     ///
     /// - Parameters:
-    ///   - approval: What the caller accepted, usually the review it showed.
+    ///   - approval: What the caller accepted. Pass `.none` first: if closing would
+    ///     stop or lose something, the error has the review to show.
     ///   - callerPanelId: The terminal whose own command asked for this, if any.
     ///     That command does not count as work unless the terminal has a tracked agent.
     /// - Throws: ``SavedWorkspaceGroupError``. Nothing has closed then, and an
@@ -53,7 +47,7 @@ final class SavedWorkspaceGroupController {
         ).run()
         // If this write fails, the next launch brings the group back and it
         // still has its saved copy, which opening handles.
-        _ = await host.persistSession()
+        _ = await host.persistSession(keepingScrollbackOf: [])
         return result
     }
 

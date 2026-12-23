@@ -64,7 +64,7 @@ private final class StubSavedWorkspaceGroupSocketHost: SavedWorkspaceGroupHostin
         )
     }
 
-    func persistSession() async -> AppSessionSnapshot? {
+    func persistSession(keepingScrollbackOf workspaces: [Workspace]) async -> AppSessionSnapshot? {
         let session = AppSessionSnapshot(
             version: SessionSnapshotSchema.currentVersion,
             createdAt: 1,

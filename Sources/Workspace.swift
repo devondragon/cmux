@@ -213,6 +213,7 @@ extension Workspace {
             environment: workspaceEnvironment.isEmpty ? nil : workspaceEnvironment
         )
         snapshot.captureTodoState(from: self)
+        snapshot.holdsAgentsAsleepUntilShown = holdsAgentsAsleep ? true : nil // Fork: keep the hold through a relaunch.
         snapshot.dock = _dockSplit?.sessionSnapshot(
             includeScrollback: includeScrollback,
             restorableAgentIndex: restorableAgentIndex,

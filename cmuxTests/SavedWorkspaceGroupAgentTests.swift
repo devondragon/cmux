@@ -1,3 +1,4 @@
+import AppKit
 import CMUXAgentLaunch
 import CmuxControlSocket
 import CmuxPanes
@@ -438,8 +439,13 @@ struct SavedWorkspaceGroupAgentTests {
 
             for layout in [WorkspaceLayoutMode.canvas, .splits, .canvas] {
                 workspace.setLayoutMode(layout)
-                // Lets the old layout disappear and the new one appear, in either order.
-                _ = await pump.waitUntil(timeout: .milliseconds(500)) { false }
+                // The canvas view is in the window only while the canvas is the mounted layout.
+                #expect(await pump.waitUntil(timeout: .seconds(10)) {
+                    let canvas = workspace.canvasModel.viewport as? NSView
+                    return (canvas?.window != nil) == (layout == .canvas)
+                })
+                // The old layout's disappearance is reported by the end of that main-queue turn or the next.
+                await drainMainQueue()
                 #expect(isVisible(), "\(layout.rawValue)")
             }
 
@@ -590,7 +596,74 @@ struct SavedWorkspaceGroupAgentTests {
         let terminal = try #require(saved.panels.first?.terminal)
         #expect(terminal.hibernation?.hibernatedAt == Self.now.timeIntervalSince1970)
         #expect(terminal.agent?.sessionId == Agent.claude.sessionId)
-        #expect(saved.holdsAgentsAsleepUntilShown == nil)
+        #expect(saved.holdsAgentsAsleepUntilShown == true)
+    }
+
+    /// Someone reopens a group, looks at some of it and quits.
+    @Test
+    func unviewedAgentsStayAsleepAfterARelaunch() async throws {
+        let (snapshot, oldIds) = try workspaceSnapshot(agents: [.claude, .codex])
+        let reopened = Workspace()
+        defer { reopened.teardownAllPanels() }
+        let reopenedPanels = try restore(prepare(snapshot), into: reopened, oldIds: oldIds)
+        await drainMainQueue()
+        let session = try JSONEncoder().encode(reopened.sessionSnapshot(includeScrollback: false))
+
+        let relaunched = Workspace()
+        defer { relaunched.teardownAllPanels() }
+        let panels = try restore(
+            JSONDecoder().decode(SessionWorkspaceSnapshot.self, from: session),
+            into: relaunched, oldIds: reopenedPanels.map(\.id)
+        )
+        await drainMainQueue()
+        panels.forEach { expectAsleep($0) }
+
+        relaunched.setAgentHibernationAutoResumePresentationVisible(true)
+        await drainMainQueue()
+
+        #expect(!panels[0].isAgentHibernated)
+        expectAsleep(panels[1])
+        #expect(relaunched.sessionSnapshot(includeScrollback: false).holdsAgentsAsleepUntilShown == nil)
+    }
+
+    /// Recently Closed gives the workspace its old id back and selects it.
+    @Test(.exclusiveAppContext)
+    func reopeningAClosedWorkspaceEndsItsHold() async throws {
+        try await withWorkspaceInWindow { manager, workspace in
+            workspace.holdAgentsAsleepUntilShown()
+            let entry = ClosedWorkspaceHistoryEntry(
+                workspaceId: workspace.id,
+                windowId: nil,
+                workspaceIndex: 1,
+                snapshot: workspace.sessionSnapshot(includeScrollback: false)
+            )
+            #expect(entry.snapshot.holdsAgentsAsleepUntilShown == true)
+            manager.closeWorkspace(workspace, recordHistory: false)
+
+            #expect(manager.restoreClosedWorkspace(entry))
+
+            let reopened = try #require(manager.selectedWorkspace)
+            #expect(reopened !== workspace)
+            #expect(reopened.id == workspace.id)
+            #expect(await AppKitTestEventPump().waitUntil(timeout: .seconds(10)) { !reopened.holdsAgentsAsleep })
+        }
+    }
+
+    @Test(.exclusiveAppContext)
+    func theHoldMovesWithTheWorkspaceToAnotherWindow() async throws {
+        try await withWorkspaceInWindow { source, workspace in
+            workspace.holdAgentsAsleepUntilShown()
+            try await withWorkspaceInWindow { destination, _ in
+                let moved = try #require(source.detachWorkspace(tabId: workspace.id))
+                destination.attachWorkspace(moved, select: false)
+                await drainMainQueue()
+                #expect(moved.holdsAgentsAsleep)
+
+                destination.selectWorkspace(moved)
+
+                #expect(await AppKitTestEventPump().waitUntil(timeout: .seconds(10)) { !moved.holdsAgentsAsleep })
+            }
+        }
     }
 
     @Test

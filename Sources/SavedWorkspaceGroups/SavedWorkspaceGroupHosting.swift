@@ -16,9 +16,12 @@ protocol SavedWorkspaceGroupHosting: AnyObject {
     func windowShell(for manager: TabManager, keepingFrame: Bool) -> SessionWindowSnapshot
     /// Writes the app session and waits until it is on disk.
     ///
-    /// - Returns: What was written, or `nil` if nothing was. The session holds a
-    ///   limited number of windows, so an open window can be missing from it.
-    func persistSession() async -> AppSessionSnapshot?
+    /// - Parameter workspaces: Workspaces whose restored scrollback must survive a
+    ///   crash from now on. The session file alone does not hold it.
+    /// - Returns: What was written, or `nil` if the session or the scrollback was
+    ///   not. The session holds a limited number of windows, so an open window can
+    ///   be missing from it.
+    func persistSession(keepingScrollbackOf workspaces: [Workspace]) async -> AppSessionSnapshot?
     /// The managers of every open main window.
     func liveManagers() -> [TabManager]
     /// Opens a window with the snapshot's workspaces. Ids that are in use in
