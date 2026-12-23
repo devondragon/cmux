@@ -8,6 +8,8 @@ enum SavedWorkspaceGroupError: Error {
     case tooManyWorkspaces(limit: Int)
     /// Closing would interrupt or lose something, and the caller did not confirm.
     case needsConfirmation(SavedWorkspaceGroupCloseReview)
+    /// The group kept changing while it was being saved, so nothing closed.
+    case changedWhileSaving
     /// The group is already being closed or opened.
     case alreadyInProgress
     case storage(SavedWorkspaceGroupStoreError)

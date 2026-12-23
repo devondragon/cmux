@@ -4828,7 +4828,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         removeWhenEmpty: Bool = false,
         preserveManualRestoreBackupOnMissingPrimary: Bool = false,
         restorableAgentIndex: RestorableAgentSessionIndex? = nil,
-        surfaceResumeBindingIndex: SurfaceResumeBindingIndex? = nil
+        surfaceResumeBindingIndex: SurfaceResumeBindingIndex? = nil,
+        onWritten: (@Sendable (Bool) -> Void)? = nil // Fork: called only when this returns true.
     ) -> Bool {
         if Self.shouldSkipSessionSaveDuringStartupTransition(
             isStartupSessionRestorePending: !didAttemptStartupSessionRestore,
@@ -4897,7 +4898,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             snapshot,
             removeWhenEmpty: false,
             persistedGeometryData: persistedGeometryData,
-            synchronously: writeSynchronously
+            synchronously: writeSynchronously,
+            onWritten: onWritten // Fork
         )
         return true
     }
@@ -5008,28 +5010,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     /// - Returns: Whether the session file was written. It is not while the app
     ///   is starting or quitting, or while the overwrite guard holds saves back.
     func persistSessionForSavedGroups() async -> Bool {
-        guard !isTerminatingApp,
-              !Self.shouldSkipSessionSaveDuringStartupTransition(
-                  isStartupSessionRestorePending: !didAttemptStartupSessionRestore,
-                  isApplyingSessionRestore: isApplyingSessionRestore,
-                  includeScrollback: false
-              ) else { return false }
+        guard !isTerminatingApp else { return false }
         let resumeIndexes = ProcessDetectedResumeIndexes.cached(
             restorableAgentIndex: SharedLiveAgentIndex.shared.index ?? .empty
         )
-        installSessionSnapshotOverwriteGuardIfNeeded()
-        guard let built = buildSessionSnapshot(
-            includeScrollback: false,
-            restorableAgentIndex: resumeIndexes.restorableAgentIndex,
-            surfaceResumeBindingIndex: resumeIndexes.surfaceResumeBindingIndex
-        ), let snapshot = snapshotAllowedByOverwriteGuard(built) else { return false }
-        lastPersistedSessionWindowIds = snapshot.windows.compactMap(\.windowId)
-        return await sessionSnapshotPersistenceWriter.persistAndWait(
-            snapshot,
-            persistedGeometryData: snapshot.windows.first.flatMap {
-                Self.encodedPersistedWindowGeometryData(frame: $0.frame, display: $0.display)
-            }
-        )
+        return await withCheckedContinuation { continuation in
+            let isQueued = saveSessionSnapshot(
+                includeScrollback: false,
+                restorableAgentIndex: resumeIndexes.restorableAgentIndex,
+                surfaceResumeBindingIndex: resumeIndexes.surfaceResumeBindingIndex,
+                onWritten: { continuation.resume(returning: $0) }
+            )
+            if !isQueued { continuation.resume(returning: false) }
+        }
     }
 
     /// Captures the live pane-to-PTY identity before the process scan leaves
@@ -5190,7 +5183,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         removeWhenEmpty: Bool,
         persistedGeometryData: Data?,
         synchronously: Bool,
-        preserveManualRestoreBackupOnMissingPrimary: Bool = false
+        preserveManualRestoreBackupOnMissingPrimary: Bool = false,
+        onWritten: (@Sendable (Bool) -> Void)? = nil // Fork
     ) {
         guard snapshot != nil || removeWhenEmpty || persistedGeometryData != nil else { return }
         installSessionSnapshotOverwriteGuardIfNeeded()
@@ -5200,7 +5194,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             removeWhenEmpty: removeWhenEmpty,
             persistedGeometryData: persistedGeometryData,
             synchronously: synchronously,
-            preserveManualRestoreBackupOnMissingPrimary: preserveManualRestoreBackupOnMissingPrimary
+            preserveManualRestoreBackupOnMissingPrimary: preserveManualRestoreBackupOnMissingPrimary,
+            onWritten: onWritten // Fork
         )
     }
 

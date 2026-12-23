@@ -36,14 +36,22 @@ struct SessionSnapshotPersistenceWriter: @unchecked Sendable {
 
     var snapshotStore: Store { store }
 
+    /// Fork: `onWritten` runs on the writer queue and receives whether the
+    /// session file was written. Await it instead of passing `synchronously`: a
+    /// queued write can change defaults, which waits for the `UserDefaults`
+    /// observers on the main queue, so a blocked main thread would deadlock.
     func persist(
         _ snapshot: AppSessionSnapshot?,
         removeWhenEmpty: Bool,
         persistedGeometryData: Data?,
         synchronously: Bool,
-        preserveManualRestoreBackupOnMissingPrimary: Bool = false
+        preserveManualRestoreBackupOnMissingPrimary: Bool = false,
+        onWritten: (@Sendable (Bool) -> Void)? = nil // Fork
     ) {
-        guard snapshot != nil || removeWhenEmpty || persistedGeometryData != nil else { return }
+        guard snapshot != nil || removeWhenEmpty || persistedGeometryData != nil else {
+            onWritten?(false) // Fork
+            return
+        }
 
         // Persistence can outlive its main-actor owner; retain only the Sendable
         // store and defaults so finishing a write cannot destroy AppDelegate on this queue.
@@ -58,8 +66,11 @@ struct SessionSnapshotPersistenceWriter: @unchecked Sendable {
                     forKey: Self.persistedWindowGeometryDefaultsKey
                 )
             }
+            var didWrite = false // Fork
+            defer { onWritten?(didWrite) } // Fork
             if let snapshot {
                 if store.save(snapshot, fileURL: nil) {
+                    didWrite = true // Fork
                     Self.clearCrashOnlyPrimarySnapshotRemovalMarker(defaults: defaults)
                 }
             } else if removeWhenEmpty {
@@ -78,27 +89,6 @@ struct SessionSnapshotPersistenceWriter: @unchecked Sendable {
             queue.sync(execute: writeBlock)
         } else {
             queue.async(execute: writeBlock)
-        }
-    }
-
-    /// Fork: writes `snapshot` after every write already queued, and returns
-    /// whether the session file was written.
-    ///
-    /// This suspends instead of using `queue.sync`. A queued write can change
-    /// defaults, and that blocks the queue until the `UserDefaults` observers
-    /// on the main queue have run, so a blocked main thread would deadlock.
-    func persistAndWait(_ snapshot: AppSessionSnapshot, persistedGeometryData: Data?) async -> Bool {
-        await withCheckedContinuation { continuation in
-            queue.async { [self] in
-                let saved = store.save(snapshot, fileURL: nil)
-                if saved {
-                    Self.clearCrashOnlyPrimarySnapshotRemovalMarker(defaults: defaults)
-                }
-                if let persistedGeometryData {
-                    defaults.setIfChanged(persistedGeometryData, forKey: Self.persistedWindowGeometryDefaultsKey)
-                }
-                continuation.resume(returning: saved)
-            }
         }
     }
 

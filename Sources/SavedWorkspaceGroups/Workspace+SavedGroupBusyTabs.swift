@@ -4,17 +4,23 @@ import Foundation
 extension Workspace {
     /// Whether a saved group can hold this workspace. Closing an SSH or Cloud
     /// workspace ends its remote session, so a saved copy could not reattach.
+    /// A Cloud workspace can have only a machine binding, without a remote connection.
     var canBeSavedWithGroup: Bool {
-        isRestorableInSessionSnapshot && !isRemoteWorkspace
+        isRestorableInSessionSnapshot && !isRemoteWorkspace && cloudVMBinding == nil
     }
 
-    /// Titles of the tabs whose work closing this workspace would interrupt, in
-    /// pane order and then Dock order.
+    /// Every tab in this workspace, including its Dock.
+    var savedGroupPanelIds: Set<UUID> {
+        Set(panels.keys).union(_dockSplit.map { Array($0.panels.keys) } ?? [])
+    }
+
+    /// The tabs whose work closing this workspace would interrupt, in pane order
+    /// and then Dock order.
     ///
     /// - Parameter agentIndex: Supplies the state of an agent that has not reported one to the app.
-    func savedGroupBusyTabTitles(agentIndex: RestorableAgentSessionIndex?) -> [String] {
+    func savedGroupBusyTabs(agentIndex: RestorableAgentSessionIndex?) -> [SavedWorkspaceGroupCloseReview.Item] {
         let rule = SavedWorkspaceGroupBusyRule()
-        var titles = sidebarOrderedPanelIds().filter { panelId in
+        var busy = sidebarOrderedPanelIds().filter { panelId in
             let hasTrackedAgent = agentRuntimeState(forPanelId: panelId) != nil
             return rule.isBusy(
                 shellIsAtPrompt: panelShellActivityStates[panelId] == .promptIdle,
@@ -25,9 +31,9 @@ extension Workspace {
                 ) : nil,
                 warnsOnClose: panelNeedsConfirmClose(panelId: panelId)
             )
-        }.map { CloseOtherTabsConfirmationPrompt.displayTitle(panelTitle(panelId: $0)) }
+        }.map { busyItem(panelId: $0, title: panelTitle(panelId: $0)) }
 
-        guard let dock = _dockSplit else { return titles }
+        guard let dock = _dockSplit else { return busy }
         for tabId in dock.bonsplitController.allTabIds {
             guard let panel = dock.panel(for: tabId) else { continue }
             let terminal = panel as? TerminalPanel
@@ -45,9 +51,18 @@ extension Workspace {
                 warnsOnClose: warnsOnClose
             )
             if isBusy {
-                titles.append(CloseOtherTabsConfirmationPrompt.displayTitle(panel.displayTitle))
+                busy.append(busyItem(panelId: panel.id, title: panel.displayTitle))
             }
         }
-        return titles
+        return busy
+    }
+
+    private func busyItem(panelId: UUID, title: String?) -> SavedWorkspaceGroupCloseReview.Item {
+        SavedWorkspaceGroupCloseReview.Item(
+            workspaceId: id,
+            panelId: panelId,
+            workspaceTitle: self.title,
+            tabTitle: CloseOtherTabsConfirmationPrompt.displayTitle(title)
+        )
     }
 }

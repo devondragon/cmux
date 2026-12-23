@@ -1,0 +1,160 @@
+import CmuxWorkspaces
+import Foundation
+import os
+
+/// Saves one group and closes it, once the saved copy matches what is open.
+@MainActor
+struct SavedWorkspaceGroupCloseOperation {
+    private static let logger = Logger(subsystem: "com.cmuxterm.app", category: "SavedWorkspaceGroups")
+
+    let groupId: UUID
+    let manager: TabManager
+    let approval: SavedWorkspaceGroupCloseApproval
+    let store: SavedWorkspaceGroupStore<SessionWindowSnapshot>
+    let host: any SavedWorkspaceGroupHosting
+
+    /// Saves and closes the group.
+    ///
+    /// The user can change the group while its file is being written. The copy
+    /// is then rebuilt and written again, at most three times.
+    ///
+    /// - Throws: ``SavedWorkspaceGroupError``. Nothing has closed then, and the
+    ///   saved copy is as it was before.
+    func run() async throws -> SavedWorkspaceGroupCloseResult {
+        _ = try currentState(agentIndex: SharedLiveAgentIndex.shared.index, windowMayClose: true)
+        let earlierCopy = try await loadEarlierCopy()
+
+        var hasSaved = false
+        var windowMayClose = true
+        var savesLeft = 3
+        do {
+            while savesLeft > 0 {
+                let resumeIndexes = await host.loadResumeIndexes()
+                let agentIndex = resumeIndexes.restorableAgentIndex
+                // Nothing suspends between reading the state and building the copy.
+                let state = try currentState(agentIndex: agentIndex, windowMayClose: windowMayClose)
+                let copy = try makeCopy(of: state, addingTo: earlierCopy, resumeIndexes: resumeIndexes)
+                try await SavedWorkspaceGroupError.wrappingStoreErrors { try await store.save(copy) }
+                hasSaved = true
+                savesLeft -= 1
+
+                // Nothing suspends between this check and closing.
+                guard try currentState(agentIndex: agentIndex, windowMayClose: windowMayClose) == state else {
+                    continue
+                }
+                guard state.closesWindow else {
+                    let closedCount = manager.workspaceGrouping.deleteWorkspaceGroup(
+                        confirmed: state.confirmation, recordHistory: false
+                    )
+                    return SavedWorkspaceGroupCloseResult(
+                        groupId: groupId, closedWorkspaceCount: closedCount, closedWindow: false
+                    )
+                }
+                if host.closeWindow(owning: manager) {
+                    return SavedWorkspaceGroupCloseResult(
+                        groupId: groupId, closedWorkspaceCount: state.windowWorkspaceIds.count, closedWindow: true
+                    )
+                }
+                // The copy says the window closed, so write it once more
+                // without the frame and close only the group.
+                windowMayClose = false
+                savesLeft += 1
+            }
+            throw SavedWorkspaceGroupError.changedWhileSaving
+        } catch {
+            if hasSaved { await putBack(earlierCopy) }
+            throw error
+        }
+    }
+
+    /// Reads what is open now, or throws if it cannot be closed with this approval.
+    private func currentState(
+        agentIndex: RestorableAgentSessionIndex?,
+        windowMayClose: Bool
+    ) throws -> SavedWorkspaceGroupCloseState {
+        guard let group = manager.workspaceGroups.first(where: { $0.id == groupId }),
+              let confirmation = manager.workspaceGrouping.deletionConfirmation(groupId: groupId),
+              let review = manager.savedGroupCloseReview(groupId: groupId, agentIndex: agentIndex) else {
+            throw SavedWorkspaceGroupError.groupNotFound
+        }
+        guard review.workspaceCount == 0 || review.unsavable.count < review.workspaceCount else {
+            throw SavedWorkspaceGroupError.nothingToSave
+        }
+        guard approval.covers(review) else {
+            throw SavedWorkspaceGroupError.needsConfirmation(review)
+        }
+        let members = manager.savedGroupMembers(of: confirmation)
+        return SavedWorkspaceGroupCloseState(
+            group: group,
+            confirmation: confirmation,
+            windowWorkspaceIds: manager.tabs.map(\.id),
+            panelIdsByMember: Dictionary(uniqueKeysWithValues: members.map { ($0.id, $0.savedGroupPanelIds) }),
+            busyPanelIds: Set(review.busy.map(\.panelId)),
+            unsavableWorkspaceIds: Set(review.unsavable.map(\.workspaceId)),
+            closesWindow: windowMayClose
+                && members.count == manager.tabs.count
+                && manager.workspaceGroups.allSatisfy { $0.id == groupId }
+                && host.canCloseWindow(owning: manager)
+        )
+    }
+
+    private func makeCopy(
+        of state: SavedWorkspaceGroupCloseState,
+        addingTo earlierCopy: SavedSidebarGroup?,
+        resumeIndexes: ProcessDetectedResumeIndexes
+    ) throws -> SavedSidebarGroup {
+        let members = manager.savedGroupMembers(of: state.confirmation)
+        let savedMembers = members.filter { !state.unsavableWorkspaceIds.contains($0.id) }
+        let openStableIds = Set(members.map(\.stableId))
+        let keptWorkspaces = (earlierCopy?.snapshot.tabManager.workspaces ?? []).filter { workspace in
+            workspace.stableId.map { !openStableIds.contains($0) } ?? true
+        }
+        let workspaceCount = savedMembers.count + keptWorkspaces.count
+        let limit = SessionPersistencePolicy.maxWorkspacesPerWindow
+        guard workspaceCount <= limit else {
+            throw SavedWorkspaceGroupError.tooManyWorkspaces(limit: limit)
+        }
+
+        var snapshot = host.windowShell(for: manager, keepingFrame: state.closesWindow)
+        snapshot.dock = nil
+        snapshot.tabManager = manager.savedGroupSnapshot(
+            of: state.group, members: savedMembers, keeping: keptWorkspaces, resumeIndexes: resumeIndexes
+        )
+        return SavedSidebarGroup(
+            id: groupId,
+            name: state.group.name,
+            workspaceCount: workspaceCount,
+            savedAt: Date(),
+            closedItsWindow: state.closesWindow,
+            snapshot: snapshot
+        )
+    }
+
+    /// Loads the group's earlier saved copy. One that cannot be read stops the
+    /// close, because saving would have to overwrite it.
+    private func loadEarlierCopy() async throws -> SavedSidebarGroup? {
+        do {
+            return try await store.load(id: groupId)
+        } catch SavedWorkspaceGroupStoreError.notFound {
+            return nil
+        } catch let error as SavedWorkspaceGroupStoreError {
+            throw SavedWorkspaceGroupError.storage(error)
+        }
+    }
+
+    /// Undoes the saves of a close that did not finish.
+    private func putBack(_ earlierCopy: SavedSidebarGroup?) async {
+        do {
+            if let earlierCopy {
+                try await store.save(earlierCopy)
+            } else {
+                try await store.delete(id: groupId)
+            }
+        } catch {
+            // The newer copy stays, which only repeats what is still open.
+            Self.logger.error(
+                "Saved group \(groupId.uuidString, privacy: .public) could not be put back: \(String(describing: error), privacy: .private)"
+            )
+        }
+    }
+}
