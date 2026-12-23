@@ -3158,14 +3158,9 @@ final class SocketClient {
     private static let connectRetryDeadline: TimeInterval = 0.35
     private static let connectRetryIntervalMicros: useconds_t = 25_000
     static let responseTimeoutSeconds: TimeInterval = {
-        let env = ProcessInfo.processInfo.environment
-        if let raw = env["CMUXTERM_CLI_RESPONSE_TIMEOUT_SEC"],
-           let seconds = Double(raw),
-           seconds.isFinite,
-           seconds > 0 {
-            return seconds
-        }
-        return defaultResponseTimeoutSeconds
+        // Fork: parsed in one place, because some commands have their own default.
+        CLIResponseTimeout(environment: ProcessInfo.processInfo.environment).seconds
+            ?? defaultResponseTimeoutSeconds
     }()
 
     private static func isCompleteSingleLineResponse(_ data: Data) -> Bool {

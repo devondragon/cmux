@@ -6,10 +6,9 @@ import Foundation
 /// group, workspace, tab or file. Those go in ``CLIError/terminalDetails``.
 extension CMUXCLI {
     /// Closing and opening wait for files, and for a scan of the running agents.
-    /// A timeout set in the environment still applies.
+    /// A valid timeout in the environment still applies.
     private static var savedWorkspaceGroupTimeout: TimeInterval {
-        ProcessInfo.processInfo.environment["CMUXTERM_CLI_RESPONSE_TIMEOUT_SEC"] == nil
-            ? 120 : SocketClient.responseTimeoutSeconds
+        CLIResponseTimeout(environment: ProcessInfo.processInfo.environment).seconds ?? 120
     }
 
     /// - Parameter params: The caller's window or workspace.
@@ -38,7 +37,7 @@ extension CMUXCLI {
         params["group_id"] = group
         params["force"] = flags.contains("--force")
         // This command makes its own terminal look busy, so say which one it is.
-        params["caller_surface_id"] = ProcessInfo.processInfo.environment["CMUX_SURFACE_ID"]
+        params["caller_surface_id"] = confirmedCallerSurfaceId(client: client)
 
         let response = try sendSavedWorkspaceGroupRequest("workspace.group.close", params: params, client: client)
         if jsonOutput || args.contains("--json") {
@@ -166,6 +165,23 @@ extension CMUXCLI {
             ))
         }
         return savedGroup
+    }
+
+    /// The tab in `CMUX_SURFACE_ID`, if this command's own terminal is that tab.
+    ///
+    /// The variable is inherited, so in tmux or a background script it can name
+    /// another tab. TTY names in the environment are inherited too, so only the
+    /// open descriptors count. Inside tmux or screen nothing is confirmed: a
+    /// shell there can report its TTY to the app for the tab that has focus.
+    private func confirmedCallerSurfaceId(client: SocketClient) -> String? {
+        let environment = ProcessInfo.processInfo.environment
+        guard let surfaceId = normalizedHandleValue(environment["CMUX_SURFACE_ID"]),
+              normalizedHandleValue(environment["TMUX"]) == nil,
+              normalizedHandleValue(environment["STY"]) == nil,
+              let ttyName = resolveCallerDescriptorTTYName(),
+              let binding = uniqueCallerTerminalBindingByTTY(ttyName: ttyName, client: client),
+              binding.surfaceId.caseInsensitiveCompare(surfaceId) == .orderedSame else { return nil }
+        return surfaceId
     }
 
     /// Sends a request. An error keeps its message, and what the terminal shows below it is added.

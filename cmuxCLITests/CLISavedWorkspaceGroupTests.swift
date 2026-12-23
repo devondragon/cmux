@@ -1,9 +1,32 @@
+import Darwin
 import Foundation
 import Testing
 
 /// `cmux workspace-group close`, `saved`, `open` and `delete-saved`.
 @Suite(.serialized)
 struct CLISavedWorkspaceGroupTests {
+    enum UnconfirmedCaller: CaseIterable {
+        case otherTab, unknownTTY, sharedTTY, tmux, screen, inheritedTTYName
+        case noTTY, noSurfaceId, failedLookup, lookupTimeout
+    }
+
+    /// A terminal for the CLI's standard input.
+    private final class PseudoTerminal {
+        let input: FileHandle
+        let name: String
+        private let controller: FileHandle
+
+        init() throws {
+            var (controllerFD, inputFD): (Int32, Int32) = (-1, -1)
+            guard openpty(&controllerFD, &inputFD, nil, nil, nil) == 0 else {
+                throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+            }
+            controller = FileHandle(fileDescriptor: controllerFD, closeOnDealloc: true)
+            input = FileHandle(fileDescriptor: inputFD, closeOnDealloc: true)
+            name = URL(fileURLWithPath: String(cString: try #require(ttyname(inputFD)))).lastPathComponent
+        }
+    }
+
     private static let groupId = "11111111-1111-1111-1111-111111111111"
     private static let windowId = "22222222-2222-2222-2222-222222222222"
     private static let workspaceId = "33333333-3333-3333-3333-333333333333"
@@ -72,18 +95,54 @@ struct CLISavedWorkspaceGroupTests {
         #expect(!run.errors.contains("\u{1b}"))
     }
 
-    /// The CLI's own command makes the calling tab look busy, so the app has to know which one it is.
+    /// The command runs in the tab that `CMUX_SURFACE_ID` names, so its own work there does not count.
     @Test(arguments: [[], ["--window", windowId]])
-    func closeNamesTheCallingTab(flags: [String]) async throws {
+    func closeNamesTheCallingTabWhenItsTTYConfirmsIt(flags: [String]) async throws {
+        let terminal = try PseudoTerminal()
         let run = try await run(
-            ["close", "workspace_group:1"] + flags, result: "{}", environment: ["CMUX_SURFACE_ID": Self.surfaceId]
+            ["close", "workspace_group:1"] + flags, replyJSON: #"{"ok":true,"result":{}}"#,
+            environment: ["CMUX_SURFACE_ID": Self.surfaceId],
+            terminal: terminal, terminalsJSON: Self.terminals([(terminal.name, Self.surfaceId)])
         )
+
         let params = try run.params(of: "workspace.group.close")
         #expect(params["caller_surface_id"] as? String == Self.surfaceId)
         #expect(params["window_id"] as? String == flags.last)
+        #expect(run.status == 0)
+    }
 
-        let outside = try await self.run(["close", "workspace_group:1"] + flags, result: "{}")
-        #expect(try outside.params(of: "workspace.group.close")["caller_surface_id"] == nil)
+    /// `CMUX_SURFACE_ID` is inherited, so it can name a tab that this command does not run in.
+    @Test(arguments: UnconfirmedCaller.allCases)
+    func closeLeavesAnUnconfirmedTabOut(example: UnconfirmedCaller) async throws {
+        let terminal = try PseudoTerminal()
+        var environment = ["CMUX_SURFACE_ID": Self.surfaceId]
+        var terminals = Self.terminals([(terminal.name, Self.surfaceId)])
+        switch example {
+        case .otherTab: terminals = Self.terminals([(terminal.name, Self.groupId)])
+        case .unknownTTY: terminals = Self.terminals([("ttys-other", Self.surfaceId)])
+        case .sharedTTY:
+            terminals = Self.terminals([(terminal.name, Self.surfaceId), (terminal.name, Self.groupId)])
+        case .tmux: environment["TMUX"] = "/tmp/tmux-501/default,1,0"
+        case .screen: environment["STY"] = "1.ttys001.host"
+        case .inheritedTTYName:
+            for key in ["TTY", "SSH_TTY", "CMUX_TTY_NAME", "CMUX_CLI_TTY_NAME"] { environment[key] = terminal.name }
+        case .noTTY: break
+        case .noSurfaceId: environment = [:]
+        case .failedLookup: terminals = #"{"ok":false,"error":{"code":"internal_error","message":"No."}}"#
+        case .lookupTimeout:
+            terminals = ""
+            environment["CMUXTERM_CLI_RESPONSE_TIMEOUT_SEC"] = "0.5"
+        }
+        let usesTerminal = example != .noTTY && example != .inheritedTTYName
+
+        let run = try await run(
+            ["close", "workspace_group:1"], replyJSON: #"{"ok":true,"result":{}}"#, environment: environment,
+            terminal: usesTerminal ? terminal : nil, terminalsJSON: terminals
+        )
+
+        #expect(try run.params(of: "workspace.group.close")["caller_surface_id"] == nil)
+        #expect(run.status == 0)
+        #expect(run.errors.isEmpty)
     }
 
     // MARK: Error reports
@@ -142,6 +201,16 @@ struct CLISavedWorkspaceGroupTests {
         #expect(run.errors.contains("Command timed out"))
         #expect(run.errors.contains("may still finish"))
         #expect(run.errors.contains("cmux workspace-group saved"))
+    }
+
+    @Test(arguments: [
+        (nil, nil), ("", nil), (" ", nil), ("0", nil), ("-5", nil), ("soon", nil), ("nan", nil), ("inf", nil),
+        ("0.5", 0.5), ("300", 300),
+    ] as [(String?, Double?)])
+    func onlyAValidTimeoutReplacesACommandsOwn(value: String?, seconds: Double?) {
+        var environment: [String: String] = [:]
+        environment["CMUXTERM_CLI_RESPONSE_TIMEOUT_SEC"] = value
+        #expect(CLIResponseTimeout(environment: environment).seconds == seconds)
     }
 
     // MARK: saved
@@ -307,6 +376,14 @@ struct CLISavedWorkspaceGroupTests {
         }
     }
 
+    /// What `debug.terminals` replies for these TTYs and tabs.
+    private static func terminals(_ entries: [(tty: String, surfaceId: String)]) -> String {
+        let list = entries.map {
+            #"{"tty":"\#($0.tty)","workspace_id":"\#(workspaceId)","surface_id":"\#($0.surfaceId)"}"#
+        }.joined(separator: ",")
+        return #"{"ok":true,"result":{"terminals":[\#(list)]}}"#
+    }
+
     private static func opened(
         _ opened: Bool = true, stillSaved: Bool = false, missing: [String] = [], openOutsideGroup: Bool = false
     ) -> String {
@@ -346,15 +423,20 @@ struct CLISavedWorkspaceGroupTests {
     }
 
     private func run(
-        _ arguments: [String], replyJSON: String, environment extra: [String: String]
+        _ arguments: [String], replyJSON: String, environment extra: [String: String],
+        terminal: PseudoTerminal? = nil, terminalsJSON: String = Self.terminals([])
     ) async throws -> Run {
         let suffix = UUID().uuidString.replacingOccurrences(of: "-", with: "").prefix(8)
         let socketPath = URL(fileURLWithPath: NSTemporaryDirectory())
             .appendingPathComponent("cli-saved-group-\(suffix).sock").path
-        let server = try CLIWorkspaceGroupSafetyMockServer(socketPath: socketPath, replyJSON: replyJSON)
+        let server = try CLIWorkspaceGroupSafetyMockServer(
+            socketPath: socketPath, replyJSON: replyJSON, terminalsJSON: terminalsJSON
+        )
         let requestTask = server.start()
 
-        var environment = ProcessInfo.processInfo.environment.filter { !$0.key.hasPrefix("CMUX_") }
+        var environment = ProcessInfo.processInfo.environment.filter {
+            !$0.key.hasPrefix("CMUX_") && !["TMUX", "STY", "TTY", "SSH_TTY"].contains($0.key)
+        }
         environment["CMUX_SOCKET_PATH"] = socketPath
         environment["CMUX_CLI_SENTRY_DISABLED"] = "1"
         environment["CMUXTERM_CLI_RESPONSE_TIMEOUT_SEC"] = "2"
@@ -368,7 +450,7 @@ struct CLISavedWorkspaceGroupTests {
         )
         process.arguments = ["workspace-group"] + arguments
         process.environment = environment
-        process.standardInput = FileHandle.nullDevice
+        process.standardInput = terminal?.input ?? FileHandle.nullDevice
         process.standardOutput = output
         process.standardError = errors
         let status: Int32 = try await withCheckedThrowingContinuation { continuation in

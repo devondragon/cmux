@@ -81,7 +81,9 @@ final class SavedWorkspaceGroupController {
         var seen: Set<UUID> = []
         let groupIds = ids.filter { seen.insert($0).inserted }
         guard !groupIds.isEmpty else {
-            return SavedWorkspaceGroupOpenResult(openedGroupIds: [], missingWorkspaceTitles: [], keptGroupIds: [])
+            return SavedWorkspaceGroupOpenResult(
+                openedGroupIds: [], missingWorkspaceTitles: [], keptGroupIds: [], openOutsideGroupIds: []
+            )
         }
         guard groupsInProgress.isDisjoint(with: groupIds) else {
             throw SavedWorkspaceGroupError.alreadyInProgress

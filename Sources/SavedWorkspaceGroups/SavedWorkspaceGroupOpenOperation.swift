@@ -53,7 +53,12 @@ struct SavedWorkspaceGroupOpenOperation {
                     return workspace.customTitle ?? workspace.processTitle
                 }
             },
-            keptGroupIds: keptGroupIds
+            keptGroupIds: keptGroupIds,
+            openOutsideGroupIds: copies.filter { copy in
+                !opened.hasGroup(copy.id)
+                    && !copy.snapshot.tabManager.workspaces.isEmpty
+                    && opened.missingIndices(of: copy).isEmpty
+            }.map(\.id)
         )
     }
 

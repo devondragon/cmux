@@ -8,7 +8,7 @@ extension SavedWorkspaceGroupMessage {
     init?(openResult: SavedWorkspaceGroupOpenResult, requested: [(id: UUID, name: String)]) {
         let missing = openResult.missingWorkspaceTitles
         let kept = requested.filter { openResult.keptGroupIds.contains($0.id) }
-        let alreadyOpen = kept.filter { !openResult.openedGroupIds.contains($0.id) }.map(\.name)
+        let notOpened = kept.filter { !openResult.openedGroupIds.contains($0.id) }
         let stillListed = kept.filter { openResult.openedGroupIds.contains($0.id) }.map(\.name)
         guard !missing.isEmpty || !kept.isEmpty else { return nil }
 
@@ -20,11 +20,17 @@ extension SavedWorkspaceGroupMessage {
                 defaultValue: "These workspaces are still saved, so you can try again:\n\(list)"
             ))
         }
-        sections += alreadyOpen.map { name in
-            String(
-                localized: "savedWorkspaceGroups.open.alreadyOpen",
-                defaultValue: "The workspaces of \"\(name)\" are already open outside the group. The group is still saved. To open it, close those workspaces first."
-            )
+        sections += notOpened.map { group in
+            let name = group.name
+            return openResult.openOutsideGroupIds.contains(group.id)
+                ? String(
+                    localized: "savedWorkspaceGroups.open.alreadyOpen",
+                    defaultValue: "The workspaces of \"\(name)\" are already open outside the group. The group is still saved. To open it, close those workspaces first."
+                )
+                : String(
+                    localized: "savedWorkspaceGroups.open.notOpened",
+                    defaultValue: "\"\(name)\" didn't open. It is still saved. Try again."
+                )
         }
         sections += stillListed.map { name in
             String(
@@ -39,12 +45,12 @@ extension SavedWorkspaceGroupMessage {
                 localized: "savedWorkspaceGroups.open.missingWorkspaces.title",
                 defaultValue: "Some workspaces didn't open"
             )
-        } else if alreadyOpen.count == 1 {
+        } else if notOpened.count == 1 {
             title = String(
                 localized: "savedWorkspaceGroups.open.alreadyOpen.title",
-                defaultValue: "\"\(alreadyOpen[0])\" didn't open"
+                defaultValue: "\"\(notOpened[0].name)\" didn't open"
             )
-        } else if !alreadyOpen.isEmpty {
+        } else if !notOpened.isEmpty {
             title = String(
                 localized: "savedWorkspaceGroups.open.severalAlreadyOpen.title",
                 defaultValue: "Some saved groups didn't open"

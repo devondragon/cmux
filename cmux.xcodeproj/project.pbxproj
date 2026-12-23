@@ -720,6 +720,8 @@
 		C11757000000000000000031 /* CLIRelayQueuedHookRegressionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C11757000000000000000018 /* CLIRelayQueuedHookRegressionTests.swift */; };
 		C15873000000000000000001 /* CLIRemotesArgumentValidationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C15873000000000000000002 /* CLIRemotesArgumentValidationTests.swift */; };
 		C0F16B000000000000000001 /* CLIRemoteShellStartupPerformanceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0F16B000000000000000002 /* CLIRemoteShellStartupPerformanceTests.swift */; };
+		4248572C1C97DEFE7EC490C7 /* CLIResponseTimeout.swift in Sources */ = {isa = PBXBuildFile; fileRef = 76762CA1EC77021568FE26F6 /* CLIResponseTimeout.swift */; };
+		8E2468CA4D514182377FA746 /* CLIResponseTimeout.swift in Sources */ = {isa = PBXBuildFile; fileRef = 76762CA1EC77021568FE26F6 /* CLIResponseTimeout.swift */; };
 		C11757000000000000000071 /* CLIRestoreSessionTransferTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C11757000000000000000070 /* CLIRestoreSessionTransferTests.swift */; };
 		A5D41209A1B2C3D4E5F60718 /* CLIRovoDevHookPersistenceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5D4120AA1B2C3D4E5F60718 /* CLIRovoDevHookPersistenceTests.swift */; };
 		3A3FAD0571989CC7A4E557F4 /* CLISavedWorkspaceGroupTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 956604C538F00A92CB57D4FA /* CLISavedWorkspaceGroupTests.swift */; };
@@ -5494,6 +5496,7 @@
 		C11757000000000000000018 /* CLIRelayQueuedHookRegressionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CLIRelayQueuedHookRegressionTests.swift; sourceTree = "<group>"; };
 		C15873000000000000000002 /* CLIRemotesArgumentValidationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CLIRemotesArgumentValidationTests.swift; sourceTree = "<group>"; };
 		C0F16B000000000000000002 /* CLIRemoteShellStartupPerformanceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CLIRemoteShellStartupPerformanceTests.swift; sourceTree = "<group>"; };
+		76762CA1EC77021568FE26F6 /* CLIResponseTimeout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CLIResponseTimeout.swift; sourceTree = "<group>"; };
 		C11757000000000000000070 /* CLIRestoreSessionTransferTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CLIRestoreSessionTransferTests.swift; sourceTree = "<group>"; };
 		A5D4120AA1B2C3D4E5F60718 /* CLIRovoDevHookPersistenceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CLIRovoDevHookPersistenceTests.swift; sourceTree = "<group>"; };
 		956604C538F00A92CB57D4FA /* CLISavedWorkspaceGroupTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CLISavedWorkspaceGroupTests.swift; sourceTree = "<group>"; };
@@ -12779,6 +12782,7 @@
 				6EA23FD5F4147585610132E4 /* CMUXCLI+BrowserRepl.swift */,
 				F0226FF4BE571A2BA5B5AB16 /* CMUXCLI+VPN.swift */,
 				037AEB1BC863266D497AAC7C /* CMUXCLI+SavedWorkspaceGroups.swift */,
+				76762CA1EC77021568FE26F6 /* CLIResponseTimeout.swift */,
 			);
 			path = CLI;
 			sourceTree = "<group>";
@@ -14855,6 +14859,7 @@
 				C117570000000000000000A2 /* CLIPasteCommandTests.swift in Sources */,
 				C11757000000000000000031 /* CLIRelayQueuedHookRegressionTests.swift in Sources */,
 				C15873000000000000000001 /* CLIRemotesArgumentValidationTests.swift in Sources */,
+				8E2468CA4D514182377FA746 /* CLIResponseTimeout.swift in Sources */,
 				C11757000000000000000071 /* CLIRestoreSessionTransferTests.swift in Sources */,
 				3A3FAD0571989CC7A4E557F4 /* CLISavedWorkspaceGroupTests.swift in Sources */,
 				AE55B7F6000000000000A002 /* CLISendDraftGuardTests.swift in Sources */,
@@ -17699,6 +17704,7 @@
 				89930004AABBCCDDEEFF0001 /* ClaudeHookSessionStoreFile.swift in Sources */,
 				C11218000000000000000052 /* CLIError.swift in Sources */,
 				C11218000000000000000054 /* CLIError.swift in Sources */,
+				4248572C1C97DEFE7EC490C7 /* CLIResponseTimeout.swift in Sources */,
 				B900004AA1B2C3D4E5F60719 /* CLISocketPathResolver.swift in Sources */,
 				C12985000000000000000002 /* CLISocketSentryTelemetry.swift in Sources */,
 				C5E7D1A90000000000000012 /* CLITerminalText.swift in Sources */,

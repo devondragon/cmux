@@ -17,6 +17,7 @@ private final class StubSavedWorkspaceGroupPickerHost: SavedWorkspaceGroupHostin
     var managers: [TabManager] = []
     /// Runs while a close looks for agents, so before anything is saved.
     var whileLoadingIndexes: (() async -> Void)?
+    var refusesWindows = false
     private(set) var openedWindows: [SessionWindowSnapshot] = []
 
     func addManager() -> TabManager {
@@ -72,6 +73,7 @@ private final class StubSavedWorkspaceGroupPickerHost: SavedWorkspaceGroupHostin
     func openWindow(
         _ snapshot: SessionWindowSnapshot, activate: Bool
     ) -> (manager: TabManager, panelIdsByWorkspace: [[UUID: UUID]])? {
+        if refusesWindows { return nil }
         openedWindows.append(snapshot)
         let manager = addManager()
         let panelIds = manager.restoreSessionSnapshot(
@@ -311,13 +313,36 @@ final class SavedWorkspaceGroupPickerTests {
         #expect(try await controller.listings().map(\.id) == [id])
     }
 
+    /// An empty saved group has no workspaces that could be open somewhere else.
+    @Test func emptyGroupThatDoesNotOpenIsExplained() async throws {
+        let id = try await save("Group", daysAgo: 1)
+        var copy = try await store.load(id: id)
+        copy.snapshot.tabManager.workspaces = []
+        copy.workspaceCount = 0
+        try await store.save(copy)
+        host.refusesWindows = true
+        let model = makeModel()
+        await model.reload()
+
+        await model.open(in: .newWindow)
+
+        let message = try #require(prompts.messages.first)
+        #expect(message.title == "\"Group\" didn't open")
+        #expect(!message.text.contains("already open"))
+        #expect(message.text.contains("still saved"))
+        #expect(try await controller.listings().map(\.id) == [id])
+    }
+
     // MARK: Open result message
 
     @Test func openResultNeedsNoMessageWhenEverythingOpened() {
         let (first, second) = (UUID(), UUID())
         let names = [(id: first, name: "One"), (id: second, name: "Two")]
         #expect(SavedWorkspaceGroupMessage(
-            openResult: .init(openedGroupIds: [first, second], missingWorkspaceTitles: [], keptGroupIds: []),
+            openResult: .init(
+                openedGroupIds: [first, second], missingWorkspaceTitles: [],
+                keptGroupIds: [], openOutsideGroupIds: []
+            ),
             requested: names
         ) == nil)
     }
@@ -326,14 +351,20 @@ final class SavedWorkspaceGroupPickerTests {
         let (first, second) = (UUID(), UUID())
         let names = [(id: first, name: "One"), (id: second, name: "Two")]
         let one = try #require(SavedWorkspaceGroupMessage(
-            openResult: .init(openedGroupIds: [first, second], missingWorkspaceTitles: [], keptGroupIds: [second]),
+            openResult: .init(
+                openedGroupIds: [first, second], missingWorkspaceTitles: [],
+                keptGroupIds: [second], openOutsideGroupIds: []
+            ),
             requested: names
         ))
         #expect(one.title == "\"Two\" is still in the saved list")
         #expect(one.text == "\"Two\" is open, but it is still in the saved list. Opening it again adds nothing twice.")
 
         let both = try #require(SavedWorkspaceGroupMessage(
-            openResult: .init(openedGroupIds: [first, second], missingWorkspaceTitles: [], keptGroupIds: [first, second]),
+            openResult: .init(
+                openedGroupIds: [first, second], missingWorkspaceTitles: [],
+                keptGroupIds: [first, second], openOutsideGroupIds: []
+            ),
             requested: names
         ))
         #expect(both.title == "Some groups are still in the saved list")
@@ -342,7 +373,10 @@ final class SavedWorkspaceGroupPickerTests {
 
         // A failure decides the title, and everything is in the one message.
         let mixed = try #require(SavedWorkspaceGroupMessage(
-            openResult: .init(openedGroupIds: [first], missingWorkspaceTitles: [], keptGroupIds: [first, second]),
+            openResult: .init(
+                openedGroupIds: [first], missingWorkspaceTitles: [],
+                keptGroupIds: [first, second], openOutsideGroupIds: [second]
+            ),
             requested: names
         ))
         #expect(mixed.title == "\"Two\" didn't open")
@@ -353,7 +387,10 @@ final class SavedWorkspaceGroupPickerTests {
     @Test func openResultNamesEverythingThatDidNotOpenInOneMessage() throws {
         let (first, second, third) = (UUID(), UUID(), UUID())
         let message = try #require(SavedWorkspaceGroupMessage(
-            openResult: .init(openedGroupIds: [first], missingWorkspaceTitles: ["API", "Docs"], keptGroupIds: [second]),
+            openResult: .init(
+                openedGroupIds: [first], missingWorkspaceTitles: ["API", "Docs"],
+                keptGroupIds: [second], openOutsideGroupIds: [second]
+            ),
             requested: [(id: first, name: "One"), (id: second, name: "Two"), (id: third, name: "Three")]
         ))
         #expect(message.title == "Some workspaces didn't open")
