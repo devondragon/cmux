@@ -6,7 +6,8 @@ enum SavedWorkspaceGroupCloseApproval: Equatable, Sendable {
     case none
     /// The user confirmed this review. Anything it does not name stops the close.
     case reviewed(SavedWorkspaceGroupCloseReview)
-    /// Everything, including work that starts and workspaces that join later.
+    /// Everything, including work that starts later. A workspace that joins the
+    /// group while it is being saved still stays open.
     case force
 
     /// Whether everything `review` would interrupt or lose has been accepted.

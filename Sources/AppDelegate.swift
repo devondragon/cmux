@@ -1329,7 +1329,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         store: sessionSnapshotStore,
         queue: sessionPersistenceQueue
     )
-    /// Fork: closes, lists and deletes saved workspace groups for every entry point.
+    /// Fork: closes, opens, lists and deletes saved workspace groups for every entry point.
     private(set) lazy var savedWorkspaceGroupController = SavedWorkspaceGroupController(
         store: SavedWorkspaceGroupStore(directory: Self.savedWorkspaceGroupsDirectory()),
         host: self
@@ -4829,7 +4829,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         preserveManualRestoreBackupOnMissingPrimary: Bool = false,
         restorableAgentIndex: RestorableAgentSessionIndex? = nil,
         surfaceResumeBindingIndex: SurfaceResumeBindingIndex? = nil,
-        onWritten: (@Sendable (Bool) -> Void)? = nil // Fork: called only when this returns true.
+        onWritten: (@Sendable (AppSessionSnapshot?) -> Void)? = nil // Fork: called only when this returns true.
     ) -> Bool {
         if Self.shouldSkipSessionSaveDuringStartupTransition(
             isStartupSessionRestorePending: !didAttemptStartupSessionRestore,
@@ -4899,7 +4899,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             removeWhenEmpty: false,
             persistedGeometryData: persistedGeometryData,
             synchronously: writeSynchronously,
-            onWritten: onWritten // Fork
+            onWritten: onWritten.map { onWritten in { onWritten($0 ? snapshot : nil) } } // Fork
         )
         return true
     }
@@ -5007,10 +5007,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
 
     /// Fork: saves the session without scrollback and waits for the write.
     ///
-    /// - Returns: Whether the session file was written. It is not while the app
+    /// - Returns: What was written, or `nil` if nothing was. Nothing is while the app
     ///   is starting or quitting, or while the overwrite guard holds saves back.
-    func persistSessionForSavedGroups() async -> Bool {
-        guard !isTerminatingApp else { return false }
+    func persistSessionForSavedGroups() async -> AppSessionSnapshot? {
+        guard !isTerminatingApp else { return nil }
         let resumeIndexes = ProcessDetectedResumeIndexes.cached(
             restorableAgentIndex: SharedLiveAgentIndex.shared.index ?? .empty
         )
@@ -5021,7 +5021,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
                 surfaceResumeBindingIndex: resumeIndexes.surfaceResumeBindingIndex,
                 onWritten: { continuation.resume(returning: $0) }
             )
-            if !isQueued { continuation.resume(returning: false) }
+            if !isQueued { continuation.resume(returning: nil) }
         }
     }
 

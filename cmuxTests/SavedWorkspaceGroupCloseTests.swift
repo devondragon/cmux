@@ -25,6 +25,9 @@ private final class StubSavedWorkspaceGroupHost: SavedWorkspaceGroupHosting {
     /// Only the first save is interrupted, unless `interruptsEverySave` is set.
     var whileSaving: (() async -> Void)?
     var interruptsEverySave = false
+    /// The save that must fail, counting from 1. A width that is not a number cannot be encoded.
+    var failingSave: Int?
+    private var saveCount = 0
     private(set) var saveInterruption: Task<Void, Never>?
     private(set) var persistCount = 0
 
@@ -47,18 +50,29 @@ private final class StubSavedWorkspaceGroupHost: SavedWorkspaceGroupHosting {
             saveInterruption = Task { await whileSaving() }
             if !interruptsEverySave { self.whileSaving = nil }
         }
+        saveCount += 1
         return SessionWindowSnapshot(
             frame: keepingFrame ? Self.frame : nil,
             display: nil,
             tabManager: SessionTabManagerSnapshot(selectedWorkspaceIndex: nil, workspaces: []),
-            sidebar: SessionSidebarSnapshot(isVisible: true, selection: .tabs, width: 240)
+            sidebar: SessionSidebarSnapshot(
+                isVisible: true, selection: .tabs, width: saveCount == failingSave ? .nan : 240
+            )
         )
     }
 
-    func persistSession() async -> Bool {
+    func persistSession() async -> AppSessionSnapshot? {
         persistCount += 1
-        return true
+        return nil
     }
+
+    func liveManagers() -> [TabManager] { [] }
+
+    func openWindow(
+        _ snapshot: SessionWindowSnapshot, activate: Bool
+    ) -> (manager: TabManager, panelIdsByWorkspace: [[UUID: UUID]])? { nil }
+
+    func activate(_ manager: TabManager) {}
 }
 
 @MainActor
@@ -585,13 +599,63 @@ final class SavedWorkspaceGroupCloseTests {
             manager.removeWorkspaceFromGroup(workspaceId: member.id)
         }
 
-        guard case .nothingToSave = await closeError(groupId, in: manager) else {
-            Issue.record("Expected nothingToSave")
+        guard case .changedWhileSaving = await closeError(groupId, in: manager) else {
+            Issue.record("Expected changedWhileSaving")
             return
         }
         #expect(manager.tabs.count == 3)
         #expect(joining.groupId == groupId)
         #expect(savedFileNames().isEmpty)
+    }
+
+    @Test func pinnedGroupThatEmptiesDuringTheSaveIsSavedEmpty() async throws {
+        let manager = makeTabManager(workspaces: 3)
+        let other = makeTabManager(workspaces: 1)
+        let (outside, members) = (manager.tabs[0], Array(manager.tabs[1...2]))
+        let groupId = try makeGroup(in: manager, members)
+        manager.setWorkspaceGroupPinned(groupId: groupId, isPinned: true)
+        host.whileSaving = {
+            for member in members {
+                guard let moved = manager.detachWorkspace(tabId: member.id) else { continue }
+                other.attachWorkspace(moved, select: false)
+            }
+        }
+
+        let result = try await controller.close(groupId: groupId, in: manager, approval: .none)
+
+        let saved = try await store.load(id: groupId)
+        #expect(result.closedWorkspaceCount == 0)
+        #expect(saved.workspaceCount == 0)
+        #expect(saved.snapshot.tabManager.workspaces.isEmpty)
+        #expect(saved.snapshot.tabManager.workspaceGroups?.first?.anchorIsEmpty == true)
+        #expect(manager.workspaceGroups.isEmpty)
+        #expect(manager.tabs.map(\.id) == [outside.id])
+        #expect(members.allSatisfy { member in other.tabs.contains { $0 === member } && !member.panels.isEmpty })
+    }
+
+    @Test func failedSecondSaveRestoresTheEarlierCopy() async throws {
+        let manager = makeTabManager(workspaces: 2)
+        let workspace = manager.tabs[1]
+        let groupId = try makeGroup(in: manager, [workspace])
+        var waiting = workspace.sessionSnapshot(includeScrollback: false)
+        waiting.stableId = UUID()
+        try await saveEarlierCopy(groupId, [waiting])
+        let pane = try #require(workspace.bonsplitController.allPaneIds.first)
+        host.whileSaving = { _ = workspace.newTerminalSurface(inPane: pane, focus: false) }
+        host.failingSave = 2
+
+        guard case .storage(.writeFailed) = await closeError(groupId, in: manager) else {
+            Issue.record("Expected writeFailed")
+            return
+        }
+        #expect(workspace.panels.count == 2)
+        #expect(manager.tabs.count == 2)
+        #expect(manager.workspaceGroups.map(\.id) == [groupId])
+        let restored = try await store.load(id: groupId)
+        #expect(restored.name == "Earlier")
+        #expect(restored.savedAt == Date(timeIntervalSince1970: 0))
+        #expect(restored.snapshot.tabManager.workspaces.map(\.stableId) == [waiting.stableId])
+        #expect(host.persistCount == 0)
     }
 
     @Test func workspaceOpenedBesideTheGroupDuringTheSaveKeepsTheWindow() async throws {

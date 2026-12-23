@@ -69,7 +69,31 @@ extension AppDelegate: SavedWorkspaceGroupHosting {
         )
     }
 
-    func persistSession() async -> Bool {
+    func persistSession() async -> AppSessionSnapshot? {
         await persistSessionForSavedGroups()
+    }
+
+    func liveManagers() -> [TabManager] {
+        liveWorkspaceIdentityTabManagers()
+    }
+
+    func openWindow(
+        _ snapshot: SessionWindowSnapshot, activate: Bool
+    ) -> (manager: TabManager, panelIdsByWorkspace: [[UUID: UUID]])? {
+        var opened: (manager: TabManager, panelIdsByWorkspace: [[UUID: UUID]])?
+        createMainWindow(
+            sessionWindowSnapshot: snapshot,
+            shouldActivate: activate,
+            remapClosedPanelHistoryFromSessionSnapshot: false,
+            excludingStableIdentitiesFromSessionSnapshot: liveStableIdentitySet(),
+            excludingWorkspaceIdsFromSessionSnapshot: liveWorkspaceIdSet(),
+            restoredSessionSnapshotHandler: { panelIds, manager in opened = (manager, panelIds) }
+        )
+        return opened
+    }
+
+    func activate(_ manager: TabManager) {
+        guard let windowId = windowId(for: manager) else { return }
+        _ = focusMainWindow(windowId: windowId)
     }
 }

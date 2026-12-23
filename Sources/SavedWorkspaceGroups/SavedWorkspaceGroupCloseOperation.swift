@@ -90,7 +90,7 @@ struct SavedWorkspaceGroupCloseOperation {
         let confirmation = closableIds.map { everyMember.keepingOnly($0) } ?? everyMember
         if closableIds?.isEmpty == false, confirmation.memberCount == 0, everyMember.memberCount > 0 {
             // Only later joiners are left in the group.
-            throw SavedWorkspaceGroupError.nothingToSave
+            throw SavedWorkspaceGroupError.changedWhileSaving
         }
         let review = manager.savedGroupCloseReview(of: confirmation, agentIndex: agentIndex)
         guard review.workspaceCount == 0 || review.unsavable.count < review.workspaceCount else {

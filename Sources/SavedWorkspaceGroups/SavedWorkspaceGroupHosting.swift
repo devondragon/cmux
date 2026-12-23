@@ -1,3 +1,5 @@
+import Foundation
+
 /// The window and session work that ``SavedWorkspaceGroupController`` needs from the app.
 @MainActor
 protocol SavedWorkspaceGroupHosting: AnyObject {
@@ -14,6 +16,19 @@ protocol SavedWorkspaceGroupHosting: AnyObject {
     func windowShell(for manager: TabManager, keepingFrame: Bool) -> SessionWindowSnapshot
     /// Writes the app session and waits until it is on disk.
     ///
-    /// - Returns: Whether the session file was written.
-    func persistSession() async -> Bool
+    /// - Returns: What was written, or `nil` if nothing was. The session holds a
+    ///   limited number of windows, so an open window can be missing from it.
+    func persistSession() async -> AppSessionSnapshot?
+    /// The managers of every open main window.
+    func liveManagers() -> [TabManager]
+    /// Opens a window with the snapshot's workspaces. Ids that are in use in
+    /// another window are replaced.
+    ///
+    /// - Returns: The window's manager and, for each of its tabs in order, the
+    ///   new panel ids by saved id. `nil` if the window did not open.
+    func openWindow(
+        _ snapshot: SessionWindowSnapshot, activate: Bool
+    ) -> (manager: TabManager, panelIdsByWorkspace: [[UUID: UUID]])?
+    /// Brings the manager's window to the front.
+    func activate(_ manager: TabManager)
 }

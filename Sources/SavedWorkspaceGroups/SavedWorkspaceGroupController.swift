@@ -2,7 +2,7 @@ import CmuxWorkspaces
 import Foundation
 import Observation
 
-/// Closes sidebar workspace groups into saved copies, and manages those copies.
+/// Closes sidebar workspace groups into saved copies, opens them again, and manages the copies.
 ///
 /// Every menu, shortcut, palette, socket and CLI entry goes through this type.
 @MainActor
@@ -50,6 +50,47 @@ final class SavedWorkspaceGroupController {
         // still has its saved copy, which opening handles.
         _ = await host.persistSession()
         return result
+    }
+
+    /// Opens saved groups, in the order given.
+    ///
+    /// A group that is already open stays in its window, and only its missing
+    /// workspaces are added there. A saved copy is removed once its workspaces
+    /// are open and in the app session on disk; workspaces that did not open
+    /// stay in the copy.
+    ///
+    /// - Parameters:
+    ///   - destination: Where groups that are not open yet go.
+    ///   - activate: Whether to select what opened and bring its window forward.
+    ///     When `false`, the selection in existing windows does not change.
+    /// - Throws: ``SavedWorkspaceGroupError``. Nothing has opened then, and the
+    ///   saved copies are unchanged.
+    func open(
+        ids: [UUID],
+        destination: SavedWorkspaceGroupDestination,
+        activate: Bool
+    ) async throws -> SavedWorkspaceGroupOpenResult {
+        var seen: Set<UUID> = []
+        let groupIds = ids.filter { seen.insert($0).inserted }
+        guard !groupIds.isEmpty else {
+            return SavedWorkspaceGroupOpenResult(openedGroupIds: [], missingWorkspaceTitles: [])
+        }
+        guard groupsInProgress.isDisjoint(with: groupIds) else {
+            throw SavedWorkspaceGroupError.alreadyInProgress
+        }
+        groupsInProgress.formUnion(groupIds)
+        defer { groupsInProgress.subtract(groupIds) }
+        let host = host
+        return try await SavedWorkspaceGroupOpenOperation(
+            groupIds: groupIds,
+            destination: destination,
+            activate: activate,
+            preparation: SavedWorkspaceGroupOpenPreparation(
+                autoResumesAgents: AgentSessionAutoResumeSettings.isEnabled(), now: Date()
+            ),
+            store: store,
+            host: host
+        ).run()
     }
 
     /// Lists the saved groups, newest first.

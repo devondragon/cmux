@@ -101,9 +101,10 @@ struct SavedWorkspaceGroupOpenPreparation: Sendable {
         // it does not, the shell values stop restore from resuming the session.
         guard terminal.claudeBackgroundViewer == nil else { return .shell }
         // Restore runs a detected `tmux attach` instead of resuming the agent,
-        // which stays available to resume by hand. An agent that was already
-        // asleep stays asleep. Other detected commands, such as ssh, start
-        // something new, so they do not take this path.
+        // which stays available to resume by hand. If Claude's daemon still runs
+        // the agent's session, attaching to that session wins over tmux. An agent
+        // that was already asleep stays asleep. Other detected commands, such as
+        // ssh, start something new, so they do not take this path.
         if let binding = terminal.resumeBinding,
            binding.isProcessDetected, binding.kind == "tmux", binding.allowsAutomaticResume,
            terminal.hibernation == nil {
