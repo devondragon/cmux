@@ -1565,6 +1565,9 @@ final class ClaudeHookSessionStore {
             let active = state.activeSessionsBySurface[normalizedSurfaceId]
             let existing = state.sessions[normalizedSessionId]
             let normalizedSource = normalizeOptional(source)?.lowercased()
+            // Fork: Claude also reports a start after a compaction, often in the
+            // middle of a turn, so that start keeps the session's recorded state.
+            let isCompaction = normalizedSource == "compact"
             let replacesCurrentOwner = active?.sessionId != normalizedSessionId
             let acceptsReplacement = active?.allowsNewSessionReplacement == true
             let incomingProcessIsNewer = active
@@ -1644,7 +1647,7 @@ final class ClaudeHookSessionStore {
                 pid: pid,
                 launchCommand: launchCommand,
                 isRestorable: false,
-                agentLifecycle: .idle,
+                agentLifecycle: isCompaction ? nil : .idle, // Fork: nil keeps it.
                 hookEventName: hookEventName,
                 lastSubtitle: nil,
                 lastBody: nil,
@@ -1663,8 +1666,10 @@ final class ClaudeHookSessionStore {
             record.lastSubtitle = nil
             record.lastBody = nil
             record.lastNotificationStatus = nil
-            record.runtimeStatus = .idle
-            record.hadPendingBackgroundWorkAtStop = nil
+            if !isCompaction { // Fork: see above.
+                record.runtimeStatus = .idle
+                record.hadPendingBackgroundWorkAtStop = nil
+            }
             state.sessions[normalizedSessionId] = record
 
             for (workspaceId, activeSession) in state.activeSessionsByWorkspace
