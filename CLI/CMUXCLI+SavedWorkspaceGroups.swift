@@ -171,14 +171,19 @@ extension CMUXCLI {
     ///
     /// The variable is inherited, so in tmux or a background script it can name
     /// another tab. TTY names in the environment are inherited too, so only the
-    /// open descriptors count. Inside tmux or screen nothing is confirmed: a
-    /// shell there can report its TTY to the app for the tab that has focus.
+    /// open descriptors count. A background job shares its tab's TTY, so this
+    /// command must also be in the TTY's foreground process group. Inside tmux,
+    /// screen or Zellij nothing is confirmed: a shell there can report its TTY to
+    /// the app for the tab that has focus.
     private func confirmedCallerSurfaceId(client: SocketClient) -> String? {
         let environment = ProcessInfo.processInfo.environment
         guard let surfaceId = normalizedHandleValue(environment["CMUX_SURFACE_ID"]),
               normalizedHandleValue(environment["TMUX"]) == nil,
               normalizedHandleValue(environment["STY"]) == nil,
-              let ttyName = resolveCallerDescriptorTTYName(),
+              normalizedHandleValue(environment["ZELLIJ"]) == nil,
+              let descriptor = [STDIN_FILENO, STDOUT_FILENO, STDERR_FILENO].first(where: { ttyname($0) != nil }),
+              tcgetpgrp(descriptor) == getpgrp(),
+              let ttyName = normalizedTTYName(ttyname(descriptor).map { String(cString: $0) }),
               let binding = uniqueCallerTerminalBindingByTTY(ttyName: ttyName, client: client),
               binding.surfaceId.caseInsensitiveCompare(surfaceId) == .orderedSame else { return nil }
         return surfaceId

@@ -139,7 +139,7 @@ Use a stable `--idempotency-key` (or `--external-id`) when more than one control
 
 `close` saves the group and closes it. It never shows a dialog. If work would stop or a workspace can't be saved, it lists each one, closes nothing and exits with an error. `--force` closes the group anyway.
 
-You can run `close` in a terminal of the group itself. The command does not count as work in its own tab, unless that tab has a tracked agent. An agent that closes its own group is in the middle of a task, so its tab is listed like any other. The CLI makes this exception only when its own TTY confirms that it runs in the tab that `CMUX_SURFACE_ID` names, so inside tmux or screen, or without a terminal, `close` lists that tab as usual. The terminal closes with the group, so you do not see the command's result. `cmux workspace-group saved` shows it.
+You can run `close` in a terminal of the group itself. The command does not count as work in its own tab, unless that tab has a tracked agent. An agent that closes its own group is in the middle of a task, so its tab is listed like any other. The CLI makes this exception only when its own TTY confirms that it runs in the tab that `CMUX_SURFACE_ID` names, so inside tmux, screen or Zellij, in a background job, or without a terminal, `close` lists that tab as usual. The terminal closes with the group, so you do not see the command's result. `cmux workspace-group saved` shows it.
 
 `saved` lists the saved groups with their IDs, newest first. `<saved-group>` is one of those IDs, or the group's whole name in any case. If two saved groups share the name, the command lists their IDs and changes nothing. A group that can't be read can still be deleted by its ID.
 

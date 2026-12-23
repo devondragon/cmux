@@ -6,15 +6,17 @@ import Testing
 @Suite(.serialized)
 struct CLISavedWorkspaceGroupTests {
     enum UnconfirmedCaller: CaseIterable {
-        case otherTab, unknownTTY, sharedTTY, tmux, screen, inheritedTTYName
-        case noTTY, noSurfaceId, failedLookup, lookupTimeout
+        case otherTab, unknownTTY, sharedTTY, tmux, screen, zellij, inheritedTTYName
+        case background, noTTY, noSurfaceId, failedLookup, lookupTimeout
     }
 
-    /// A terminal for the CLI's standard input.
+    /// A terminal for the CLI, which becomes its controlling terminal.
     private final class PseudoTerminal {
-        let input: FileHandle
-        let name: String
+        let path: String
+        var name: String { URL(fileURLWithPath: path).lastPathComponent }
         private let controller: FileHandle
+        /// Keeps the terminal open until the CLI has it.
+        private let input: FileHandle
 
         init() throws {
             var (controllerFD, inputFD): (Int32, Int32) = (-1, -1)
@@ -23,7 +25,48 @@ struct CLISavedWorkspaceGroupTests {
             }
             controller = FileHandle(fileDescriptor: controllerFD, closeOnDealloc: true)
             input = FileHandle(fileDescriptor: inputFD, closeOnDealloc: true)
-            name = URL(fileURLWithPath: String(cString: try #require(ttyname(inputFD)))).lastPathComponent
+            path = String(cString: try #require(ttyname(inputFD)))
+        }
+
+        /// Runs a command in a new session on this terminal, in the foreground or as
+        /// a script's background job, and returns its exit status.
+        func run(
+            _ command: [String], inBackground: Bool, environment: [String: String],
+            output: FileHandle, errors: FileHandle
+        ) async throws -> Int32 {
+            // The first terminal that a session leader opens becomes its controlling
+            // terminal. With job control, a background job gets its own process group.
+            // The shell reports the end of that job, so only the CLI keeps the error output.
+            let script = inBackground
+                ? #"exec <"$0" 3>&2 2>/dev/null; set -m; "$@" 2>&3 3>&- & wait $!"#
+                : #"exec "$@" <"$0""#
+            let command = ["/bin/sh", "-c", script, path] + command
+            var actions: posix_spawn_file_actions_t?
+            var attributes: posix_spawnattr_t?
+            posix_spawn_file_actions_init(&actions)
+            posix_spawnattr_init(&attributes)
+            defer {
+                posix_spawn_file_actions_destroy(&actions)
+                posix_spawnattr_destroy(&attributes)
+            }
+            posix_spawnattr_setflags(&attributes, Int16(POSIX_SPAWN_SETSID | POSIX_SPAWN_CLOEXEC_DEFAULT))
+            posix_spawn_file_actions_adddup2(&actions, output.fileDescriptor, STDOUT_FILENO)
+            posix_spawn_file_actions_adddup2(&actions, errors.fileDescriptor, STDERR_FILENO)
+            var arguments = command.map { strdup($0) } + [nil]
+            var variables = environment.map { strdup("\($0.key)=\($0.value)") } + [nil]
+            defer { (arguments + variables).forEach { free($0) } }
+            var processID: pid_t = 0
+            let code = posix_spawn(&processID, command[0], &actions, &attributes, &arguments, &variables)
+            guard code == 0 else { throw POSIXError(POSIXErrorCode(rawValue: code) ?? .EIO) }
+            let spawned = processID
+            return await withCheckedContinuation { continuation in
+                DispatchQueue.global().async {
+                    var status: Int32 = 0
+                    while waitpid(spawned, &status, 0) == -1, errno == EINTR {}
+                    // The exit code, or a value no command returns if a signal ended it.
+                    continuation.resume(returning: status & 0x7f == 0 ? (status >> 8) & 0xff : -1)
+                }
+            }
         }
     }
 
@@ -124,9 +167,10 @@ struct CLISavedWorkspaceGroupTests {
             terminals = Self.terminals([(terminal.name, Self.surfaceId), (terminal.name, Self.groupId)])
         case .tmux: environment["TMUX"] = "/tmp/tmux-501/default,1,0"
         case .screen: environment["STY"] = "1.ttys001.host"
+        case .zellij: environment["ZELLIJ"] = "0"
         case .inheritedTTYName:
             for key in ["TTY", "SSH_TTY", "CMUX_TTY_NAME", "CMUX_CLI_TTY_NAME"] { environment[key] = terminal.name }
-        case .noTTY: break
+        case .background, .noTTY: break
         case .noSurfaceId: environment = [:]
         case .failedLookup: terminals = #"{"ok":false,"error":{"code":"internal_error","message":"No."}}"#
         case .lookupTimeout:
@@ -137,7 +181,8 @@ struct CLISavedWorkspaceGroupTests {
 
         let run = try await run(
             ["close", "workspace_group:1"], replyJSON: #"{"ok":true,"result":{}}"#, environment: environment,
-            terminal: usesTerminal ? terminal : nil, terminalsJSON: terminals
+            terminal: usesTerminal ? terminal : nil, inBackground: example == .background,
+            terminalsJSON: terminals
         )
 
         #expect(try run.params(of: "workspace.group.close")["caller_surface_id"] == nil)
@@ -424,7 +469,7 @@ struct CLISavedWorkspaceGroupTests {
 
     private func run(
         _ arguments: [String], replyJSON: String, environment extra: [String: String],
-        terminal: PseudoTerminal? = nil, terminalsJSON: String = Self.terminals([])
+        terminal: PseudoTerminal? = nil, inBackground: Bool = false, terminalsJSON: String = Self.terminals([])
     ) async throws -> Run {
         let suffix = UUID().uuidString.replacingOccurrences(of: "-", with: "").prefix(8)
         let socketPath = URL(fileURLWithPath: NSTemporaryDirectory())
@@ -435,32 +480,28 @@ struct CLISavedWorkspaceGroupTests {
         let requestTask = server.start()
 
         var environment = ProcessInfo.processInfo.environment.filter {
-            !$0.key.hasPrefix("CMUX_") && !["TMUX", "STY", "TTY", "SSH_TTY"].contains($0.key)
+            !$0.key.hasPrefix("CMUX_") && !["TMUX", "STY", "ZELLIJ", "TTY", "SSH_TTY"].contains($0.key)
         }
         environment["CMUX_SOCKET_PATH"] = socketPath
         environment["CMUX_CLI_SENTRY_DISABLED"] = "1"
         environment["CMUXTERM_CLI_RESPONSE_TIMEOUT_SEC"] = "2"
         environment.merge(extra) { _, new in new }
 
-        let process = Process()
         let output = Pipe()
         let errors = Pipe()
-        process.executableURL = URL(
-            fileURLWithPath: try BundledCLITestSupport.bundledCLIPath(for: BundleToken.self)
-        )
-        process.arguments = ["workspace-group"] + arguments
-        process.environment = environment
-        process.standardInput = terminal?.input ?? FileHandle.nullDevice
-        process.standardOutput = output
-        process.standardError = errors
-        let status: Int32 = try await withCheckedThrowingContinuation { continuation in
-            process.terminationHandler = { continuation.resume(returning: $0.terminationStatus) }
-            do {
-                try process.run()
-            } catch {
-                process.terminationHandler = nil
-                continuation.resume(throwing: error)
-            }
+        let command = [try BundledCLITestSupport.bundledCLIPath(for: BundleToken.self), "workspace-group"] + arguments
+        let status: Int32
+        if let terminal {
+            status = try await terminal.run(
+                command, inBackground: inBackground, environment: environment,
+                output: output.fileHandleForWriting, errors: errors.fileHandleForWriting
+            )
+            try output.fileHandleForWriting.close()
+            try errors.fileHandleForWriting.close()
+        } else {
+            status = try await Self.runWithoutTerminal(
+                command, environment: environment, output: output, errors: errors
+            )
         }
         let line = await requestTask.value
         return Run(
@@ -471,6 +512,27 @@ struct CLISavedWorkspaceGroupTests {
             output: String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self),
             errors: String(decoding: errors.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
         )
+    }
+
+    private static func runWithoutTerminal(
+        _ command: [String], environment: [String: String], output: Pipe, errors: Pipe
+    ) async throws -> Int32 {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: command[0])
+        process.arguments = Array(command.dropFirst())
+        process.environment = environment
+        process.standardInput = FileHandle.nullDevice
+        process.standardOutput = output
+        process.standardError = errors
+        return try await withCheckedThrowingContinuation { continuation in
+            process.terminationHandler = { continuation.resume(returning: $0.terminationStatus) }
+            do {
+                try process.run()
+            } catch {
+                process.terminationHandler = nil
+                continuation.resume(throwing: error)
+            }
+        }
     }
 
     private final class BundleToken {}
