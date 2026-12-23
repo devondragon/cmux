@@ -1007,11 +1007,13 @@ struct cmuxApp: App {
 
                 // Fork: saved workspace groups.
                 Button(String(localized: "menu.file.closeAndSaveWorkspaceGroup", defaultValue: "Close and Save Workspace Group")) {
-                    AppDelegate.shared?.closeAndSaveSelectedWorkspaceGroup(
+                    if AppDelegate.shared?.closeAndSaveSelectedWorkspaceGroup(
                         preferredWindow: NSApp.keyWindow ?? NSApp.mainWindow
-                    )
+                    ) != true { NSSound.beep() }
                 }
-                .disabled(activeTabManager.selectedWorkspace?.groupId == nil)
+                .disabled(AppDelegate.shared?.canCloseAndSaveSelectedWorkspaceGroup(
+                    preferredWindow: NSApp.keyWindow ?? NSApp.mainWindow
+                ) != true)
 
                 Menu(String(localized: "commandPalette.switcher.workspaceLabel", defaultValue: "Workspace")) {
                     workspaceCommandMenuContent(manager: activeTabManager)

@@ -655014,55 +655014,55 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "One window can't hold that many workspaces. The limit is %@. Everything is still saved. Open fewer groups at once, or choose New Window."
+            "value": "One window can't hold that many workspaces. The limit is %@. Everything is still saved. Close some workspaces in that window or open fewer groups at once. A group that isn't open yet can also open in a new window."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "So viele Arbeitsbereiche passen nicht in ein Fenster. Die Obergrenze ist %@. Alles ist weiterhin gespeichert. Öffnen Sie weniger Gruppen gleichzeitig oder wählen Sie „Neues Fenster“."
+            "value": "So viele Arbeitsbereiche passen nicht in ein Fenster. Die Obergrenze ist %@. Alles ist weiterhin gespeichert. Schließen Sie einige Arbeitsbereiche in diesem Fenster oder öffnen Sie weniger Gruppen gleichzeitig. Eine Gruppe, die noch nicht geöffnet ist, können Sie auch in einem neuen Fenster öffnen."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Une fenêtre ne peut pas contenir autant d’espaces de travail. La limite est de %@. Tout est encore enregistré. Ouvrez moins de groupes à la fois ou choisissez « Nouvelle fenêtre »."
+            "value": "Une fenêtre ne peut pas contenir autant d’espaces de travail. La limite est de %@. Tout est encore enregistré. Fermez des espaces de travail dans cette fenêtre ou ouvrez moins de groupes à la fois. Un groupe qui n’est pas encore ouvert peut aussi s’ouvrir dans une nouvelle fenêtre."
           }
         },
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "لا تتسع نافذة واحدة لهذا العدد من مساحات العمل. الحد الأقصى هو %@. كل شيء ما زال محفوظًا. افتح مجموعات أقل في المرة الواحدة، أو اختر «نافذة جديدة»."
+            "value": "لا تتسع نافذة واحدة لهذا العدد من مساحات العمل. الحد الأقصى هو %@. كل شيء ما زال محفوظًا. أغلق بعض مساحات العمل في تلك النافذة أو افتح مجموعات أقل في المرة الواحدة. يمكنك أيضًا فتح المجموعة في نافذة جديدة إذا لم تكن مفتوحة بعد."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Una ventana no puede contener tantos espacios de trabajo. El límite es %@. Todo sigue guardado. Abre menos grupos a la vez o elige «Ventana nueva»."
+            "value": "Una ventana no puede contener tantos espacios de trabajo. El límite es %@. Todo sigue guardado. Cierra algunos espacios de trabajo en esa ventana o abre menos grupos a la vez. Un grupo que aún no está abierto también se puede abrir en una ventana nueva."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "一個視窗無法容納這麼多工作區。上限為 %@ 個。所有內容仍已儲存。請一次開啟較少群組，或選擇「新視窗」。"
+            "value": "一個視窗無法容納這麼多工作區。上限為 %@ 個。所有內容仍已儲存。請關閉該視窗中的部分工作區，或一次開啟較少群組。尚未開啟的群組也可以在新視窗中開啟。"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "一个窗口无法容纳这么多工作区。上限为 %@ 个。所有内容仍已保存。请一次打开较少的分组，或选择“新窗口”。"
+            "value": "一个窗口无法容纳这么多工作区。上限为 %@ 个。所有内容仍已保存。请关闭该窗口中的部分工作区，或一次打开较少的分组。尚未打开的分组也可以在新窗口中打开。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "윈도우 하나에 이렇게 많은 작업 공간을 넣을 수 없습니다. 최대 개수는 %@개입니다. 모든 항목은 그대로 저장되어 있습니다. 한 번에 여는 그룹 수를 줄이거나 “새로운 윈도우”를 선택하세요."
+            "value": "윈도우 하나에 이렇게 많은 작업 공간을 넣을 수 없습니다. 최대 개수는 %@개입니다. 모든 항목은 그대로 저장되어 있습니다. 해당 윈도우에서 일부 작업 공간을 닫거나 한 번에 여는 그룹 수를 줄이세요. 아직 열려 있지 않은 그룹은 새로운 윈도우에서 열 수도 있습니다."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "1つのウインドウにこれほど多くのワークスペースは入りません。上限は%@個です。すべて保存されたままです。一度に開くグループを減らすか、「新規ウインドウ」を選択してください。"
+            "value": "1つのウインドウにこれほど多くのワークスペースは入りません。上限は%@個です。すべて保存されたままです。そのウインドウのワークスペースをいくつか閉じるか、一度に開くグループを減らしてください。まだ開いていないグループは、新規ウインドウで開くこともできます。"
           }
         }
       }
@@ -656017,55 +656017,55 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The folder that holds them couldn't be read. Nothing was deleted. Close this window and open it again to retry.\n\n%@"
+            "value": "The folder that holds them couldn't be read. This error didn't change any saved group. Close this window and open it again to retry.\n\n%@"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Der Ordner mit den Gruppen konnte nicht gelesen werden. Es wurde nichts gelöscht. Schließen Sie dieses Fenster und öffnen Sie es erneut, um es noch einmal zu versuchen.\n\n%@"
+            "value": "Der Ordner mit den Gruppen konnte nicht gelesen werden. Dieser Fehler hat keine gespeicherte Gruppe verändert. Schließen Sie dieses Fenster und öffnen Sie es erneut, um es noch einmal zu versuchen.\n\n%@"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Le dossier qui les contient n’a pas pu être lu. Rien n’a été supprimé. Fermez cette fenêtre, puis rouvrez-la pour réessayer.\n\n%@"
+            "value": "Le dossier qui les contient n’a pas pu être lu. Cette erreur n’a modifié aucun groupe enregistré. Fermez cette fenêtre, puis rouvrez-la pour réessayer.\n\n%@"
           }
         },
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "تعذرت قراءة المجلد الذي يحتوي عليها. لم يُحذف أي شيء. أغلق هذه النافذة وافتحها من جديد لإعادة المحاولة.\n\n%@"
+            "value": "تعذرت قراءة المجلد الذي يحتوي عليها. لم يغيّر هذا الخطأ أي مجموعة محفوظة. أغلق هذه النافذة وافتحها من جديد لإعادة المحاولة.\n\n%@"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "No se pudo leer la carpeta que los contiene. No se eliminó nada. Cierra esta ventana y vuelve a abrirla para intentarlo de nuevo.\n\n%@"
+            "value": "No se pudo leer la carpeta que los contiene. Este error no cambió ningún grupo guardado. Cierra esta ventana y vuelve a abrirla para intentarlo de nuevo.\n\n%@"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "無法讀取存放這些群組的資料夾。沒有刪除任何項目。請關閉此視窗再重新開啟，即可重試。\n\n%@"
+            "value": "無法讀取存放這些群組的資料夾。此錯誤未變更任何已儲存的群組。請關閉此視窗再重新開啟，即可重試。\n\n%@"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "无法读取存放这些分组的文件夹。未删除任何内容。请关闭此窗口再重新打开以重试。\n\n%@"
+            "value": "无法读取存放这些分组的文件夹。此错误未更改任何已保存的分组。请关闭此窗口再重新打开以重试。\n\n%@"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "그룹이 저장된 폴더를 읽을 수 없습니다. 아무것도 삭제되지 않았습니다. 이 윈도우를 닫았다가 다시 열어 재시도하세요.\n\n%@"
+            "value": "그룹이 저장된 폴더를 읽을 수 없습니다. 이 오류로 변경된 저장된 그룹은 없습니다. 이 윈도우를 닫았다가 다시 열어 재시도하세요.\n\n%@"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "グループが入っているフォルダを読み取れませんでした。何も削除されていません。このウインドウを閉じてから開き直すと、もう一度試せます。\n\n%@"
+            "value": "グループが入っているフォルダを読み取れませんでした。このエラーによって保存したグループが変更されることはありません。このウインドウを閉じてから開き直すと、もう一度試せます。\n\n%@"
           }
         }
       }
@@ -656658,6 +656658,183 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "savedWorkspaceGroups.open.stillListed.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "\"%@\" is still in the saved list"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@“ ist noch in der Liste der gespeicherten Gruppen"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "« %@ » est toujours dans la liste des groupes enregistrés"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ما زالت «%@» في قائمة المجموعات المحفوظة"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«%@» sigue en la lista de grupos guardados"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「%@」仍在已儲存的群組列表中"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@”仍在已保存的分组列表中"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@”이(가) 아직 저장된 그룹 목록에 있습니다"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「%@」はまだ保存したグループのリストにあります"
+          }
+        }
+      }
+    },
+    "savedWorkspaceGroups.open.severalStillListed.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Some groups are still in the saved list"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einige Gruppen sind noch in der Liste der gespeicherten Gruppen"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Certains groupes sont toujours dans la liste des groupes enregistrés"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ما زالت بعض المجموعات في قائمة المجموعات المحفوظة"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Algunos grupos siguen en la lista de grupos guardados"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "部分群組仍在已儲存的群組列表中"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "部分分组仍在已保存的分组列表中"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "일부 그룹이 아직 저장된 그룹 목록에 있습니다"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一部のグループはまだ保存したグループのリストにあります"
+          }
+        }
+      }
+    },
+    "savedWorkspaceGroups.open.stillListed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "\"%@\" is open, but it is still in the saved list. Opening it again adds nothing twice."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@“ ist geöffnet, steht aber noch in der Liste der gespeicherten Gruppen. Wenn Sie die Gruppe erneut öffnen, wird nichts doppelt hinzugefügt."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "« %@ » est ouvert, mais se trouve toujours dans la liste des groupes enregistrés. Si vous l’ouvrez à nouveau, rien ne sera ajouté en double."
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«%@» مفتوحة، لكنها ما زالت في قائمة المجموعات المحفوظة. لن يؤدي فتحها مرة أخرى إلى إضافة أي شيء مرتين."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«%@» está abierto, pero sigue en la lista de grupos guardados. Si lo abres de nuevo, no se añadirá nada por duplicado."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「%@」已開啟，但仍在已儲存的群組列表中。再次開啟不會重複加入任何項目。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@”已打开，但仍在已保存的分组列表中。再次打开不会重复添加任何内容。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@”이(가) 열려 있지만 아직 저장된 그룹 목록에 있습니다. 다시 열어도 중복으로 추가되는 항목은 없습니다."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「%@」は開いていますが、まだ保存したグループのリストにあります。もう一度開いても、同じものが重複して追加されることはありません。"
           }
         }
       }

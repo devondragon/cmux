@@ -8,6 +8,11 @@ extension AppDelegate {
         Task { await savedWorkspaceGroupCloseFlow.run(groupId: groupId, in: manager, window: window) }
     }
 
+    /// Whether ``closeAndSaveSelectedWorkspaceGroup(preferredWindow:)`` has a group to close.
+    func canCloseAndSaveSelectedWorkspaceGroup(preferredWindow: NSWindow?) -> Bool {
+        savedWorkspaceGroupTarget(preferredWindow: preferredWindow)?.selectedWorkspace?.groupId != nil
+    }
+
     /// Closes the selected workspace's group into a saved copy.
     ///
     /// - Returns: `false` when the selected workspace is not in a group.

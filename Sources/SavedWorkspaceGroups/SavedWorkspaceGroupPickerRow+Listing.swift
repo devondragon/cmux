@@ -5,7 +5,8 @@ extension SavedWorkspaceGroupPickerRow {
     /// Describes a saved group for the picker.
     ///
     /// The date is a weekday for the last 7 calendar days, today included, and
-    /// a month and day otherwise.
+    /// a month and day otherwise. A group closed a year ago or more also shows
+    /// the year.
     init(listing: SavedWorkspaceGroupListing, now: Date, calendar: Calendar, locale: Locale) {
         self.init(
             id: listing.id,
@@ -19,14 +20,16 @@ extension SavedWorkspaceGroupPickerRow {
         // The store's value for a file without a modification date.
         guard date != .distantPast else { return nil }
         let style = Date.FormatStyle(locale: locale, calendar: calendar, timeZone: calendar.timeZone)
-        let days = calendar.dateComponents(
-            [.day], from: calendar.startOfDay(for: date), to: calendar.startOfDay(for: now)
-        ).day ?? 0
+        let closedDay = calendar.startOfDay(for: date)
+        let today = calendar.startOfDay(for: now)
+        let days = calendar.dateComponents([.day], from: closedDay, to: today).day ?? 0
+        let years = calendar.dateComponents([.year], from: closedDay, to: today).year ?? 0
         if (0..<7).contains(days) {
             let weekday = date.formatted(style.weekday(.wide))
             return String(localized: "savedWorkspaceGroups.picker.closedWeekday", defaultValue: "Closed \(weekday)")
         }
-        let day = date.formatted(style.month(.wide).day())
+        let monthAndDay = style.month(.wide).day()
+        let day = date.formatted(years > 0 ? monthAndDay.year() : monthAndDay)
         return String(localized: "savedWorkspaceGroups.picker.closedDate", defaultValue: "Closed \(day)")
     }
 }

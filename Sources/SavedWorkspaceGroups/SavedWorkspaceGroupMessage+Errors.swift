@@ -51,7 +51,7 @@ extension SavedWorkspaceGroupMessage {
             let limit = limit.formatted()
             text = String(
                 localized: "savedWorkspaceGroups.open.error.tooMany",
-                defaultValue: "One window can't hold that many workspaces. The limit is \(limit). Everything is still saved. Open fewer groups at once, or choose New Window."
+                defaultValue: "One window can't hold that many workspaces. The limit is \(limit). Everything is still saved. Close some workspaces in that window or open fewer groups at once. A group that isn't open yet can also open in a new window."
             )
         case .alreadyInProgress:
             text = Self.inProgressText
@@ -100,7 +100,7 @@ extension SavedWorkspaceGroupMessage {
         )
         text = String(
             localized: "savedWorkspaceGroups.list.error.text",
-            defaultValue: "The folder that holds them couldn't be read. Nothing was deleted. Close this window and open it again to retry.\n\n\(reason)"
+            defaultValue: "The folder that holds them couldn't be read. This error didn't change any saved group. Close this window and open it again to retry.\n\n\(reason)"
         )
     }
 

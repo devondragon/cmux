@@ -32,7 +32,7 @@ UILab.main {
         ("error", [], """
         The saved groups can't be shown
 
-        The folder that holds them couldn't be read. Nothing was deleted. Close this window and open it again to retry.
+        The folder that holds them couldn't be read. This error didn't change any saved group. Close this window and open it again to retry.
 
         You don't have permission to view it.
         """, [], 660),

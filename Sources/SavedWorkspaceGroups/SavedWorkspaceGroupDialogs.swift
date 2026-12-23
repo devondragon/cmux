@@ -111,8 +111,6 @@ struct SavedWorkspaceGroupDialogs: SavedWorkspaceGroupPrompting {
             return alert.runModal()
         }
         content.apply(to: alert, presentingWindow: host)
-        return await withCheckedContinuation { continuation in
-            alert.beginSheetModal(for: host) { continuation.resume(returning: $0) }
-        }
+        return await SavedWorkspaceGroupSheet(alert: alert, host: host).run()
     }
 }

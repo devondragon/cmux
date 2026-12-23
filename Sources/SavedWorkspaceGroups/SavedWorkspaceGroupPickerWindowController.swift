@@ -10,6 +10,12 @@ final class SavedWorkspaceGroupPickerWindowController: ReleasingWindowController
     /// The window that Current Window means. It can close while the picker is open.
     private weak var target: TabManager?
 
+    /// Where Current Window opens groups. The controller falls back to a new
+    /// window when this one has closed.
+    var currentWindow: SavedWorkspaceGroupDestination {
+        target.map { .window($0) } ?? .newWindow
+    }
+
     init(controller: SavedWorkspaceGroupController, prompts: any SavedWorkspaceGroupPrompting) {
         self.controller = controller
         self.prompts = prompts
@@ -48,7 +54,7 @@ final class SavedWorkspaceGroupPickerWindowController: ReleasingWindowController
         window.contentView = NSHostingView(rootView: SavedWorkspaceGroupPickerRootView(
             model: model,
             onCancel: { [weak window] in window?.close() },
-            currentWindow: { [weak self] in self?.target.map { .window($0) } ?? .newWindow }
+            currentWindow: { [weak self] in self?.currentWindow ?? .newWindow }
         ))
         AppDelegate.shared?.applyWindowDecorations(to: window)
         self.model = model

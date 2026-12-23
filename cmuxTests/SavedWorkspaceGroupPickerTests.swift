@@ -203,6 +203,9 @@ final class SavedWorkspaceGroupPickerTests {
         (6, "Closed Wednesday"),
         (7, "Closed December 15"),
         (40, "Closed November 12"),
+        (364, "Closed December 23"),
+        (365, "Closed December 22, 2025"),
+        (366, "Closed December 21, 2025"),
         (-1, "Closed December 23"),
     ])
     func closedDate(daysAgo: Int, expected: String) async throws {
@@ -317,11 +320,34 @@ final class SavedWorkspaceGroupPickerTests {
             openResult: .init(openedGroupIds: [first, second], missingWorkspaceTitles: [], keptGroupIds: []),
             requested: names
         ) == nil)
-        // Only the saved copy stayed behind, and the group is open.
-        #expect(SavedWorkspaceGroupMessage(
+    }
+
+    @Test func openResultNamesOpenGroupsThatAreStillSaved() throws {
+        let (first, second) = (UUID(), UUID())
+        let names = [(id: first, name: "One"), (id: second, name: "Two")]
+        let one = try #require(SavedWorkspaceGroupMessage(
             openResult: .init(openedGroupIds: [first, second], missingWorkspaceTitles: [], keptGroupIds: [second]),
             requested: names
-        ) == nil)
+        ))
+        #expect(one.title == "\"Two\" is still in the saved list")
+        #expect(one.text == "\"Two\" is open, but it is still in the saved list. Opening it again adds nothing twice.")
+
+        let both = try #require(SavedWorkspaceGroupMessage(
+            openResult: .init(openedGroupIds: [first, second], missingWorkspaceTitles: [], keptGroupIds: [first, second]),
+            requested: names
+        ))
+        #expect(both.title == "Some groups are still in the saved list")
+        #expect(both.text.contains("\"One\" is open"))
+        #expect(both.text.contains("\"Two\" is open"))
+
+        // A failure decides the title, and everything is in the one message.
+        let mixed = try #require(SavedWorkspaceGroupMessage(
+            openResult: .init(openedGroupIds: [first], missingWorkspaceTitles: [], keptGroupIds: [first, second]),
+            requested: names
+        ))
+        #expect(mixed.title == "\"Two\" didn't open")
+        #expect(mixed.text.contains("\"One\" is open"))
+        #expect(mixed.text.contains("\"Two\" are already open outside the group"))
     }
 
     @Test func openResultNamesEverythingThatDidNotOpenInOneMessage() throws {
@@ -500,7 +526,88 @@ final class SavedWorkspaceGroupPickerTests {
         #expect(host.openedWindows.count == 1)
     }
 
+    @Test func currentWindowOpensANewWindowWhenThatWindowHasClosed() async throws {
+        let id = try await save("Group", daysAgo: 1)
+        let target = makeWindow(workspaces: 1)
+        let picker = SavedWorkspaceGroupPickerWindowController(controller: controller, prompts: prompts)
+        await picker.show(target: target).value
+        defer { picker.window?.close() }
+        let model = try #require(picker.model)
+        // Another window stays, so this one can go.
+        _ = host.addManager()
+        #expect(host.closeWindow(owning: target))
+
+        await model.open(in: picker.currentWindow)
+
+        #expect(host.openedWindows.map { $0.tabManager.workspaceGroups?.map(\.id) } == [[id]])
+        #expect(!target.workspaceGroups.contains { $0.id == id })
+        #expect(prompts.messages.isEmpty)
+        #expect(picker.window == nil)
+    }
+
+    @Test func dialogAnswersFromItsSheet() async throws {
+        let window = makeSheetHost()
+        defer { window.close() }
+        var answer: Bool?
+        Task { answer = await SavedWorkspaceGroupDialogs().confirmClose(busyReview(), in: window) }
+        #expect(await eventually { window.attachedSheet != nil })
+        window.endSheet(try #require(window.attachedSheet), returnCode: .alertFirstButtonReturn)
+        #expect(await eventually { answer == true })
+    }
+
+    /// The socket and the CLI can close a window while its sheet is up.
+    @Test func dialogIsCanceledWhenItsWindowCloses() async throws {
+        let (manager, groupId, workspace) = try makeOpenGroup()
+        try startWork(in: workspace)
+        let flow = SavedWorkspaceGroupCloseFlow(controller: controller, prompts: SavedWorkspaceGroupDialogs())
+        var finished = 0
+        for round in 1...2 {
+            let window = makeSheetHost()
+            Task {
+                await flow.run(groupId: groupId, in: manager, window: window)
+                finished += 1
+            }
+            // The second round only gets a sheet if the first one let go of the group.
+            #expect(await eventually { window.attachedSheet != nil })
+            window.close()
+            #expect(await eventually { finished == round })
+            #expect(window.attachedSheet == nil)
+        }
+        #expect(manager.tabs.count == 2)
+        #expect(try await controller.listings().isEmpty)
+    }
+
     // MARK: Entries
+
+    /// Settings, the picker and other auxiliary windows can be key while the menu is open.
+    @Test func fileMenuChecksTheWindowItActsOn() throws {
+        _ = NSApplication.shared
+        let previousAppDelegate = AppDelegate.shared
+        let app = AppDelegate()
+        defer { AppDelegate.shared = previousAppDelegate }
+        let (manager, groupId, workspace) = try makeOpenGroup()
+        manager.selectWorkspace(workspace)
+        let id = UUID()
+        let window = makeSheetHost()
+        window.identifier = NSUserInterfaceItemIdentifier("cmux.main.\(id.uuidString)")
+        app.registerMainWindow(
+            window, windowId: id, tabManager: manager, sidebarState: SidebarState(),
+            sidebarSelectionState: SidebarSelectionState(), fileExplorerState: FileExplorerState()
+        )
+        let auxiliary = makeSheetHost()
+        defer {
+            app.unregisterMainWindowContextForTesting(windowId: id)
+            window.close()
+            auxiliary.close()
+        }
+
+        #expect(app.canCloseAndSaveSelectedWorkspaceGroup(preferredWindow: window))
+        #expect(app.canCloseAndSaveSelectedWorkspaceGroup(preferredWindow: auxiliary))
+
+        manager.ungroupWorkspaceGroup(groupId: groupId)
+        #expect(!app.canCloseAndSaveSelectedWorkspaceGroup(preferredWindow: auxiliary))
+        #expect(!app.closeAndSaveSelectedWorkspaceGroup(preferredWindow: auxiliary))
+    }
 
     @Test func shortcutHasNoDefaultKeyAndIsListedInSettings() throws {
         let action = KeyboardShortcutSettings.Action.openSavedWorkspaceGroup
@@ -537,6 +644,24 @@ final class SavedWorkspaceGroupPickerTests {
         return SavedWorkspaceGroupPickerModel(
             controller: controller, prompts: prompts,
             now: { now }, calendar: calendar, locale: Locale(identifier: "en_US")
+        )
+    }
+
+    private func makeSheetHost() -> NSWindow {
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 500, height: 320),
+            styleMask: [.titled, .closable], backing: .buffered, defer: false
+        )
+        window.isReleasedWhenClosed = false
+        window.orderFront(nil)
+        return window
+    }
+
+    private func busyReview() -> SavedWorkspaceGroupCloseReview {
+        SavedWorkspaceGroupCloseReview(
+            groupId: UUID(), groupName: "Group", workspaceCount: 1,
+            busy: [.init(workspaceId: UUID(), panelId: UUID(), workspaceTitle: "API", tabTitle: "make run")],
+            unsavable: []
         )
     }
 
