@@ -132,14 +132,20 @@ final class SavedWorkspaceGroupController {
         try await SavedWorkspaceGroupError.wrappingStoreErrors { try await store.list() }
     }
 
+    /// Whether a group is saved under this id, even if its file cannot be read.
+    func isSaved(id: UUID) async -> Bool {
+        await store.contains(id: id)
+    }
+
     /// Deletes a saved group for good.
     ///
+    /// - Parameter revision: The version the user agreed to delete, or `nil` for whatever is saved.
     /// - Throws: ``SavedWorkspaceGroupError``.
-    func delete(id: UUID) async throws {
+    func delete(id: UUID, revision: SavedWorkspaceGroupRevision? = nil) async throws {
         guard groupsInProgress.insert(id).inserted else {
             throw SavedWorkspaceGroupError.alreadyInProgress
         }
         defer { groupsInProgress.remove(id) }
-        try await SavedWorkspaceGroupError.wrappingStoreErrors { try await store.delete(id: id) }
+        try await SavedWorkspaceGroupError.wrappingStoreErrors { try await store.delete(id: id, revision: revision) }
     }
 }

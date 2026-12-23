@@ -8,17 +8,10 @@ struct CLIWorkspaceGroupSafetyMockServer: Sendable {
     /// Fork: a JSON object with the reply's `ok` and `result` or `error`, instead of the built-in ones.
     /// An empty string never replies and waits for the CLI to give up.
     private let replyJSON: String?
-    /// Fork: the reply to a `debug.terminals` lookup, in the same form. The
-    /// lookup is not returned, and an empty string never answers it.
-    private let terminalsJSON: String
 
-    init(
-        socketPath: String, replyJSON: String? = nil,
-        terminalsJSON: String = #"{"ok":true,"result":{"terminals":[]}}"#
-    ) throws {
+    init(socketPath: String, replyJSON: String? = nil) throws {
         self.socketPath = socketPath
         self.replyJSON = replyJSON
-        self.terminalsJSON = terminalsJSON
         unlink(socketPath)
 
         let descriptor = Darwin.socket(AF_UNIX, SOCK_STREAM, 0)
@@ -43,7 +36,7 @@ struct CLIWorkspaceGroupSafetyMockServer: Sendable {
                 Darwin.bind(descriptor, socketPointer, socklen_t(MemoryLayout<sockaddr_un>.size))
             }
         }
-        guard bindResult == 0, Darwin.listen(descriptor, 2) == 0 else {
+        guard bindResult == 0, Darwin.listen(descriptor, 1) == 0 else {
             let error = Self.posixError("bind/listen")
             Darwin.close(descriptor)
             unlink(socketPath)
@@ -91,18 +84,6 @@ struct CLIWorkspaceGroupSafetyMockServer: Sendable {
             pending.append(buffer, count: count)
             guard let newline = pending.firstRange(of: Data([0x0A])) else { continue }
             let lineData = pending.subdata(in: 0..<newline.lowerBound)
-            if lineData.range(of: Data(#""debug.terminals""#.utf8)) != nil {
-                pending.removeSubrange(0..<newline.upperBound)
-                if terminalsJSON.isEmpty {
-                    // The CLI gives up on this connection and opens another.
-                    while Darwin.read(clientDescriptor, &buffer, buffer.count) > 0 {}
-                    return serveConnection()
-                }
-                guard Self.writeResponse(
-                    for: String(decoding: lineData, as: UTF8.self), replyJSON: terminalsJSON, to: clientDescriptor
-                ) else { return nil }
-                continue
-            }
             if replyJSON?.isEmpty == true {
                 while Darwin.read(clientDescriptor, &buffer, buffer.count) > 0 {}
                 return String(data: lineData, encoding: .utf8)

@@ -12,7 +12,7 @@ public import Foundation
 /// let rows = try await store.list()
 /// let reopened = try await store.load(id: group.id)
 /// ```
-public actor SavedWorkspaceGroupStore<Snapshot: Codable & Sendable> {
+public actor SavedWorkspaceGroupStore<Snapshot: SavedWorkspaceGroupContents> {
     /// The one field read before the rest of a file, so a newer format is
     /// recognized even when its other fields no longer decode.
     private struct Header: Decodable {
@@ -55,6 +55,13 @@ public actor SavedWorkspaceGroupStore<Snapshot: Codable & Sendable> {
             .sorted { ($0.savedAt, $0.id.uuidString) > ($1.savedAt, $1.id.uuidString) }
     }
 
+    /// Returns whether the group has a file, whether or not it can be read.
+    ///
+    /// - Parameter id: The group's id.
+    public func contains(id: UUID) -> Bool {
+        FileManager.default.fileExists(atPath: fileURL(id).path)
+    }
+
     /// Reads one saved group.
     ///
     /// - Parameter id: The group's id.
@@ -91,8 +98,9 @@ public actor SavedWorkspaceGroupStore<Snapshot: Codable & Sendable> {
             throw SavedWorkspaceGroupStoreError.unreadable(id)
         }
 
-        // A copied or renamed file would otherwise show up under two ids.
-        guard group.id == id else {
+        // A copied or renamed file would otherwise show up under two ids, and
+        // contents of another group would open as that group.
+        guard group.id == id, group.snapshot.describesGroup(id) else {
             throw SavedWorkspaceGroupStoreError.unreadable(id)
         }
         return group
@@ -140,12 +148,20 @@ public actor SavedWorkspaceGroupStore<Snapshot: Codable & Sendable> {
     ///
     /// Temporary files left by an interrupted save are removed too.
     ///
-    /// - Parameter id: The group's id.
+    /// - Parameters:
+    ///   - id: The group's id.
+    ///   - revision: The version to remove, from ``SavedWorkspaceGroupListing/revision``,
+    ///     or `nil` for whatever is there.
     /// - Throws: ``SavedWorkspaceGroupStoreError/notFound(_:)`` when there is no
-    ///   file, and ``SavedWorkspaceGroupStoreError/writeFailed(_:)`` when it
-    ///   cannot be removed.
-    public func delete(id: UUID) throws {
+    ///   file, ``SavedWorkspaceGroupStoreError/changed(_:)`` when it is not
+    ///   that version, and ``SavedWorkspaceGroupStoreError/writeFailed(_:)``
+    ///   when it cannot be removed.
+    public func delete(id: UUID, revision: SavedWorkspaceGroupRevision? = nil) throws {
         removeStaleTemporaryFiles()
+        if let revision, let current = attributes(id).map(SavedWorkspaceGroupRevision.init(attributes:)),
+           current != revision {
+            throw SavedWorkspaceGroupStoreError.changed(id)
+        }
         do {
             try FileManager.default.removeItem(at: fileURL(id))
         } catch CocoaError.fileNoSuchFile {
@@ -157,6 +173,10 @@ public actor SavedWorkspaceGroupStore<Snapshot: Codable & Sendable> {
 
     private func fileURL(_ id: UUID) -> URL {
         directory.appendingPathComponent("\(id.uuidString).json", isDirectory: false)
+    }
+
+    private func attributes(_ id: UUID) -> [FileAttributeKey: Any]? {
+        try? FileManager.default.attributesOfItem(atPath: fileURL(id).path)
     }
 
     private func temporaryFileURL() -> URL {
@@ -189,22 +209,27 @@ public actor SavedWorkspaceGroupStore<Snapshot: Codable & Sendable> {
               let id = UUID(uuidString: String(fileName.dropLast(".json".count))) else {
             return nil
         }
+        // Read first: if another process replaces the file meanwhile, the row
+        // has the older revision and a delete is refused.
+        let attributes = attributes(id)
+        let revision = attributes.map(SavedWorkspaceGroupRevision.init(attributes:))
         if let group = try? load(id: id) {
             return SavedWorkspaceGroupListing(
                 id: id,
                 name: group.name,
                 workspaceCount: group.workspaceCount,
                 savedAt: group.savedAt,
-                isReadable: true
+                isReadable: true,
+                revision: revision
             )
         }
-        let attributes = try? FileManager.default.attributesOfItem(atPath: fileURL(id).path)
         return SavedWorkspaceGroupListing(
             id: id,
             name: nil,
             workspaceCount: nil,
             savedAt: attributes?[.modificationDate] as? Date ?? .distantPast,
-            isReadable: false
+            isReadable: false,
+            revision: revision
         )
     }
 

@@ -18,7 +18,8 @@ struct SavedWorkspaceGroupCloseOperation {
     /// Saves and closes the group.
     ///
     /// The user can change the group while its file is being written. The copy
-    /// is then rebuilt and written again, at most three times. A workspace that
+    /// is then rebuilt and written again, at most three times. Output that a
+    /// terminal prints meanwhile does not count as a change. A workspace that
     /// joins the group after the first write starts is not saved. It stays open,
     /// outside the group.
     ///
@@ -39,7 +40,7 @@ struct SavedWorkspaceGroupCloseOperation {
                 let agentIndex = resumeIndexes.restorableAgentIndex
                 // Nothing suspends between reading the state and building the copy.
                 let state = try currentState(
-                    agentIndex: agentIndex, closableIds: closableIds, windowMayClose: windowMayClose
+                    resumeIndexes: resumeIndexes, closableIds: closableIds, windowMayClose: windowMayClose
                 )
                 // A later round can drop members, but never adds one.
                 closableIds = Set(state.confirmation.memberWorkspaceIds)
@@ -50,7 +51,7 @@ struct SavedWorkspaceGroupCloseOperation {
 
                 // Nothing suspends between this check and closing.
                 guard try currentState(
-                    agentIndex: agentIndex, closableIds: closableIds, windowMayClose: windowMayClose
+                    resumeIndexes: resumeIndexes, closableIds: closableIds, windowMayClose: windowMayClose
                 ) == state else { continue }
                 let openStableIds = Set(manager.savedGroupMembers(of: state.confirmation).map(\.stableId))
                 // The copy can also hold workspaces of an earlier copy, which are not open.
@@ -92,7 +93,7 @@ struct SavedWorkspaceGroupCloseOperation {
     /// - Parameter closableIds: The members in the last copy, or `nil` before
     ///   the first one. Later joiners are left out of everything except the window's workspaces.
     private func currentState(
-        agentIndex: RestorableAgentSessionIndex?,
+        resumeIndexes: ProcessDetectedResumeIndexes,
         closableIds: Set<UUID>?,
         windowMayClose: Bool
     ) throws -> SavedWorkspaceGroupCloseState {
@@ -105,8 +106,13 @@ struct SavedWorkspaceGroupCloseOperation {
             // Only later joiners are left in the group.
             throw SavedWorkspaceGroupError.changedWhileSaving
         }
+        // If looking for agents took too long, the indexes hold what was known
+        // before, which can be about an earlier session.
+        let isFresh = resumeIndexes.surfaceResumeBindingIndex.isAvailable
         let review = manager.savedGroupCloseReview(
-            of: confirmation, agentIndex: agentIndex, callerPanelId: callerPanelId
+            of: confirmation,
+            agentIndex: isFresh ? resumeIndexes.restorableAgentIndex : nil,
+            callerPanelId: callerPanelId
         )
         guard review.workspaceCount == 0 || review.unsavable.count < review.workspaceCount else {
             throw SavedWorkspaceGroupError.nothingToSave
@@ -115,17 +121,27 @@ struct SavedWorkspaceGroupCloseOperation {
             throw SavedWorkspaceGroupError.needsConfirmation(review)
         }
         let members = manager.savedGroupMembers(of: confirmation)
+        let unsavableIds = Set(review.unsavable.map(\.workspaceId))
+        let savedMembers = members.filter { !unsavableIds.contains($0.id) }
+        // A snapshot leaves out the tabs past its limit without an error.
+        let tabLimit = SessionPersistencePolicy.maxPanelsPerWorkspace
+        guard savedMembers.allSatisfy({
+            $0.panels.count <= tabLimit && ($0._dockSplit?.panels.count ?? 0) <= tabLimit
+        }) else {
+            throw SavedWorkspaceGroupError.tooManyTabs(limit: tabLimit)
+        }
         return SavedWorkspaceGroupCloseState(
             group: group,
             confirmation: confirmation,
             windowWorkspaceIds: manager.tabs.map(\.id),
             panelIdsByMember: Dictionary(uniqueKeysWithValues: members.map { ($0.id, $0.savedGroupPanelIds) }),
             busyPanelIds: Set(review.busy.map(\.panelId)),
-            unsavableWorkspaceIds: Set(review.unsavable.map(\.workspaceId)),
+            unsavableWorkspaceIds: unsavableIds,
             closesWindow: windowMayClose
                 && members.count == manager.tabs.count
                 && manager.workspaceGroups.allSatisfy { $0.id == groupId }
-                && host.canCloseWindow(owning: manager)
+                && host.canCloseWindow(owning: manager),
+            contents: try manager.savedGroupContents(of: savedMembers, resumeIndexes: resumeIndexes)
         )
     }
 

@@ -1,4 +1,11 @@
+import CmuxWorkspaces
 import Foundation
+
+extension SessionWindowSnapshot: SavedWorkspaceGroupContents {
+    func describesGroup(_ id: UUID) -> Bool {
+        tabManager.workspaceGroups?.map(\.id) == [id]
+    }
+}
 
 extension SessionWindowSnapshot {
     /// Describes one window that holds several saved groups in order.

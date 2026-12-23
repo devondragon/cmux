@@ -23,6 +23,12 @@ extension SavedWorkspaceGroupMessage {
                 localized: "savedWorkspaceGroups.close.error.tooMany",
                 defaultValue: "A saved group can't have more than \(limit) workspaces, and this one would. Nothing was closed. Move some workspaces out of the group, then try again."
             )
+        case .tooManyTabs(let limit):
+            let limit = limit.formatted()
+            text = String(
+                localized: "savedWorkspaceGroups.close.error.tooManyTabs",
+                defaultValue: "A workspace in a saved group can't have more than \(limit) tabs, and one in this group does. Nothing was closed. Close some of its tabs or move them to another workspace, then try again."
+            )
         case .changedWhileSaving:
             text = String(
                 localized: "savedWorkspaceGroups.close.error.changed",
@@ -33,7 +39,7 @@ extension SavedWorkspaceGroupMessage {
                 localized: "savedWorkspaceGroups.close.error.earlierCopy",
                 defaultValue: "An earlier saved copy of this group can't be read, so nothing was closed. Choose File > Open Saved Workspace Group, delete the copy that can't be read, then try again."
             )
-        case .storage(.notFound), .storage(.writeFailed), .storage(.listFailed), nil:
+        case .storage(.notFound), .storage(.changed), .storage(.writeFailed), .storage(.listFailed), nil:
             let reason = Self.reason(for: error)
             text = String(
                 localized: "savedWorkspaceGroups.close.error.write",

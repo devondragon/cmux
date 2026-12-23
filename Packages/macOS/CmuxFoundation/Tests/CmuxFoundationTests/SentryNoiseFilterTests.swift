@@ -26,7 +26,7 @@ import Testing
     /// Fork: saved workspace groups refuse a request for these reasons.
     @Test(arguments: [
         "needs_confirmation", "ambiguous_name", "in_progress",
-        "nothing_to_save", "too_many_workspaces", "changed_while_saving",
+        "nothing_to_save", "too_many_workspaces", "too_many_tabs", "changed_while_saving",
     ])
     func dropsSavedWorkspaceGroupRefusals(code: String) {
         #expect(filter.isExpectedCLIProtocolOutcomeCode(code))

@@ -37,7 +37,10 @@ extension CMUXCLI {
         params["group_id"] = group
         params["force"] = flags.contains("--force")
         // This command makes its own terminal look busy, so say which one it is.
-        params["caller_surface_id"] = confirmedCallerSurfaceId(client: client)
+        if let caller = callerTerminal() {
+            params["caller_surface_id"] = caller.surfaceId
+            params["caller_tty"] = caller.tty
+        }
 
         let response = try sendSavedWorkspaceGroupRequest("workspace.group.close", params: params, client: client)
         if jsonOutput || args.contains("--json") {
@@ -167,15 +170,16 @@ extension CMUXCLI {
         return savedGroup
     }
 
-    /// The tab in `CMUX_SURFACE_ID`, if this command's own terminal is that tab.
+    /// The tab in `CMUX_SURFACE_ID` and this command's own terminal. The app
+    /// checks that they belong together.
     ///
     /// The variable is inherited, so in tmux or a background script it can name
     /// another tab. TTY names in the environment are inherited too, so only the
     /// open descriptors count. A background job shares its tab's TTY, so this
     /// command must also be in the TTY's foreground process group. Inside tmux,
-    /// screen or Zellij nothing is confirmed: a shell there can report its TTY to
+    /// screen or Zellij nothing is sent: a shell there can report its TTY to
     /// the app for the tab that has focus.
-    private func confirmedCallerSurfaceId(client: SocketClient) -> String? {
+    private func callerTerminal() -> (surfaceId: String, tty: String)? {
         let environment = ProcessInfo.processInfo.environment
         guard let surfaceId = normalizedHandleValue(environment["CMUX_SURFACE_ID"]),
               normalizedHandleValue(environment["TMUX"]) == nil,
@@ -183,10 +187,8 @@ extension CMUXCLI {
               normalizedHandleValue(environment["ZELLIJ"]) == nil,
               let descriptor = [STDIN_FILENO, STDOUT_FILENO, STDERR_FILENO].first(where: { ttyname($0) != nil }),
               tcgetpgrp(descriptor) == getpgrp(),
-              let ttyName = normalizedTTYName(ttyname(descriptor).map { String(cString: $0) }),
-              let binding = uniqueCallerTerminalBindingByTTY(ttyName: ttyName, client: client),
-              binding.surfaceId.caseInsensitiveCompare(surfaceId) == .orderedSame else { return nil }
-        return surfaceId
+              let tty = normalizedTTYName(ttyname(descriptor).map { String(cString: $0) }) else { return nil }
+        return (surfaceId, tty)
     }
 
     /// Sends a request. An error keeps its message, and what the terminal shows below it is added.

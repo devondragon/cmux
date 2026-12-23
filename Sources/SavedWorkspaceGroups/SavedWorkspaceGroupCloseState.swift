@@ -13,4 +13,7 @@ struct SavedWorkspaceGroupCloseState: Equatable {
     let busyPanelIds: Set<UUID>
     let unsavableWorkspaceIds: Set<UUID>
     let closesWindow: Bool
+    /// What the user can edit in the members that are saved, from
+    /// ``TabManager/savedGroupContents(of:resumeIndexes:)``.
+    let contents: Data
 }

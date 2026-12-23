@@ -13,7 +13,10 @@ struct SavedWorkspaceGroupScrollbackCheckpoint: Sendable {
     /// The queue that every other checkpoint write uses.
     let queue: DispatchQueue
 
-    /// Writes one checkpoint for each terminal that came back with scrollback.
+    /// Writes one checkpoint for each terminal that came back with scrollback,
+    /// and removes the checkpoint of each one that came back without any. A
+    /// terminal keeps its id, so a checkpoint from before the group was closed
+    /// would put its old text back after a crash.
     ///
     /// Only for workspaces that just opened. Elsewhere the restored text can be
     /// older than the terminal's last checkpoint.
@@ -28,8 +31,16 @@ struct SavedWorkspaceGroupScrollbackCheckpoint: Sendable {
                     Self.captures($0.restoredTerminalScrollbackByPanelId, panels: $0.panels, at: time)
                 } ?? [])
         }
-        guard !captures.isEmpty else { return true }
-        let batch = SessionScrollbackCheckpointWriteBatch(captures: captures, removals: [], livePanelIds: nil)
+        let terminalIds = workspaces.flatMap { workspace in
+            [workspace.panels, workspace._dockSplit?.panels ?? [:]].flatMap { panels in
+                panels.compactMap { $0.value is TerminalPanel ? $0.key : nil }
+            }
+        }
+        let batch = SessionScrollbackCheckpointWriteBatch(
+            captures: captures,
+            removals: Set(terminalIds).subtracting(captures.map(\.panelId)),
+            livePanelIds: nil
+        )
         return await withCheckedContinuation { continuation in
             queue.async { continuation.resume(returning: store.apply(batch).isEmpty) }
         }

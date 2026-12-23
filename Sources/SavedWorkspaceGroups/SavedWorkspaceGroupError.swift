@@ -6,6 +6,8 @@ enum SavedWorkspaceGroupError: Error {
     /// The group has workspaces, but none of them can be saved.
     case nothingToSave
     case tooManyWorkspaces(limit: Int)
+    /// A workspace, or its Dock, has more tabs than a snapshot holds.
+    case tooManyTabs(limit: Int)
     /// Closing would interrupt or lose something, and the caller did not confirm.
     case needsConfirmation(SavedWorkspaceGroupCloseReview)
     /// The group kept changing while it was being saved, so nothing closed.

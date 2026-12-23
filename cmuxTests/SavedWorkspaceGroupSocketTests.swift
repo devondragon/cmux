@@ -241,6 +241,9 @@ final class SavedWorkspaceGroupSocketTests {
         }
         var shell = host.windowShell(for: manager, keepingFrame: false)
         shell.tabManager.workspaces = waiting
+        shell.tabManager.workspaceGroups = [
+            SessionWorkspaceGroupSnapshot(id: groupId, name: "Earlier", isCollapsed: false),
+        ]
         try await store.save(SavedSidebarGroup(
             id: groupId, name: "Earlier", workspaceCount: waiting.count,
             savedAt: Date(timeIntervalSince1970: 0), closedItsWindow: false, snapshot: shell
@@ -589,6 +592,11 @@ final class SavedWorkspaceGroupSocketTests {
     func theCallersTTYMustBelongToItsTab(inDock: Bool) throws {
         let fixture = Fixture()
         defer { fixture.tearDown() }
+        // The fixture's window has no NSWindow, so TTY lookups find its tabs only this way.
+        let appDelegate = try #require(AppDelegate.shared)
+        let previousManager = appDelegate.tabManager
+        appDelegate.tabManager = fixture.manager
+        defer { appDelegate.tabManager = previousManager }
         let workspace = try #require(fixture.manager.tabs.first)
         let panelId = try #require(workspace.focusedPanelId)
         let pane = try #require(workspace.bonsplitController.allPaneIds.first)

@@ -25,16 +25,13 @@ struct SavedWorkspaceGroupOpenOperation {
     func run() async throws -> SavedWorkspaceGroupOpenResult {
         var copies: [SavedSidebarGroup] = []
         for id in groupIds {
-            let copy = try await SavedWorkspaceGroupError.wrappingStoreErrors { try await store.load(id: id) }
-            guard copy.snapshot.tabManager.workspaceGroups?.first?.id == id else {
-                throw SavedWorkspaceGroupError.storage(.unreadable(id))
-            }
-            copies.append(copy)
+            copies.append(try await SavedWorkspaceGroupError.wrappingStoreErrors { try await store.load(id: id) })
         }
+        let preparedWorkspaces = await prepareWorkspaces(of: copies)
 
         // Nothing suspends between reading what is open and opening the rest.
         let earlierWorkspaceIds = Set(host.liveManagers().flatMap(\.tabs).map(\.id))
-        let blankStableIds = try open(copies)
+        let blankStableIds = try open(copies, preparedWorkspaces: preparedWorkspaces)
         let opened = SavedWorkspaceGroupOpenContents(managers: host.liveManagers(), ignoring: blankStableIds)
 
         // The saved copies are the only place on disk that has the scrollback of what just opened.
@@ -71,11 +68,30 @@ struct SavedWorkspaceGroupOpenOperation {
 
     // MARK: Opening
 
+    /// Prepares every workspace of every copy, in order. This looks through
+    /// Claude's session files, so it stays off the main thread.
+    private func prepareWorkspaces(of copies: [SavedSidebarGroup]) async -> [[SessionWorkspaceSnapshot]] {
+        let preparation = preparation
+        return await Task.detached(priority: .userInitiated) {
+            copies.map { copy in
+                copy.snapshot.tabManager.workspaces.map { workspace in
+                    var prepared = preparation.prepare(workspace)
+                    prepared.groupId = copy.id
+                    return prepared
+                }
+            }
+        }.value
+    }
+
     /// - Returns: The stable ids of workspaces that failed in a new window.
     ///   They are closed again, but if that is refused they stay open and blank.
-    private func open(_ copies: [SavedSidebarGroup]) throws -> Set<UUID> {
-        let plans = makePlans(for: copies)
+    private func open(
+        _ copies: [SavedSidebarGroup], preparedWorkspaces: [[SessionWorkspaceSnapshot]]
+    ) throws -> Set<UUID> {
         let window = destinationWindow
+        let plans = droppingUsedKeys(
+            from: makePlans(for: copies, preparedWorkspaces: preparedWorkspaces), window: window
+        )
         try checkWorkspaceLimit(plans, window: window)
 
         for plan in plans {
@@ -105,21 +121,36 @@ struct SavedWorkspaceGroupOpenOperation {
         return manager
     }
 
-    private func makePlans(for copies: [SavedSidebarGroup]) -> [SavedWorkspaceGroupOpenPlan] {
+    /// Removes the key from each group that would share it with a group already
+    /// in its window, or with an earlier one of this open. Creating a group with
+    /// a key returns the first match, so a shared key could reach the wrong group.
+    private func droppingUsedKeys(
+        from plans: [SavedWorkspaceGroupOpenPlan], window: TabManager?
+    ) -> [SavedWorkspaceGroupOpenPlan] {
+        var usedKeys = Set(window?.workspaceGroups.compactMap(\.externalID) ?? [])
+        return plans.map { plan in
+            guard plan.openIn == nil, !plan.isOpenElsewhere,
+                  let key = plan.contents.workspaceGroups?.first?.externalID,
+                  !usedKeys.insert(key).inserted else { return plan }
+            var plan = plan
+            plan.contents.workspaceGroups?[0].externalID = nil
+            return plan
+        }
+    }
+
+    private func makePlans(
+        for copies: [SavedSidebarGroup], preparedWorkspaces: [[SessionWorkspaceSnapshot]]
+    ) -> [SavedWorkspaceGroupOpenPlan] {
         let managers = host.liveManagers()
         // A workspace that moved between groups can be in two saved copies.
         var takenStableIds = Set(managers.flatMap(\.tabs).map(\.stableId))
-        return copies.map { copy in
-            let saved = copy.snapshot.tabManager
+        return zip(copies, preparedWorkspaces).map { copy, workspaces in
+            var saved = copy.snapshot.tabManager
+            saved.workspaces = workspaces
             let indices = saved.workspaces.indices.filter { index in
                 saved.workspaces[index].stableId.map { takenStableIds.insert($0).inserted } ?? true
             }
             var contents = saved.keepingSavedGroupWorkspaces(at: indices)
-            contents.workspaces = contents.workspaces.map { workspace in
-                var prepared = preparation.prepare(workspace)
-                prepared.groupId = copy.id
-                return prepared
-            }
             if saved.workspaces.isEmpty {
                 // The app session drops an empty group that is not pinned.
                 contents.workspaceGroups = contents.workspaceGroups?.map { group in
@@ -174,7 +205,11 @@ struct SavedWorkspaceGroupOpenOperation {
         let failed = zip(manager.tabs, window.panelIdsByWorkspace).compactMap { workspace, panelIds in
             savedByStableId[workspace.stableId]?.cameBack(withPanelIds: panelIds) == false ? workspace : nil
         }
-        guard !failed.isEmpty else { return [] }
+        guard !failed.isEmpty else {
+            // Pinned groups go first, as in a window that groups are added to.
+            manager.workspaces.normalizeWorkspaceGroupContiguity()
+            return []
+        }
         let failedStableIds = Set(failed.map(\.stableId))
         let failedSelection = failed.first { $0.id == manager.selectedTabId }
         let failedSelectionGroupId = failedSelection?.groupId

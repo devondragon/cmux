@@ -108,7 +108,9 @@ Items marked "(my call)" were not discussed with Devon.
    working still counts as busy.
    Other agents record an unknown state, so they are busy until their first
    turn. The check loads a fresh agent index, because a cached one can be
-   older than a resume. Any other tab is busy when closing it would warn
+   older than a resume. If that takes too long, or the record is about another
+   process than the one the tab tracks, the record does not count and the
+   agent is busy. Any other tab is busy when closing it would warn
    today: a running command or unsaved edits. If anything is busy, one dialog
    lists each workspace and what would stop. Cancel changes nothing.
 3. Some workspaces cannot be saved. These are the ones a session snapshot
@@ -118,7 +120,11 @@ Items marked "(my call)" were not discussed with Devon.
    call). A group with nothing that can be saved is refused.
 4. Build the snapshot with scrollback, using a fresh agent index so an agent
    started moments ago is included.
-5. Write it to disk. If the write fails, show the error and close nothing.
+5. Write it to disk. If the write fails, show the error and close nothing. If
+   the user changed anything in the group meanwhile, such as a draft, a title
+   or the layout, write it again, three times at most, and then give up.
+   Terminal output, status text and page titles do not count as changes,
+   because a busy group could then never close.
 6. Close the workspaces without adding them to Recently Closed, which would
    create a second way to reopen the same agent sessions (my call).
 7. Close the window if nothing else is in it. A tab in the window's own Dock
@@ -213,7 +219,10 @@ redraw their own conversation when they resume.
   as unreadable. It is never overwritten or removed except by Delete.
 - **Too many workspaces.** Session restore handles 128 workspaces per window.
   Refuse to save a larger group, and refuse an open that would take a window
-  past the limit.
+  past the limit. A snapshot also holds 512 tabs per workspace and 512 in its
+  Dock and drops the rest without an error, so a group with more is refused.
+- **Two groups in one window with the same idempotency key.** The key names one
+  group per window, so the reopened group loses it (my call).
 
 A saved copy is removed only after the group is open and the app session has
 been written with the group in it. A crash in between leaves both, which the

@@ -654772,6 +654772,65 @@
         }
       }
     },
+    "savedWorkspaceGroups.close.error.tooManyTabs": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A workspace in a saved group can't have more than %@ tabs, and one in this group does. Nothing was closed. Close some of its tabs or move them to another workspace, then try again."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ein Arbeitsbereich in einer gespeicherten Gruppe kann höchstens %@ Tabs enthalten, und einer in dieser Gruppe hat mehr. Es wurde nichts geschlossen. Schließen Sie einige seiner Tabs oder verschieben Sie sie in einen anderen Arbeitsbereich und versuchen Sie es erneut."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un espace de travail d’un groupe enregistré ne peut pas contenir plus de %@ onglets, et l’un de ceux de ce groupe en a davantage. Rien n’a été fermé. Fermez quelques-uns de ses onglets ou déplacez-les vers un autre espace de travail, puis réessayez."
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الحد الأقصى لعلامات التبويب في كل مساحة عمل داخل المجموعة المحفوظة هو %@، وإحدى مساحات العمل في هذه المجموعة تتجاوزه. لم يُغلق أي شيء. أغلق بعض علامات التبويب فيها أو انقلها إلى مساحة عمل أخرى، ثم حاول مرة أخرى."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un espacio de trabajo de un grupo guardado no puede tener más de %@ pestañas, y uno de este grupo tiene más. No se cerró nada. Cierra algunas de sus pestañas o muévelas a otro espacio de trabajo e inténtalo de nuevo."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已儲存群組中的每個工作區最多只能有 %@ 個標籤頁，而此群組中有工作區超過上限。沒有關閉任何項目。請關閉其中一些標籤頁，或將它們移到其他工作區，然後再試一次。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已保存分组中的每个工作区最多只能有 %@ 个标签页，而此分组中有工作区超出上限。未关闭任何内容。请关闭其中一些标签页，或将它们移到其他工作区，然后重试。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "저장된 그룹의 작업 공간에는 탭을 최대 %@개까지 넣을 수 있는데 이 그룹의 한 작업 공간이 이를 초과합니다. 아무것도 닫지 않았습니다. 해당 작업 공간의 탭을 일부 닫거나 다른 작업 공간으로 옮긴 후 다시 시도하세요."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存できるグループでは、1つのワークスペースのタブは最大%@個ですが、このグループには上限を超えるワークスペースがあります。何も閉じていません。タブをいくつか閉じるか、別のワークスペースに移動してから、もう一度お試しください。"
+          }
+        }
+      }
+    },
     "savedWorkspaceGroups.close.error.changed": {
       "extractionState": "manual",
       "localizations": {

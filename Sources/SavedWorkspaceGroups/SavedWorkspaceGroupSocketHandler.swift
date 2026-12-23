@@ -92,14 +92,15 @@ struct SavedWorkspaceGroupSocketHandler {
     private func withSavedGroup(
         _ savedGroup: String, _ body: (UUID) async -> ControlCallResult
     ) async -> ControlCallResult {
+        // An ID names its file, so there is no need to read every group.
+        if let id = UUID(uuidString: savedGroup), await controller.isSaved(id: id) {
+            return await body(id)
+        }
         let listings: [SavedWorkspaceGroupListing]
         do {
             listings = try await controller.listings()
         } catch {
             return listFailure(error)
-        }
-        if let id = UUID(uuidString: savedGroup), listings.contains(where: { $0.id == id }) {
-            return await body(id)
         }
         let matches = listings.filter { $0.name?.compare(savedGroup, options: .caseInsensitive) == .orderedSame }
         switch matches.count {

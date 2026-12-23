@@ -58,6 +58,7 @@ public struct SentryNoiseFilter: Sendable {
              "in_progress",
              "needs_confirmation",
              "nothing_to_save",
+             "too_many_tabs",
              "too_many_workspaces":
             return true
         default:

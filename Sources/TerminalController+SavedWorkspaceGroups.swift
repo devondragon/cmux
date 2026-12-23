@@ -125,18 +125,35 @@ extension TerminalController {
     }
 
     /// The terminal that sent the request. An ID that matches no tab changes nothing.
+    ///
+    /// A client can inherit the ID from another tab. If the request also has
+    /// `caller_tty`, the terminal the client runs in, only the tab with that
+    /// TTY counts. This covers workspace tabs and every Dock.
     private func savedWorkspaceGroupCaller(
         in request: ControlRequest
     ) throws(SavedWorkspaceGroupRefusal) -> UUID? {
         switch request.params["caller_surface_id"] {
         case nil, .null?: return nil
-        case .string(let raw)?: return v2UUIDAny(raw)
+        case .string(let raw)?:
+            guard let id = v2UUIDAny(raw) else { return nil }
+            switch request.params["caller_tty"] {
+            case nil, .null?: return id
+            case .string(let tty)?: return savedWorkspaceGroupTab(id, hasTTY: tty) ? id : nil
+            default: return nil
+            }
         default:
             throw savedWorkspaceGroupInvalidParams(String(
                 localized: "socket.savedWorkspaceGroups.callerInvalid",
                 defaultValue: "caller_surface_id must be a string"
             ))
         }
+    }
+
+    /// Whether this tab, and no other, has the TTY.
+    private func savedWorkspaceGroupTab(_ surfaceId: UUID, hasTTY tty: String) -> Bool {
+        guard let device = CmuxTopProcessSnapshot.deviceIdentifier(forTTYName: tty),
+              let bindings = AppDelegate.shared?.liveAgentDeliveryTTYBindings() else { return false }
+        return Set(bindings.filter { $0.ttyDevice == device }.map(\.surfaceId)) == [surfaceId]
     }
 
     private func savedWorkspaceGroupNamesWindow(_ request: ControlRequest) -> Bool {

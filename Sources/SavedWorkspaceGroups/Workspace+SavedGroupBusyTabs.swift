@@ -1,3 +1,4 @@
+import CmuxFoundation
 import CmuxWorkspaces
 import Foundation
 
@@ -19,8 +20,9 @@ extension Workspace {
     ///
     /// - Parameters:
     ///   - agentIndex: Supplies the recorded state of an agent that the app knows
-    ///     nothing or only `unknown` about. Load it for the decision: a cached
-    ///     index can be older than the agent.
+    ///     nothing or only `unknown` about, if the record is about the process
+    ///     that runs in the tab now. Load it for the decision, or pass `nil`: a
+    ///     cached index can be older than the agent.
     ///   - callerPanelId: The terminal whose own command asked for the close, if
     ///     any. It is left out unless it has a tracked agent, which is then mid-task.
     func savedGroupBusyTabs(
@@ -28,9 +30,12 @@ extension Workspace {
     ) -> [SavedWorkspaceGroupCloseReview.Item] {
         let rule = SavedWorkspaceGroupBusyRule()
         var busy = sidebarOrderedPanelIds().filter { panelId in
-            let hasTrackedAgent = agentRuntimeState(forPanelId: panelId) != nil
+            let agent = agentRuntimeState(forPanelId: panelId)
+            let hasTrackedAgent = agent != nil
             if panelId == callerPanelId, !hasTrackedAgent, terminalPanel(for: panelId) != nil { return false }
-            let recordedState = agentIndex?.lifecycle(workspaceId: id, panelId: panelId)
+            let recordedState = agentIndex?.entry(workspaceId: id, panelId: panelId)?.savedGroupLifecycle(
+                of: agent?.agentPIDProcessIdentities
+            )
             return rule.isBusy(
                 shellIsAtPrompt: panelShellActivityStates[panelId] == .promptIdle,
                 isAsleep: terminalPanel(for: panelId)?.isAgentHibernated == true,
@@ -45,10 +50,12 @@ extension Workspace {
         for tabId in dock.bonsplitController.allTabIds {
             guard let panel = dock.panel(for: tabId) else { continue }
             let terminal = panel as? TerminalPanel
-            let hasTrackedAgent = dock.agentRuntimeByPanelId[panel.id] != nil
+            let agent = dock.agentRuntimeByPanelId[panel.id]
+            let hasTrackedAgent = agent != nil
             if panel.id == callerPanelId, !hasTrackedAgent, terminal != nil { continue }
             let warnsOnClose = dock.dockPanelNeedsConfirmClose(panel)
-            let recordedState = agentIndex?.lifecycle(workspaceId: dock.workspaceId, panelId: panel.id)
+            let recordedState = agentIndex?.entry(workspaceId: dock.workspaceId, panelId: panel.id)?
+                .savedGroupLifecycle(of: agent?.agentPIDProcessIdentities)
             let isBusy = rule.isBusy(
                 // A Dock terminal starts out marked as at its prompt, and stays
                 // so without shell integration, so the terminal must agree.
@@ -73,5 +80,19 @@ extension Workspace {
             workspaceTitle: self.title,
             tabTitle: CloseOtherTabsConfirmationPrompt.displayTitle(title)
         )
+    }
+}
+
+private extension RestorableAgentSessionIndex.Entry {
+    /// The recorded state, or `nil` unless the record is about these processes.
+    ///
+    /// A tab can start another agent before its old record is replaced, and an
+    /// idle record must not speak for the new one.
+    func savedGroupLifecycle(
+        of trackedProcesses: [String: AgentPIDProcessIdentity]?
+    ) -> AgentHibernationLifecycleState? {
+        let tracked = Set((trackedProcesses ?? [:]).values)
+        guard !tracked.isEmpty, tracked.isSubset(of: agentProcessIdentities.values) else { return nil }
+        return lifecycle
     }
 }

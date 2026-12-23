@@ -16,4 +16,6 @@ public struct SavedWorkspaceGroupListing: Sendable, Equatable, Identifiable {
     public let savedAt: Date
     /// Whether this build can open the file.
     public let isReadable: Bool
+    /// The version of the file that this row describes, or `nil` if it could not be determined.
+    public let revision: SavedWorkspaceGroupRevision?
 }

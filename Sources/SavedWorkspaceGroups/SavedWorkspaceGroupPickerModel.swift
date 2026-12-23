@@ -25,6 +25,8 @@ final class SavedWorkspaceGroupPickerModel {
     @ObservationIgnored private let now: () -> Date
     @ObservationIgnored private let calendar: Calendar
     @ObservationIgnored private let locale: Locale
+    /// The version of each saved copy that ``rows`` describes.
+    @ObservationIgnored private var revisions: [UUID: SavedWorkspaceGroupRevision] = [:]
     /// Counts reloads, so a slow one cannot replace the result of a later one.
     @ObservationIgnored private var reloadCount = 0
 
@@ -61,11 +63,13 @@ final class SavedWorkspaceGroupPickerModel {
             rows = listings.map {
                 SavedWorkspaceGroupPickerRow(listing: $0, now: now, calendar: calendar, locale: locale)
             }
+            revisions = listings.reduce(into: [:]) { $0[$1.id] = $1.revision }
             loadError = nil
         } catch {
             guard reload == reloadCount else { return }
             let message = SavedWorkspaceGroupMessage(listError: error)
             rows = []
+            revisions = [:]
             loadError = "\(message.title)\n\n\(message.text)"
         }
         hasLoaded = true
@@ -98,26 +102,35 @@ final class SavedWorkspaceGroupPickerModel {
         }
     }
 
-    /// Asks, then deletes the selected groups for good.
+    /// Asks, then deletes the selected groups for good. Asks again about a group
+    /// that was saved again after it was listed, because its copy is a different one.
     func deleteSelection() async {
         guard canDelete else { return }
-        let selected = selectedRows
         isBusy = true
         defer { isBusy = false }
-        guard await prompts.confirmDelete(selected, in: window) else { return }
-        var firstError: (any Error)?
-        for row in selected {
-            do {
-                try await controller.delete(id: row.id)
-            } catch SavedWorkspaceGroupError.storage(.notFound) {
-                // Something else deleted or opened it.
-            } catch {
-                firstError = firstError ?? error
+        var remaining = selectedRows
+        while !remaining.isEmpty {
+            // Read before asking: these are the versions the dialog is about.
+            let revisions = revisions
+            guard await prompts.confirmDelete(remaining, in: window) else { return }
+            var changedIds: Set<UUID> = []
+            var firstError: (any Error)?
+            for row in remaining {
+                do {
+                    try await controller.delete(id: row.id, revision: revisions[row.id])
+                } catch SavedWorkspaceGroupError.storage(.notFound) {
+                    // Something else deleted or opened it.
+                } catch SavedWorkspaceGroupError.storage(.changed) {
+                    changedIds.insert(row.id)
+                } catch {
+                    firstError = firstError ?? error
+                }
             }
-        }
-        await reload()
-        if let firstError {
-            await prompts.show(SavedWorkspaceGroupMessage(deleteError: firstError), in: window)
+            await reload()
+            if let firstError {
+                await prompts.show(SavedWorkspaceGroupMessage(deleteError: firstError), in: window)
+            }
+            remaining = rows.filter { changedIds.contains($0.id) }
         }
     }
 

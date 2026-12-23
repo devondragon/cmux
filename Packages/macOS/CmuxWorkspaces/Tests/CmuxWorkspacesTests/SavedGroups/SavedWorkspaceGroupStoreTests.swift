@@ -2,13 +2,17 @@ import Foundation
 import Testing
 @testable import CmuxWorkspaces
 
-private struct StubSnapshot: Codable, Sendable, Equatable {
+private struct StubSnapshot: SavedWorkspaceGroupContents, Equatable {
     var title: String
+    /// The group that these contents belong to, if it is not the one they were saved for.
+    var otherGroupID: UUID?
+
+    func describesGroup(_ id: UUID) -> Bool { otherGroupID == nil || otherGroupID == id }
 }
 
 /// A split tree coded the way the app's layout snapshot is: a type tag, then
 /// the pane or the split in the same keyed container.
-private indirect enum NestedSnapshot: Codable, Sendable, Equatable {
+private indirect enum NestedSnapshot: SavedWorkspaceGroupContents, Equatable {
     struct Split: Codable, Sendable, Equatable {
         var dividerPosition: Double
         var first: NestedSnapshot
@@ -44,6 +48,8 @@ private indirect enum NestedSnapshot: Codable, Sendable, Equatable {
             try container.encode(split, forKey: .split)
         }
     }
+
+    func describesGroup(_ id: UUID) -> Bool { true }
 
     /// Every split nests the next one in its second child.
     static func linear(depth: Int) -> Self {
@@ -187,6 +193,52 @@ struct SavedWorkspaceGroupStoreTests {
         await #expect(throws: SavedWorkspaceGroupStoreError.unreadable(copyID)) {
             try await store.load(id: copyID)
         }
+    }
+
+    @Test func fileWithAnotherGroupsContentsIsUnreadableAndNotReplaced() async throws {
+        var other = group()
+        other.snapshot.otherGroupID = UUID()
+        try await store.save(other)
+        let bytes = try Data(contentsOf: fileURL(other.id))
+
+        #expect(try await store.list().map(\.isReadable) == [false])
+        await #expect(throws: SavedWorkspaceGroupStoreError.unreadable(other.id)) {
+            try await store.load(id: other.id)
+        }
+        await #expect(throws: SavedWorkspaceGroupStoreError.unreadable(other.id)) {
+            try await store.save(group(id: other.id))
+        }
+        #expect(try Data(contentsOf: fileURL(other.id)) == bytes)
+    }
+
+    @Test func deleteLeavesAVersionSavedAfterTheListing() async throws {
+        let saved = group(name: "Old")
+        try await store.save(saved)
+        let old = try #require(try await store.list().first?.revision)
+        try await store.save(group(id: saved.id, name: "New"))
+
+        await #expect(throws: SavedWorkspaceGroupStoreError.changed(saved.id)) {
+            try await store.delete(id: saved.id, revision: old)
+        }
+        #expect(try await store.load(id: saved.id).name == "New")
+
+        let new = try #require(try await store.list().first?.revision)
+        try await store.delete(id: saved.id, revision: new)
+        #expect(try await store.list().isEmpty)
+        await #expect(throws: SavedWorkspaceGroupStoreError.notFound(saved.id)) {
+            try await store.delete(id: saved.id, revision: new)
+        }
+    }
+
+    @Test func containsReadableAndDamagedFiles() async throws {
+        let saved = group()
+        #expect(await !store.contains(id: saved.id))
+        try await store.save(saved)
+        let damagedID = UUID()
+        _ = try writeRaw("not json", id: damagedID)
+
+        #expect(await store.contains(id: saved.id))
+        #expect(await store.contains(id: damagedID))
     }
 
     @Test func newerFormatIsNotOpenedOrReplaced() async throws {
