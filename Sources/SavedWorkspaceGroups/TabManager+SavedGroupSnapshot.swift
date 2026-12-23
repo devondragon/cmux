@@ -51,28 +51,37 @@ extension TabManager {
             ]
         )
     }
+}
 
-    /// Encodes what a saved copy of `members` must have, to tell whether an earlier copy still matches.
+extension Workspace {
+    /// Captures the workspace to compare it with the copy that was just saved.
     ///
-    /// Two calls give the same data unless a tab, a draft, a name, the layout
+    /// Making the copy already updated the resume commands from `resumeIndexes`.
+    /// Doing it again would count one search for processes twice, and a tab
+    /// loses its `ssh` command after a few searches that miss it.
+    func savedGroupComparisonSnapshot(
+        resumeIndexes: ProcessDetectedResumeIndexes
+    ) -> SessionWorkspaceSnapshot {
+        sessionSnapshot(
+            includeScrollback: false,
+            restorableAgentIndex: resumeIndexes.restorableAgentIndex,
+            surfaceResumeBindingIndex: resumeIndexes.surfaceResumeBindingIndex,
+            reconcilesResumeBindings: false
+        )
+    }
+}
+
+extension Collection where Element == SessionWorkspaceSnapshot {
+    /// Encodes what a saved copy must have, to tell whether an earlier copy still matches.
+    ///
+    /// Two snapshots give the same data unless a tab, a draft, a name, the layout
     /// or something else that the user controls changed in between. Anything a
     /// program or a web page keeps changing on its own is left out, because a
     /// busy group could otherwise never close.
     ///
-    /// - Parameters:
-    ///   - members: The workspaces to encode, in sidebar order.
-    ///   - resumeIndexes: The indexes the copy was made with.
     /// - Throws: ``SavedWorkspaceGroupError/storage(_:)`` if the workspaces cannot be encoded.
-    func savedGroupContents(
-        of members: [Workspace], resumeIndexes: ProcessDetectedResumeIndexes
-    ) throws -> Data {
-        let workspaces = members.map {
-            $0.sessionSnapshot(
-                includeScrollback: false,
-                restorableAgentIndex: resumeIndexes.restorableAgentIndex,
-                surfaceResumeBindingIndex: resumeIndexes.surfaceResumeBindingIndex
-            ).withoutAutomaticChanges
-        }
+    func savedGroupContents() throws -> Data {
+        let workspaces = map(\.withoutAutomaticChanges)
         do {
             return try SessionSnapshotCodingStack().run {
                 let encoder = JSONEncoder()
@@ -117,8 +126,12 @@ private extension SessionPanelSnapshot {
         kept.restoredUnreadContributesToWorkspace = nil
         kept.terminal?.scrollback = nil
         kept.terminal?.fontSizeChangeTokens = nil
+        // An agent's hooks report the same session again while it works.
+        kept.terminal?.agent?.launchCommand?.capturedAt = nil
         kept.terminal?.resumeBinding?.updatedAt = 0
+        kept.terminal?.resumeBinding?.launchCommand?.capturedAt = nil
         kept.terminal?.managedAgentResumeBinding?.updatedAt = 0
+        kept.terminal?.managedAgentResumeBinding?.launchCommand?.capturedAt = nil
         // WebKit's own record of the page, such as its scroll position. The
         // addresses and history are separate values.
         kept.browser?.interactionState = nil

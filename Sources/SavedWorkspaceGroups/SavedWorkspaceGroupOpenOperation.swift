@@ -31,7 +31,10 @@ struct SavedWorkspaceGroupOpenOperation {
 
         // Nothing suspends between reading what is open and opening the rest.
         let earlierWorkspaceIds = Set(host.liveManagers().flatMap(\.tabs).map(\.id))
-        let blankStableIds = try open(copies, preparedWorkspaces: preparedWorkspaces)
+        // Restoring a viewer needs Claude's sessions again. Use the ones just found.
+        let blankStableIds = try Workspace.$preparedClaudeBackgroundSessions.withValue(preparation.backgroundSessions) {
+            try open(copies, preparedWorkspaces: preparedWorkspaces)
+        }
         let opened = SavedWorkspaceGroupOpenContents(managers: host.liveManagers(), ignoring: blankStableIds)
 
         // The saved copies are the only place on disk that has the scrollback of what just opened.

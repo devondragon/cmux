@@ -45,6 +45,9 @@ struct SavedWorkspaceGroupCloseOperation {
                 // A later round can drop members, but never adds one.
                 closableIds = Set(state.confirmation.memberWorkspaceIds)
                 let copy = try makeCopy(of: state, addingTo: earlierCopy, resumeIndexes: resumeIndexes)
+                // The members come first in the copy.
+                let savedContents = try copy.snapshot.tabManager.workspaces
+                    .prefix(savedMembers(of: state).count).savedGroupContents()
                 try await SavedWorkspaceGroupError.wrappingStoreErrors { try await store.save(copy) }
                 hasSaved = true
                 savesLeft -= 1
@@ -52,7 +55,9 @@ struct SavedWorkspaceGroupCloseOperation {
                 // Nothing suspends between this check and closing.
                 guard try currentState(
                     resumeIndexes: resumeIndexes, closableIds: closableIds, windowMayClose: windowMayClose
-                ) == state else { continue }
+                ) == state, try savedMembers(of: state).map({
+                    $0.savedGroupComparisonSnapshot(resumeIndexes: resumeIndexes)
+                }).savedGroupContents() == savedContents else { continue }
                 let openStableIds = Set(manager.savedGroupMembers(of: state.confirmation).map(\.stableId))
                 // The copy can also hold workspaces of an earlier copy, which are not open.
                 func stoppedAgents(stillOpen: Set<UUID> = []) -> [SavedWorkspaceGroupStoppedAgent] {
@@ -140,9 +145,12 @@ struct SavedWorkspaceGroupCloseOperation {
             closesWindow: windowMayClose
                 && members.count == manager.tabs.count
                 && manager.workspaceGroups.allSatisfy { $0.id == groupId }
-                && host.canCloseWindow(owning: manager),
-            contents: try manager.savedGroupContents(of: savedMembers, resumeIndexes: resumeIndexes)
+                && host.canCloseWindow(owning: manager)
         )
+    }
+
+    private func savedMembers(of state: SavedWorkspaceGroupCloseState) -> [Workspace] {
+        manager.savedGroupMembers(of: state.confirmation).filter { !state.unsavableWorkspaceIds.contains($0.id) }
     }
 
     private func makeCopy(
@@ -151,7 +159,7 @@ struct SavedWorkspaceGroupCloseOperation {
         resumeIndexes: ProcessDetectedResumeIndexes
     ) throws -> SavedSidebarGroup {
         let members = manager.savedGroupMembers(of: state.confirmation)
-        let savedMembers = members.filter { !state.unsavableWorkspaceIds.contains($0.id) }
+        let savedMembers = savedMembers(of: state)
         let openStableIds = Set(members.map(\.stableId))
         let keptWorkspaces = (earlierCopy?.snapshot.tabManager.workspaces ?? []).filter { workspace in
             workspace.stableId.map { !openStableIds.contains($0) } ?? true

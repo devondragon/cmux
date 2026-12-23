@@ -74,6 +74,7 @@ extension Workspace {
         restorableAgentIndex: RestorableAgentSessionIndex? = nil,
         surfaceResumeBindingIndex: SurfaceResumeBindingIndex? = nil,
         downgradeStoredProcessDetectedResumeBindingsWhenDetectionUnavailable: Bool = false,
+        reconcilesResumeBindings: Bool = true, // Fork: false for a second snapshot from the same indexes.
         currentAgentProcessIdentity: (Int) -> AgentPIDProcessIdentity? = {
             guard $0 > 0, $0 <= Int(Int32.max) else { return nil }
             return AgentPIDProcessIdentity(pid: pid_t($0))
@@ -85,7 +86,7 @@ extension Workspace {
     ) -> SessionWorkspaceSnapshot {
         let layoutCodec = SessionSplitContainerLayoutCodec(controller: bonsplitController)
         let rawLayout = layoutCodec.snapshot(panelIdForTabId: { [self] in surfaceIdToPanelId[$0] })
-        if let surfaceResumeBindingIndex {
+        if let surfaceResumeBindingIndex, reconcilesResumeBindings {
             reconcileSurfaceResumeBindings(
                 using: surfaceResumeBindingIndex,
                 restorableAgentIndex: restorableAgentIndex
