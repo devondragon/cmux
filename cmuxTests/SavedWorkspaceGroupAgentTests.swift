@@ -376,6 +376,27 @@ struct SavedWorkspaceGroupAgentTests {
         }
     }
 
+    @Test(arguments: [false, true])
+    func endingTheHoldRefocusesASleepingTerminalButNotABrowser(focusesBrowser: Bool) async throws {
+        let (snapshot, oldIds) = try workspaceSnapshot(agents: [.claude])
+        let restored = Workspace()
+        defer { restored.teardownAllPanels() }
+        let agent = try restore(prepare(snapshot), into: restored, oldIds: oldIds)[0]
+        if focusesBrowser {
+            let pane = try #require(restored.paneId(forPanelId: agent.id))
+            _ = try #require(restored.newBrowserSurface(inPane: pane, focus: true))
+        }
+        await drainMainQueue()
+        // The focus reconcile copies the focused tab's directory to the workspace.
+        restored.panelDirectories[try #require(restored.focusedPanelId)] = "/focused-tab"
+        restored.currentDirectory = "/before"
+
+        restored.setAgentHibernationAutoResumePresentationVisible(true)
+        await drainMainQueue()
+
+        #expect(restored.currentDirectory == (focusesBrowser ? "/before" : "/focused-tab"))
+    }
+
     @Test
     func onlyAFocusedSleepingTerminalNeedsFocusWhenTheHoldEnds() throws {
         let (snapshot, oldIds) = try workspaceSnapshot(agents: [.claude])
@@ -654,7 +675,7 @@ struct SavedWorkspaceGroupAgentTests {
         defer { appDelegate.discardMainWindowWithoutClosedHistory(windowId: windowId) }
         let manager = try #require(appDelegate.tabManagerFor(windowId: windowId))
         appDelegate.windowForMainWindowId(windowId)?.displayIfNeeded()
-        let workspace = manager.addWorkspace(select: false, autoWelcomeIfNeeded: false)
+        let workspace = try #require(manager.addWorkspaceIfActive(select: false, autoWelcomeIfNeeded: false))
         try await body(manager, workspace)
     }
 

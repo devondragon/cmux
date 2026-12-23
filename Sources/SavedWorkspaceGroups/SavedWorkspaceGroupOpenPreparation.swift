@@ -37,10 +37,21 @@ struct SavedWorkspaceGroupOpenPreparation: Sendable {
             panels.compactMap { panel in panel.terminal.map { (panel.id, outcome(for: $0)) } },
             uniquingKeysWith: { first, _ in first }
         )
-        // The restore code's own plan, so one terminal reattaches per session
-        // and one that recorded a viewer comes first.
+        // The restore code's own plan, so one terminal reattaches per session:
+        // a recorded viewer first, then an agent that was running, then one
+        // that was already asleep.
+        let viewers = panels.filter { $0.terminal?.claudeBackgroundViewer != nil }
+        let agents = panels.filter { outcomes[$0.id] == .asleep }
+        let running = agents.filter { $0.terminal?.hibernation == nil }
+        let sleeping = agents.filter { $0.terminal?.hibernation != nil }.map { panel in
+            // The plan skips sleeping agents, so describe this one as running.
+            var panel = panel
+            panel.terminal?.hibernation = nil
+            panel.terminal?.wasAgentRunning = true
+            return panel
+        }
         let reattachments = autoResumesAgents ? Workspace.claudeBackgroundAttachRestores(
-            panels: panels.filter { $0.terminal?.claudeBackgroundViewer != nil || outcomes[$0.id] == .asleep },
+            panels: viewers + running + sleeping,
             skipsRemoteTerminals: false,
             attach: backgroundSessions
         ) : [:]

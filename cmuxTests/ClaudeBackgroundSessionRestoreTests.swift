@@ -271,8 +271,11 @@ struct ClaudeBackgroundSessionRestoreTests {
         #expect(record.checkpointID == sessionID)
     }
 
-    @Test("Opening a saved group reattaches a session the daemon hosts without a recorded viewer", arguments: [true, false])
-    func savedGroupReattachesWithoutARecordedViewer(daemonHostsSession: Bool) throws {
+    @Test(
+        "Opening a saved group reattaches a session the daemon hosts without a recorded viewer",
+        arguments: [true, false], [true, false]
+    )
+    func savedGroupReattachesWithoutARecordedViewer(daemonHostsSession: Bool, wasAsleep: Bool) throws {
         let fixture = try makeFixture()
         defer { fixture.cleanup() }
         if daemonHostsSession {
@@ -282,7 +285,10 @@ struct ClaudeBackgroundSessionRestoreTests {
         let restored = try restore(fixture, fromSavedGroup: true) { terminal in
             terminal.agent = agent(fixture)
             terminal.resumeBinding = hookBinding(fixture, autoResume: true)
-            terminal.wasAgentRunning = true
+            terminal.wasAgentRunning = !wasAsleep
+            if wasAsleep {
+                terminal.hibernation = SessionAgentHibernationSnapshot(hibernatedAt: 20, lastActivityAt: 10)
+            }
         }
 
         #expect(restored.isAsleep == !daemonHostsSession)
