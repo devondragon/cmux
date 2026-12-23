@@ -6,6 +6,53 @@ private struct StubSnapshot: Codable, Sendable, Equatable {
     var title: String
 }
 
+/// A split tree coded the way the app's layout snapshot is: a type tag, then
+/// the pane or the split in the same keyed container.
+private indirect enum NestedSnapshot: Codable, Sendable, Equatable {
+    struct Split: Codable, Sendable, Equatable {
+        var dividerPosition: Double
+        var first: NestedSnapshot
+        var second: NestedSnapshot
+    }
+
+    case pane(String)
+    case split(Split)
+
+    private enum CodingKeys: String, CodingKey {
+        case type
+        case pane
+        case split
+    }
+
+    init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        if try container.decode(String.self, forKey: .type) == "pane" {
+            self = .pane(try container.decode(String.self, forKey: .pane))
+        } else {
+            self = .split(try container.decode(Split.self, forKey: .split))
+        }
+    }
+
+    func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        switch self {
+        case .pane(let name):
+            try container.encode("pane", forKey: .type)
+            try container.encode(name, forKey: .pane)
+        case .split(let split):
+            try container.encode("split", forKey: .type)
+            try container.encode(split, forKey: .split)
+        }
+    }
+
+    /// Every split nests the next one in its second child.
+    static func linear(depth: Int) -> Self {
+        (0..<depth).reduce(.pane("leaf")) { node, index in
+            .split(Split(dividerPosition: 0.5, first: .pane("p\(index)"), second: node))
+        }
+    }
+}
+
 @Suite("Saved workspace group store")
 struct SavedWorkspaceGroupStoreTests {
     private let root: URL
@@ -86,7 +133,7 @@ struct SavedWorkspaceGroupStoreTests {
             try await store.save(item)
         }
 
-        let listings = await store.list()
+        let listings = try await store.list()
 
         #expect(listings.map(\.id) == [newest.id, middle.id, oldest.id])
         #expect(listings.map(\.name) == ["Tribe", "Other", "Tribe"])
@@ -95,8 +142,8 @@ struct SavedWorkspaceGroupStoreTests {
         #expect(listings.allSatisfy { $0.isReadable })
     }
 
-    @Test func missingFolderListsNothing() async {
-        let listings = await store.list()
+    @Test func missingFolderListsNothing() async throws {
+        let listings = try await store.list()
 
         #expect(listings == [])
         #expect(!FileManager.default.fileExists(atPath: directory.path))
@@ -114,7 +161,7 @@ struct SavedWorkspaceGroupStoreTests {
         )
         try Data("notes".utf8).write(to: directory.appendingPathComponent("notes.json"))
 
-        let listings = await store.list()
+        let listings = try await store.list()
 
         #expect(listings.map(\.id) == [damagedID, good.id])
         let damaged = try #require(listings.first)
@@ -134,7 +181,7 @@ struct SavedWorkspaceGroupStoreTests {
         let copyID = UUID()
         try FileManager.default.copyItem(at: fileURL(original.id), to: fileURL(copyID))
 
-        let listings = await store.list()
+        let listings = try await store.list()
 
         #expect(listings.filter(\.isReadable).map(\.id) == [original.id])
         await #expect(throws: SavedWorkspaceGroupStoreError.unreadable(copyID)) {
@@ -146,7 +193,7 @@ struct SavedWorkspaceGroupStoreTests {
         let id = UUID()
         let bytes = try writeRaw("{\"formatVersion\": 2, \"snapshot\": [1, 2]}", id: id)
 
-        let listings = await store.list()
+        let listings = try await store.list()
         #expect(listings.map(\.id) == [id])
         #expect(listings.map(\.isReadable) == [false])
         await #expect(throws: SavedWorkspaceGroupStoreError.newerFormat(id)) {
@@ -201,7 +248,7 @@ struct SavedWorkspaceGroupStoreTests {
         try await store.delete(id: saved.id)
         try await store.delete(id: damagedID)
 
-        #expect(await store.list() == [])
+        #expect(try await store.list() == [])
         let unknown = UUID()
         await #expect(throws: SavedWorkspaceGroupStoreError.notFound(unknown)) {
             try await store.delete(id: unknown)
@@ -210,4 +257,128 @@ struct SavedWorkspaceGroupStoreTests {
             try await store.load(id: unknown)
         }
     }
+
+    @Test func listThrowsWhenTheFolderPathIsARegularFile() async throws {
+        try Data("file".utf8).write(to: directory)
+
+        await expectListFailure()
+    }
+
+    @Test func listThrowsWhenTheFolderCannotBeRead() async throws {
+        try await store.save(group())
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: directory.path)
+        defer {
+            try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: directory.path)
+        }
+
+        await expectListFailure()
+    }
+
+    private func expectListFailure() async {
+        do {
+            _ = try await store.list()
+            Issue.record("list succeeded although the folder cannot be listed")
+        } catch SavedWorkspaceGroupStoreError.listFailed(let reason) {
+            #expect(!reason.isEmpty)
+        } catch {
+            Issue.record("unexpected error: \(error)")
+        }
+    }
+
+    @Test(arguments: [0, -1])
+    func formatBelowOneIsUnreadableAndKept(version: Int) async throws {
+        let id = UUID()
+        let saved = group(id: id)
+        try await store.save(saved)
+        let current = try String(contentsOf: fileURL(id), encoding: .utf8)
+        let changed = current.replacingOccurrences(of: "\"formatVersion\":1", with: "\"formatVersion\":\(version)")
+        #expect(changed != current)
+        let bytes = try writeRaw(changed, id: id)
+
+        await #expect(throws: SavedWorkspaceGroupStoreError.unreadable(id)) {
+            try await store.load(id: id)
+        }
+        await #expect(throws: SavedWorkspaceGroupStoreError.unreadable(id)) {
+            try await store.save(saved)
+        }
+        #expect(try Data(contentsOf: fileURL(id)) == bytes)
+    }
+
+    @Test func newFolderIsPrivate() async throws {
+        try await store.save(group())
+
+        #expect(try mode(directory) == 0o700)
+    }
+
+    /// Writes a file into the store folder whose modification date is `age` seconds ago.
+    private func plant(_ name: String, age: TimeInterval) throws -> URL {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let url = directory.appendingPathComponent(name)
+        try Data("scrollback".utf8).write(to: url)
+        try FileManager.default.setAttributes(
+            [.modificationDate: Date(timeIntervalSinceNow: -age)],
+            ofItemAtPath: url.path
+        )
+        return url
+    }
+
+    @Test(arguments: [true, false])
+    func saveAndDeleteRemoveOnlyOldTemporaryFiles(usingDelete: Bool) async throws {
+        let existing = group()
+        try await store.save(existing)
+        let stale = try plant(".\(UUID().uuidString).tmp", age: 3600)
+        let fresh = try plant(".\(UUID().uuidString).tmp", age: 0)
+        let unrelated = [
+            try plant(".notes.tmp", age: 3600),
+            try plant("\(UUID().uuidString).tmp", age: 3600),
+            try plant(".\(UUID().uuidString).bak", age: 3600),
+        ]
+
+        if usingDelete {
+            try await store.delete(id: existing.id)
+        } else {
+            try await store.save(group())
+        }
+
+        #expect(!FileManager.default.fileExists(atPath: stale.path))
+        for url in [fresh] + unrelated {
+            #expect(FileManager.default.fileExists(atPath: url.path), "\(url.lastPathComponent) was removed")
+        }
+    }
+
+    @Test func temporaryFileThatCannotBeRemovedDoesNotFailTheSave() async throws {
+        let stale = try plant(".\(UUID().uuidString).tmp", age: 3600)
+        try FileManager.default.setAttributes([.immutable: true], ofItemAtPath: stale.path)
+        defer {
+            try? FileManager.default.setAttributes([.immutable: false], ofItemAtPath: stale.path)
+        }
+        let saved = group()
+
+        try await store.save(saved)
+
+        #expect(try await store.load(id: saved.id).name == saved.name)
+        #expect(FileManager.default.fileExists(atPath: stale.path))
+    }
+
+    @Test func deeplyNestedSnapshotRoundTripsOffTheMainThread() async throws {
+        let store = SavedWorkspaceGroupStore<NestedSnapshot>(directory: directory)
+        // Foundation's JSON coders cap nesting near 512 levels, and each case
+        // adds two. This depth is inside the cap but overflows the 512 KB
+        // stack of the thread the actor runs on.
+        let snapshot = NestedSnapshot.linear(depth: 200)
+        let saved = SavedWorkspaceGroup(
+            id: UUID(),
+            name: "Deep",
+            workspaceCount: 1,
+            savedAt: Date(timeIntervalSinceReferenceDate: 100),
+            closedItsWindow: false,
+            snapshot: snapshot
+        )
+
+        try await store.save(saved)
+
+        #expect(try await store.load(id: saved.id).snapshot == snapshot)
+        #expect(try await store.list().map(\.isReadable) == [true])
+    }
+
 }

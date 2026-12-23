@@ -19,6 +19,10 @@ public actor SavedWorkspaceGroupStore<Snapshot: Codable & Sendable> {
         let formatVersion: Int
     }
 
+    /// How old a temporary file must be before it counts as left over. Another
+    /// process sharing the folder may still be writing a newer one.
+    private var staleTemporaryFileAge: TimeInterval { 60 }
+
     private let directory: URL
 
     /// Creates a store.
@@ -34,9 +38,18 @@ public actor SavedWorkspaceGroupStore<Snapshot: Codable & Sendable> {
     /// Files whose name is not a UUID are ignored.
     ///
     /// - Returns: One row per group file, or an empty array when the folder
-    ///   does not exist or cannot be listed.
-    public func list() -> [SavedWorkspaceGroupListing] {
-        let names = (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []
+    ///   does not exist.
+    /// - Throws: ``SavedWorkspaceGroupStoreError/listFailed(_:)`` when the
+    ///   folder cannot be listed.
+    public func list() throws -> [SavedWorkspaceGroupListing] {
+        let names: [String]
+        do {
+            names = try FileManager.default.contentsOfDirectory(atPath: directory.path)
+        } catch CocoaError.fileReadNoSuchFile {
+            return []
+        } catch {
+            throw SavedWorkspaceGroupStoreError.listFailed(error.localizedDescription)
+        }
         return names
             .compactMap(listing(fileName:))
             .sorted { ($0.savedAt, $0.id.uuidString) > ($1.savedAt, $1.id.uuidString) }
@@ -64,6 +77,9 @@ public actor SavedWorkspaceGroupStore<Snapshot: Codable & Sendable> {
             group = try SessionSnapshotCodingStack().run {
                 let decoder = JSONDecoder()
                 let version = try decoder.decode(Header.self, from: data).formatVersion
+                guard version >= 1 else {
+                    throw SavedWorkspaceGroupStoreError.unreadable(id)
+                }
                 guard version <= SavedWorkspaceGroup<Snapshot>.currentFormatVersion else {
                     throw SavedWorkspaceGroupStoreError.newerFormat(id)
                 }
@@ -85,6 +101,7 @@ public actor SavedWorkspaceGroupStore<Snapshot: Codable & Sendable> {
     /// Writes a group, replacing an earlier readable save of the same group.
     ///
     /// The write is atomic: the file holds either the old contents or the new.
+    /// Temporary files left by an interrupted save are removed first.
     ///
     /// - Parameter group: The group to write.
     /// - Throws: ``SavedWorkspaceGroupStoreError/unreadable(_:)`` or
@@ -92,8 +109,14 @@ public actor SavedWorkspaceGroupStore<Snapshot: Codable & Sendable> {
     ///   build cannot read is already there, and
     ///   ``SavedWorkspaceGroupStoreError/writeFailed(_:)`` when the write fails.
     public func save(_ group: SavedWorkspaceGroup<Snapshot>) throws {
+        removeStaleTemporaryFiles()
         do {
-            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            try FileManager.default.createDirectory(
+                at: directory,
+                withIntermediateDirectories: true,
+                attributes: [.posixPermissions: 0o700]
+            )
+            // The folder may have existed already with another mode.
             try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: directory.path)
         } catch {
             throw SavedWorkspaceGroupStoreError.writeFailed(error.localizedDescription)
@@ -115,11 +138,14 @@ public actor SavedWorkspaceGroupStore<Snapshot: Codable & Sendable> {
 
     /// Removes a group's file, whether or not it can be read.
     ///
+    /// Temporary files left by an interrupted save are removed too.
+    ///
     /// - Parameter id: The group's id.
     /// - Throws: ``SavedWorkspaceGroupStoreError/notFound(_:)`` when there is no
     ///   file, and ``SavedWorkspaceGroupStoreError/writeFailed(_:)`` when it
     ///   cannot be removed.
     public func delete(id: UUID) throws {
+        removeStaleTemporaryFiles()
         do {
             try FileManager.default.removeItem(at: fileURL(id))
         } catch CocoaError.fileNoSuchFile {
@@ -131,6 +157,31 @@ public actor SavedWorkspaceGroupStore<Snapshot: Codable & Sendable> {
 
     private func fileURL(_ id: UUID) -> URL {
         directory.appendingPathComponent("\(id.uuidString).json", isDirectory: false)
+    }
+
+    private func temporaryFileURL() -> URL {
+        directory.appendingPathComponent(".\(UUID().uuidString).tmp", isDirectory: false)
+    }
+
+    private func isTemporaryFileName(_ name: String) -> Bool {
+        guard name.hasPrefix("."), name.hasSuffix(".tmp") else { return false }
+        return UUID(uuidString: String(name.dropFirst().dropLast(".tmp".count))) != nil
+    }
+
+    /// Removes temporary files that an interrupted save left behind, which hold
+    /// scrollback and have no row to delete them from. Best effort: a failure
+    /// here must not fail the caller.
+    private func removeStaleTemporaryFiles() {
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []
+        let cutoff = Date(timeIntervalSinceNow: -staleTemporaryFileAge)
+        for name in names where isTemporaryFileName(name) {
+            let url = directory.appendingPathComponent(name, isDirectory: false)
+            let attributes = try? FileManager.default.attributesOfItem(atPath: url.path)
+            guard let modified = attributes?[.modificationDate] as? Date, modified < cutoff else {
+                continue
+            }
+            try? FileManager.default.removeItem(at: url)
+        }
     }
 
     private func listing(fileName: String) -> SavedWorkspaceGroupListing? {
@@ -161,7 +212,7 @@ public actor SavedWorkspaceGroupStore<Snapshot: Codable & Sendable> {
     /// place. `Data.write(options: .atomic)` cannot set the mode before the
     /// file has its final name.
     private func writePrivately(_ data: Data, to url: URL) throws {
-        let temporary = directory.appendingPathComponent(".\(UUID().uuidString).tmp", isDirectory: false)
+        let temporary = temporaryFileURL()
         let descriptor = open(temporary.path, O_WRONLY | O_CREAT | O_EXCL, mode_t(0o600))
         guard descriptor >= 0 else {
             throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)

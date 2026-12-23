@@ -11,4 +11,6 @@ public enum SavedWorkspaceGroupStoreError: Error, Equatable, Sendable {
     case newerFormat(UUID)
     /// Writing or removing a file failed. Carries the system's description.
     case writeFailed(String)
+    /// The folder exists but cannot be listed. Carries the system's description.
+    case listFailed(String)
 }
