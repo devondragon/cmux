@@ -23,24 +23,45 @@ struct SavedWorkspaceGroupOpenOperation {
     func run() async throws -> SavedWorkspaceGroupOpenResult {
         var copies: [SavedSidebarGroup] = []
         for id in groupIds {
-            copies.append(try await SavedWorkspaceGroupError.wrappingStoreErrors { try await store.load(id: id) })
+            let copy = try await SavedWorkspaceGroupError.wrappingStoreErrors { try await store.load(id: id) }
+            guard copy.snapshot.tabManager.workspaceGroups?.first?.id == id else {
+                throw SavedWorkspaceGroupError.storage(.unreadable(id))
+            }
+            copies.append(copy)
         }
 
         // Nothing suspends between reading what is open and opening the rest.
-        let result = try open(copies)
+        let blankStableIds = try open(copies)
+        let opened = SavedWorkspaceGroupOpenContents(managers: host.liveManagers(), ignoring: blankStableIds)
 
         // One write covers every group. Removing a copy suspends, so each copy
         // is compared again with what is open at that moment.
-        guard let session = await host.persistSession() else { return result }
+        let session = await host.persistSession()
+        var keptGroupIds: [UUID] = []
         for copy in copies {
-            await removeOpenWorkspaces(from: copy, writtenIn: session)
+            var isComplete = true
+            if let session {
+                isComplete = await !removeOpenWorkspaces(from: copy, writtenIn: session, ignoring: blankStableIds)
+            }
+            if isComplete, opened.missingIndices(of: copy).isEmpty { keptGroupIds.append(copy.id) }
         }
-        return result
+        return SavedWorkspaceGroupOpenResult(
+            openedGroupIds: copies.map(\.id).filter(opened.hasGroup),
+            missingWorkspaceTitles: copies.flatMap { copy in
+                opened.missingIndices(of: copy).map { index in
+                    let workspace = copy.snapshot.tabManager.workspaces[index]
+                    return workspace.customTitle ?? workspace.processTitle
+                }
+            },
+            keptGroupIds: keptGroupIds
+        )
     }
 
     // MARK: Opening
 
-    private func open(_ copies: [SavedSidebarGroup]) throws -> SavedWorkspaceGroupOpenResult {
+    /// - Returns: The stable ids of workspaces that failed in a new window.
+    ///   They are closed again, but if that is refused they stay open and blank.
+    private func open(_ copies: [SavedSidebarGroup]) throws -> Set<UUID> {
         let plans = makePlans(for: copies)
         let window = destinationWindow
         try checkWorkspaceLimit(plans, window: window)
@@ -60,19 +81,9 @@ struct SavedWorkspaceGroupOpenOperation {
             }
             if activate { host.activate(window) }
         } else {
-            openInNewWindow(closedPlans)
+            return openInNewWindow(closedPlans)
         }
-
-        let live = SavedWorkspaceGroupOpenContents(managers: host.liveManagers())
-        return SavedWorkspaceGroupOpenResult(
-            openedGroupIds: copies.filter { live.containsAny(of: $0) }.map(\.id),
-            missingWorkspaceTitles: copies.flatMap { copy in
-                live.missingIndices(of: copy).map { index in
-                    let workspace = copy.snapshot.tabManager.workspaces[index]
-                    return workspace.customTitle ?? workspace.processTitle
-                }
-            }
-        )
+        return []
     }
 
     /// The chosen window, or `nil` for a new one.
@@ -99,7 +110,11 @@ struct SavedWorkspaceGroupOpenOperation {
             }
             if saved.workspaces.isEmpty {
                 // The app session drops an empty group that is not pinned.
-                contents.workspaceGroups?[0].isPinned = true
+                contents.workspaceGroups = contents.workspaceGroups?.map { group in
+                    var group = group
+                    group.isPinned = true
+                    return group
+                }
             }
             return SavedWorkspaceGroupOpenPlan(
                 copy: copy,
@@ -134,9 +149,10 @@ struct SavedWorkspaceGroupOpenOperation {
         ).isEmpty
     }
 
-    private func openInNewWindow(_ plans: [SavedWorkspaceGroupOpenPlan]) {
+    /// - Returns: The stable ids of the workspaces that failed.
+    private func openInNewWindow(_ plans: [SavedWorkspaceGroupOpenPlan]) -> Set<UUID> {
         guard let snapshot = SessionWindowSnapshot(joining: plans),
-              let window = host.openWindow(snapshot, activate: activate) else { return }
+              let window = host.openWindow(snapshot, activate: activate) else { return [] }
         let manager = window.manager
         let savedByStableId = Dictionary(
             snapshot.tabManager.workspaces.compactMap { saved in saved.stableId.map { ($0, saved) } },
@@ -146,19 +162,28 @@ struct SavedWorkspaceGroupOpenOperation {
         let failed = zip(manager.tabs, window.panelIdsByWorkspace).compactMap { workspace, panelIds in
             savedByStableId[workspace.stableId]?.cameBack(withPanelIds: panelIds) == false ? workspace : nil
         }
-        guard failed.isEmpty || failed.count < manager.tabs.count else {
-            _ = host.closeWindow(owning: manager)
-            return
-        }
-        // Left open, an empty workspace would count as the saved one.
+        guard !failed.isEmpty else { return [] }
+        let failedStableIds = Set(failed.map(\.stableId))
         let failedSelection = failed.first { $0.id == manager.selectedTabId }
         let failedSelectionGroupId = failedSelection?.groupId
+        // Out of their groups first: closing a group's last other member also
+        // closes a generated anchor, which may be the one that opened.
         for workspace in failed {
-            manager.closeWorkspace(workspace, recordHistory: false)
+            workspace.groupId = nil
         }
         // A pinned group outlives its last workspace, but only a group that was saved empty opens empty.
         let filledGroupIds = Set(plans.filter { !$0.contents.workspaces.isEmpty }.map(\.copy.id))
-        manager.workspaceGroups.removeAll { $0.isEmpty && filledGroupIds.contains($0.id) }
+        let remainingGroupIds = Set(manager.tabs.compactMap(\.groupId))
+        manager.workspaceGroups.removeAll {
+            filledGroupIds.contains($0.id) && !remainingGroupIds.contains($0.id)
+        }
+        guard failed.count < manager.tabs.count else {
+            _ = host.closeWindow(owning: manager)
+            return failedStableIds
+        }
+        for workspace in failed {
+            manager.closeWorkspace(workspace, recordHistory: false)
+        }
         manager.workspaces.normalizeWorkspaceGroupContiguity()
         if failedSelection != nil {
             let group = manager.workspaceGroups.first { $0.id == failedSelectionGroupId }
@@ -167,9 +192,11 @@ struct SavedWorkspaceGroupOpenOperation {
                 manager.selectWorkspace(anchor)
             }
         }
+        return failedStableIds
     }
 
-    /// Selects a group that was already open and brings its window forward.
+    /// Brings forward a group that had nothing to open: the group itself, or
+    /// one of its workspaces if it was ungrouped.
     private func show(_ copy: SavedSidebarGroup) {
         let contents = copy.snapshot.tabManager
         let managers = host.liveManagers()
@@ -200,13 +227,20 @@ struct SavedWorkspaceGroupOpenOperation {
 
     /// Deletes the copy, or cuts it down to the workspaces that are not both
     /// open now and in the session that was written.
-    private func removeOpenWorkspaces(from copy: SavedSidebarGroup, writtenIn session: AppSessionSnapshot) async {
-        let live = SavedWorkspaceGroupOpenContents(managers: host.liveManagers())
+    ///
+    /// The copy stays as it is unless the group itself is in both, because
+    /// nothing else has its name, color, icon and membership.
+    ///
+    /// - Returns: Whether the copy was deleted or cut down.
+    private func removeOpenWorkspaces(
+        from copy: SavedSidebarGroup, writtenIn session: AppSessionSnapshot, ignoring blankStableIds: Set<UUID>
+    ) async -> Bool {
+        let live = SavedWorkspaceGroupOpenContents(managers: host.liveManagers(), ignoring: blankStableIds)
         let written = SavedWorkspaceGroupOpenContents(session: session)
         let saved = copy.snapshot.tabManager
         let remaining = Set(live.missingIndices(of: copy)).union(written.missingIndices(of: copy)).sorted()
-        guard live.containsAny(of: copy), written.containsAny(of: copy),
-              remaining.isEmpty || remaining.count < saved.workspaces.count else { return }
+        guard live.hasGroup(copy.id), written.hasGroup(copy.id),
+              remaining.isEmpty || remaining.count < saved.workspaces.count else { return false }
         do {
             if remaining.isEmpty {
                 try await store.delete(id: copy.id)
@@ -216,11 +250,16 @@ struct SavedWorkspaceGroupOpenOperation {
                 trimmed.workspaceCount = remaining.count
                 try await store.save(trimmed)
             }
+            return true
+        } catch SavedWorkspaceGroupStoreError.notFound {
+            // Something else removed the file meanwhile.
+            return true
         } catch {
             // The copy only repeats what is open, and opening it again adds nothing twice.
             Self.logger.error(
                 "Saved group \(copy.id.uuidString, privacy: .public) could not be removed after opening: \(String(describing: error), privacy: .private)"
             )
+            return false
         }
     }
 }

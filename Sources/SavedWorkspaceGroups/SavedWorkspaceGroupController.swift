@@ -55,9 +55,12 @@ final class SavedWorkspaceGroupController {
     /// Opens saved groups, in the order given.
     ///
     /// A group that is already open stays in its window, and only its missing
-    /// workspaces are added there. A saved copy is removed once its workspaces
-    /// are open and in the app session on disk; workspaces that did not open
-    /// stay in the copy.
+    /// workspaces are added there. A saved copy is removed once the group and
+    /// its workspaces are open and in the app session on disk; workspaces that
+    /// did not open stay in the copy.
+    ///
+    /// If the group was ungrouped and all of its workspaces are still open, one
+    /// of them is selected and the copy stays as it is.
     ///
     /// - Parameters:
     ///   - destination: Where groups that are not open yet go.
@@ -73,7 +76,7 @@ final class SavedWorkspaceGroupController {
         var seen: Set<UUID> = []
         let groupIds = ids.filter { seen.insert($0).inserted }
         guard !groupIds.isEmpty else {
-            return SavedWorkspaceGroupOpenResult(openedGroupIds: [], missingWorkspaceTitles: [])
+            return SavedWorkspaceGroupOpenResult(openedGroupIds: [], missingWorkspaceTitles: [], keptGroupIds: [])
         }
         guard groupsInProgress.isDisjoint(with: groupIds) else {
             throw SavedWorkspaceGroupError.alreadyInProgress
