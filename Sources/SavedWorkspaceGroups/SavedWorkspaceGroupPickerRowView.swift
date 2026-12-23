@@ -23,7 +23,7 @@ struct SavedWorkspaceGroupPickerRowView: View {
                 }
                 if let closedText = row.closedText {
                     Text(closedText)
-                        .frame(minWidth: 190, alignment: .leading)
+                        .frame(minWidth: 194, alignment: .leading)
                 }
             }
             .foregroundStyle(.secondary)

@@ -6,7 +6,7 @@ extension SavedWorkspaceGroupPickerRow {
     ///
     /// The date is a weekday for the last 7 calendar days, today included, and
     /// a month and day otherwise. A group closed a year ago or more also shows
-    /// the year.
+    /// the year, with a short month name so that the date fits its column.
     init(listing: SavedWorkspaceGroupListing, now: Date, calendar: Calendar, locale: Locale) {
         self.init(
             id: listing.id,
@@ -28,8 +28,9 @@ extension SavedWorkspaceGroupPickerRow {
             let weekday = date.formatted(style.weekday(.wide))
             return String(localized: "savedWorkspaceGroups.picker.closedWeekday", defaultValue: "Closed \(weekday)")
         }
-        let monthAndDay = style.month(.wide).day()
-        let day = date.formatted(years > 0 ? monthAndDay.year() : monthAndDay)
+        let day = date.formatted(
+            years > 0 ? style.month(.abbreviated).day().year() : style.month(.wide).day()
+        )
         return String(localized: "savedWorkspaceGroups.picker.closedDate", defaultValue: "Closed \(day)")
     }
 }

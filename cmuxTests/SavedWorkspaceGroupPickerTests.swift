@@ -204,8 +204,8 @@ final class SavedWorkspaceGroupPickerTests {
         (7, "Closed December 15"),
         (40, "Closed November 12"),
         (364, "Closed December 23"),
-        (365, "Closed December 22, 2025"),
-        (366, "Closed December 21, 2025"),
+        (365, "Closed Dec 22, 2025"),
+        (366, "Closed Dec 21, 2025"),
         (-1, "Closed December 23"),
     ])
     func closedDate(daysAgo: Int, expected: String) async throws {
