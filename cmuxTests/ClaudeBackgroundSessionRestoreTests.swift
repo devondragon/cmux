@@ -177,6 +177,7 @@ struct ClaudeBackgroundSessionRestoreTests {
         let input: String?
         let binding: SurfaceResumeBindingSnapshot?
         let record: ControlSurfaceRestoreRecord?
+        let isAsleep: Bool
     }
 
     private func restore(
@@ -184,6 +185,7 @@ struct ClaudeBackgroundSessionRestoreTests {
         roundTrip: Bool = false,
         restorableAgentIndexProvider: (@MainActor () -> RestorableAgentSessionIndex?)? = nil,
         fromSavedGroup: Bool = false,
+        beforeRestore: () -> Void = {},
         mutate: (inout SessionTerminalPanelSnapshot) -> Void
     ) throws -> Restored {
         let source = Workspace(
@@ -204,6 +206,7 @@ struct ClaudeBackgroundSessionRestoreTests {
             snapshot = try JSONDecoder().decode(SessionWorkspaceSnapshot.self, from: data)
         }
 
+        beforeRestore()
         let restored = Workspace(
             agentSessionAutoResumeDefaults: fixture.defaults,
             restorableAgentIndexProvider: restorableAgentIndexProvider
@@ -223,7 +226,12 @@ struct ClaudeBackgroundSessionRestoreTests {
                 compatibilityBinding: binding
             )
         }
-        return Restored(input: panel.surface.debugInitialInputForTesting(), binding: binding, record: record)
+        return Restored(
+            input: panel.surface.debugInitialInputForTesting(),
+            binding: binding,
+            record: record,
+            isAsleep: panel.isAgentHibernated
+        )
     }
 
     private func openedFromSavedGroup(_ snapshot: SessionWorkspaceSnapshot) -> SessionWorkspaceSnapshot {
@@ -261,6 +269,92 @@ struct ClaudeBackgroundSessionRestoreTests {
         let record = try #require(restored.record)
         #expect(record.modeRawValue == "resumeAgent")
         #expect(record.checkpointID == sessionID)
+    }
+
+    @Test("Opening a saved group reattaches a session the daemon hosts without a recorded viewer", arguments: [true, false])
+    func savedGroupReattachesWithoutARecordedViewer(daemonHostsSession: Bool) throws {
+        let fixture = try makeFixture()
+        defer { fixture.cleanup() }
+        if daemonHostsSession {
+            try fixture.registerSession(kind: "bg", sessionID: sessionID, jobID: jobID, processID: fixture.daemonProcessID)
+        }
+
+        let restored = try restore(fixture, fromSavedGroup: true) { terminal in
+            terminal.agent = agent(fixture)
+            terminal.resumeBinding = hookBinding(fixture, autoResume: true)
+            terminal.wasAgentRunning = true
+        }
+
+        #expect(restored.isAsleep == !daemonHostsSession)
+        if daemonHostsSession {
+            let input = try #require(restored.input)
+            #expect(input.contains("'\(executable)' 'attach' '\(jobID)'"), Comment(rawValue: input))
+            #expect(input.contains("'CLAUDE_CONFIG_DIR=\(fixture.configDirectory.path)'"), Comment(rawValue: input))
+            #expect(input.contains("'CMUX_PRESERVE_CLAUDE_AUTH_SELECTION_ENV=1'"), Comment(rawValue: input))
+            #expect(!input.contains(" restore "), Comment(rawValue: input))
+        } else {
+            #expect(restored.input == nil, Comment(rawValue: restored.input ?? ""))
+        }
+    }
+
+    @Test("A session that ends while its saved group opens starts nothing")
+    func savedGroupSessionEndingDuringOpenStartsNothing() throws {
+        let fixture = try makeFixture()
+        defer { fixture.cleanup() }
+        try fixture.registerSession(kind: "bg", sessionID: sessionID, jobID: jobID, processID: fixture.daemonProcessID)
+
+        let restored = try restore(
+            fixture,
+            fromSavedGroup: true,
+            beforeRestore: {
+                fixture.daemonProcess.terminate()
+                fixture.daemonProcess.waitUntilExit()
+            }
+        ) { terminal in
+            terminal.agent = agent(fixture, hadActivePromptTurn: false)
+            terminal.resumeBinding = hookBinding(fixture, autoResume: true)
+            terminal.wasAgentRunning = true
+        }
+
+        #expect(restored.input == nil, Comment(rawValue: restored.input ?? ""))
+        #expect(!restored.isAsleep)
+        #expect(restored.record?.checkpointID == sessionID)
+    }
+
+    @Test("Saved panes and Dock terminals on one background session: only the first attaches", arguments: [false, true])
+    func savedGroupAttachesOneTerminalPerSession(hasPane: Bool) throws {
+        let fixture = try makeFixture()
+        defer { fixture.cleanup() }
+        try fixture.registerSession(kind: "bg", sessionID: sessionID, jobID: jobID, processID: fixture.daemonProcessID)
+        let terminal = SessionTerminalPanelSnapshot(
+            workingDirectory: fixture.workingDirectory.path,
+            agent: agent(fixture),
+            resumeBinding: hookBinding(fixture, autoResume: true),
+            wasAgentRunning: true
+        )
+        let source = Workspace(agentSessionAutoResumeDefaults: fixture.defaults)
+        defer { source.teardownAllPanels() }
+        let paneID = try #require(source.focusedPanelId)
+        var snapshot = source.sessionSnapshot(includeScrollback: false)
+        if hasPane { snapshot.panels[0].terminal = terminal }
+        let docked = [dockTerminalPanel(terminal), dockTerminalPanel(terminal)]
+        snapshot.dock = dockContainer(docked)
+        let prepared = openedFromSavedGroup(snapshot)
+
+        let restored = Workspace(agentSessionAutoResumeDefaults: fixture.defaults)
+        defer { restored.teardownAllPanels() }
+        let restoredPaneID = try #require(restored.restoreSessionSnapshot(prepared)[paneID])
+        let dock = makeDock(fixture)
+        defer { dock.closeAllPanels() }
+        let dockIDs = dock.restoreSessionSnapshot(try #require(prepared.dock))
+        let terminals = try [#require(restored.terminalPanel(for: restoredPaneID))] + docked.map {
+            try #require(dockIDs[$0.id].flatMap { dock.panels[$0] as? TerminalPanel })
+        }
+
+        let inputs = terminals.map { $0.surface.debugInitialInputForTesting() }
+        #expect(inputs.map { $0?.contains("'attach' '\(jobID)'") == true } == [hasPane, !hasPane, false])
+        #expect(inputs.compactMap { $0 }.count == 1)
+        #expect(terminals.allSatisfy { !$0.isAgentHibernated })
     }
 
     @Test("A claude attach pane restores as an attach with the binding's environment")

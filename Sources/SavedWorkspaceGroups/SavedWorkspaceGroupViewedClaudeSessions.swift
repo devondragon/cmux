@@ -2,7 +2,7 @@ import CMUXAgentLaunch
 import Foundation
 
 /// The Claude background sessions that terminals in one saved workspace were
-/// viewing through `claude attach`.
+/// viewing through `claude attach`, or will reattach when it opens.
 ///
 /// Claude's daemon runs such a session. Another terminal that recorded the same
 /// session must not sleep, because waking it would resume the session as a
@@ -11,8 +11,11 @@ struct SavedWorkspaceGroupViewedClaudeSessions: Sendable {
     /// Lowercased session ids, short job ids and names.
     private let references: Set<String>
 
-    init(terminals: [SessionTerminalPanelSnapshot]) {
-        var references: Set<String> = []
+    init(
+        terminals: [SessionTerminalPanelSnapshot],
+        reattached: [ClaudeBackgroundSessionRegistration]
+    ) {
+        var references = Set(reattached.map { Self.normalized($0.sessionID) })
         for terminal in terminals {
             guard let viewer = terminal.claudeBackgroundViewer else { continue }
             references.insert(Self.normalized(viewer.reference))

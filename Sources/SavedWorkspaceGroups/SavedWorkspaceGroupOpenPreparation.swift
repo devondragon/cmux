@@ -1,3 +1,4 @@
+import CMUXAgentLaunch
 import Foundation
 
 /// Rewrites a saved workspace so that opening it starts no agent.
@@ -10,42 +11,84 @@ struct SavedWorkspaceGroupOpenPreparation: Sendable {
     let autoResumesAgents: Bool
     /// The time recorded on agents that were running when the group was closed.
     let now: Date
+    /// Finds the sessions that Claude's daemon runs now. The default scans each
+    /// Claude config directory once per value, so create one value per open and
+    /// use it for every workspace.
+    let backgroundSessions: ClaudeBackgroundSessionAttach
+
+    init(
+        autoResumesAgents: Bool,
+        now: Date,
+        backgroundSessions: ClaudeBackgroundSessionAttach = ClaudeBackgroundSessionAttach(
+            lookup: ClaudeBackgroundSessionAttach.memoizedRegistryLookup()
+        )
+    ) {
+        self.autoResumesAgents = autoResumesAgents
+        self.now = now
+        self.backgroundSessions = backgroundSessions
+    }
 
     /// Returns `workspace` with every agent, in its panes and in its Dock,
-    /// either asleep or left as a shell to resume by hand.
+    /// asleep, left as a shell to resume by hand, or, when Claude's daemon
+    /// still runs its session, ready to reattach.
     func prepare(_ workspace: SessionWorkspaceSnapshot) -> SessionWorkspaceSnapshot {
-        let viewed = SavedWorkspaceGroupViewedClaudeSessions(
-            terminals: (workspace.panels + (workspace.dock?.panels ?? [])).compactMap(\.terminal)
+        let panels = workspace.panels + (workspace.dock?.panels ?? [])
+        let outcomes = Dictionary(
+            panels.compactMap { panel in panel.terminal.map { (panel.id, outcome(for: $0)) } },
+            uniquingKeysWith: { first, _ in first }
         )
+        // The restore code's own plan, so one terminal reattaches per session
+        // and one that recorded a viewer comes first.
+        let reattachments = autoResumesAgents ? Workspace.claudeBackgroundAttachRestores(
+            panels: panels.filter { $0.terminal?.claudeBackgroundViewer != nil || outcomes[$0.id] == .asleep },
+            skipsRemoteTerminals: false,
+            attach: backgroundSessions
+        ) : [:]
+        let viewed = SavedWorkspaceGroupViewedClaudeSessions(
+            terminals: panels.compactMap(\.terminal),
+            reattached: reattachments.values.map(\.registration)
+        )
+        let prepare = { (panel: SessionPanelSnapshot) -> SessionPanelSnapshot in
+            guard let terminal = panel.terminal, let outcome = outcomes[panel.id] else { return panel }
+            var prepared = panel
+            switch outcome {
+            case .unchanged:
+                break
+            case .shell:
+                prepared.terminal = shell(terminal)
+            case .asleep:
+                if let plan = reattachments[panel.id]?.attach?.plan {
+                    prepared.terminal = viewer(terminal, plan: plan)
+                } else if let agent = terminal.agent, viewed.contains(agent) {
+                    prepared.terminal = shell(terminal)
+                } else {
+                    prepared.terminal = asleep(terminal)
+                }
+            }
+            return prepared
+        }
         var prepared = workspace
         prepared.holdsAgentsAsleepUntilShown = true
-        prepared.panels = workspace.panels.map { prepare($0, viewed: viewed) }
+        prepared.panels = workspace.panels.map(prepare)
         if let dockPanels = workspace.dock?.panels {
-            prepared.dock?.panels = dockPanels.map { prepare($0, viewed: viewed) }
+            prepared.dock?.panels = dockPanels.map(prepare)
         }
         return prepared
     }
 
-    private func prepare(
-        _ panel: SessionPanelSnapshot,
-        viewed: SavedWorkspaceGroupViewedClaudeSessions
-    ) -> SessionPanelSnapshot {
-        guard let terminal = panel.terminal else { return panel }
-        var prepared = panel
-        prepared.terminal = prepare(terminal, viewed: viewed)
-        return prepared
+    private enum Outcome {
+        case unchanged, shell, asleep
     }
 
-    private func prepare(
-        _ terminal: SessionTerminalPanelSnapshot,
-        viewed: SavedWorkspaceGroupViewedClaudeSessions
-    ) -> SessionTerminalPanelSnapshot {
+    /// The outcome for one terminal on its own, before looking at which
+    /// sessions Claude's daemon runs.
+    private func outcome(for terminal: SessionTerminalPanelSnapshot) -> Outcome {
         // This reattaches to a session that is still alive somewhere else.
         // Marking it asleep would resume it as a second writer.
-        guard terminal.tmuxStartCommand == nil else { return terminal }
+        guard terminal.tmuxStartCommand == nil else { return .unchanged }
         // Restore reattaches a viewer while Claude still runs the session. If
-        // it does not, these values stop restore from resuming the session.
-        guard terminal.claudeBackgroundViewer == nil else { return shell(terminal) }
+        // it does not, the shell values stop restore from resuming the session.
+        guard terminal.claudeBackgroundViewer == nil else { return .shell }
         guard let agent = Workspace.restorableAgentForSessionRestore(
             terminal.agent,
             resumeBinding: terminal.resumeBinding
@@ -54,16 +97,30 @@ struct SavedWorkspaceGroupOpenPreparation: Sendable {
                 terminal.managedAgentResumeBinding?.isAgentHookBinding == true
             // The sleeping state needs an agent snapshot, so a binding alone
             // becomes a shell.
-            return hasAgentBinding ? shell(terminal) : terminal
+            return hasAgentBinding ? .shell : .unchanged
         }
         guard autoResumesAgents,
               agent.resumeCommand != nil,
               agent.hibernationLaunchFidelityProblem == nil,
-              !viewed.contains(agent),
               terminal.hibernation != nil || terminal.wasAgentRunning != false else {
-            return shell(terminal)
+            return .shell
         }
-        return asleep(terminal)
+        return .asleep
+    }
+
+    /// Records the viewer that `plan` describes on a shell. Restore attaches it
+    /// if Claude still runs the session by then, and otherwise starts nothing.
+    private func viewer(
+        _ terminal: SessionTerminalPanelSnapshot,
+        plan: ClaudeBackgroundAttachPlan
+    ) -> SessionTerminalPanelSnapshot {
+        var viewer = shell(terminal)
+        viewer.claudeBackgroundViewer = ClaudeBackgroundSessionViewer(
+            reference: plan.registration.sessionID,
+            launchArguments: Array(plan.arguments.dropLast(2)), // `attach <target>`
+            environment: plan.environment
+        )
+        return viewer
     }
 
     private func asleep(_ terminal: SessionTerminalPanelSnapshot) -> SessionTerminalPanelSnapshot {

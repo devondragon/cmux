@@ -56,6 +56,7 @@ struct SavedWorkspaceGroupAgentTests {
     }
 
     private static let now = Date(timeIntervalSince1970: 5_000)
+    private static let noBackgroundSessions = ClaudeBackgroundSessionAttach(lookup: { _, _ in nil })
     private static let earlier = SessionAgentHibernationSnapshot(hibernatedAt: 20, lastActivityAt: 10)
 
     // MARK: Preparation
@@ -70,7 +71,8 @@ struct SavedWorkspaceGroupAgentTests {
 
         let prepared = SavedWorkspaceGroupOpenPreparation(
             autoResumesAgents: row.autoResumesAgents,
-            now: Self.now
+            now: Self.now,
+            backgroundSessions: Self.noBackgroundSessions
         ).prepare(snapshot)
         let result = try #require(prepared.panels.first?.terminal)
 
@@ -195,6 +197,80 @@ struct SavedWorkspaceGroupAgentTests {
         #expect(agents[0].resumeBinding?.autoResume == false)
         #expect(agents[1].hibernation != nil)
         #expect(agents[2].hibernation != nil)
+    }
+
+    /// One preparation value prepares every workspace of a group.
+    @Test
+    func preparationScansTheClaudeRegistryOnce() async throws {
+        let source = Workspace()
+        defer { source.teardownAllPanels() }
+        var snapshot = source.sessionSnapshot(includeScrollback: false)
+        let base = snapshot.panels[0]
+        let running = SessionTerminalPanelSnapshot(agent: agentSnapshot(.claude), wasAgentRunning: true)
+        var other = running
+        other.agent?.sessionId = "another-session"
+        snapshot.panels = [running, other].map { panel($0, basedOn: base) }
+        let docked = UUID()
+        snapshot.dock = dock([(docked, other)], selected: docked, basedOn: base)
+        let (scans, continuation) = AsyncStream<String>.makeStream()
+        let preparation = SavedWorkspaceGroupOpenPreparation(
+            autoResumesAgents: true,
+            now: Self.now,
+            backgroundSessions: backgroundSessions([.claude]) { continuation.yield($0) }
+        )
+
+        let prepared = [preparation.prepare(snapshot), preparation.prepare(snapshot)]
+        continuation.finish()
+
+        #expect(await scans.reduce(0) { count, _ in count + 1 } == 1)
+        for workspace in prepared {
+            let terminals = (workspace.panels + (workspace.dock?.panels ?? [])).compactMap(\.terminal)
+            #expect(terminals.map { $0.claudeBackgroundViewer?.reference } == [Agent.claude.sessionId, nil, nil])
+            #expect(terminals.map { $0.hibernation != nil } == [false, true, true])
+        }
+    }
+
+    @Test
+    func backgroundSessionIsNotReattachedWithAutoResumeOff() async throws {
+        let source = Workspace()
+        defer { source.teardownAllPanels() }
+        var snapshot = source.sessionSnapshot(includeScrollback: false)
+        snapshot.panels[0].terminal = SessionTerminalPanelSnapshot(agent: agentSnapshot(.claude), wasAgentRunning: true)
+        let (scans, continuation) = AsyncStream<String>.makeStream()
+
+        let prepared = SavedWorkspaceGroupOpenPreparation(
+            autoResumesAgents: false,
+            now: Self.now,
+            backgroundSessions: backgroundSessions([.claude]) { continuation.yield($0) }
+        ).prepare(snapshot)
+        continuation.finish()
+
+        let terminal = try #require(prepared.panels[0].terminal)
+        #expect(terminal.claudeBackgroundViewer == nil)
+        #expect(terminal.hibernation == nil)
+        #expect(terminal.wasAgentRunning == false)
+        #expect(await scans.reduce(0) { count, _ in count + 1 } == 0)
+    }
+
+    @Test
+    func sleepingAgentBecomesAShellWhenAnotherTerminalReattachesItsSession() throws {
+        let source = Workspace()
+        defer { source.teardownAllPanels() }
+        var snapshot = source.sessionSnapshot(includeScrollback: false)
+        let base = snapshot.panels[0]
+        let running = SessionTerminalPanelSnapshot(agent: agentSnapshot(.claude), wasAgentRunning: true)
+        var sleeping = running
+        sleeping.hibernation = Self.earlier
+        snapshot.panels = [sleeping, running].map { panel($0, basedOn: base) }
+
+        let terminals = SavedWorkspaceGroupOpenPreparation(
+            autoResumesAgents: true,
+            now: Self.now,
+            backgroundSessions: backgroundSessions([.claude])
+        ).prepare(snapshot).panels.compactMap(\.terminal)
+
+        #expect(terminals.map { $0.hibernation == nil } == [true, true])
+        #expect(terminals.map { $0.claudeBackgroundViewer != nil } == [false, true])
     }
 
     // MARK: Hold on waking
@@ -520,8 +596,26 @@ struct SavedWorkspaceGroupAgentTests {
         return terminal
     }
 
+    /// Claude's registry as if its daemon ran the sessions of `agents`.
+    private func backgroundSessions(
+        _ agents: [Agent],
+        onScan: @escaping @Sendable (String) -> Void = { _ in }
+    ) -> ClaudeBackgroundSessionAttach {
+        let registrations = agents.map {
+            ClaudeBackgroundSessionRegistration(processID: 1, sessionID: $0.sessionId, jobID: "job", name: nil)
+        }
+        return ClaudeBackgroundSessionAttach(lookup: ClaudeBackgroundSessionAttach.memoizedRegistryLookup { directory in
+            onScan(directory)
+            return registrations
+        })
+    }
+
     private func prepare(_ snapshot: SessionWorkspaceSnapshot) -> SessionWorkspaceSnapshot {
-        SavedWorkspaceGroupOpenPreparation(autoResumesAgents: true, now: Self.now).prepare(snapshot)
+        SavedWorkspaceGroupOpenPreparation(
+            autoResumesAgents: true,
+            now: Self.now,
+            backgroundSessions: Self.noBackgroundSessions
+        ).prepare(snapshot)
     }
 
     /// A workspace whose terminals each ran one agent. The first is selected and focused.
