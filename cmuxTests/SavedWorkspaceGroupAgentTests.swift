@@ -1,4 +1,5 @@
 import CMUXAgentLaunch
+import CmuxControlSocket
 import CmuxPanes
 @testable import CmuxTerminal
 import CmuxWorkspaces
@@ -27,6 +28,11 @@ struct SavedWorkspaceGroupAgentTests {
 
     enum TableRow: String, CaseIterable, Sendable {
         case tmuxStartCommand
+        case detectedTmux
+        case detectedTmuxWithAutoResumeOff
+        case detectedTmuxWhileAsleep
+        case detectedTmuxWithoutAutoResume
+        case detectedSSH
         case claudeBackgroundViewer
         case noAgent
         case autoResumeOff
@@ -43,15 +49,19 @@ struct SavedWorkspaceGroupAgentTests {
 
         var outcome: Outcome {
             switch self {
-            case .tmuxStartCommand, .noAgent: .unchanged
+            case .tmuxStartCommand, .detectedTmux, .detectedTmuxWithAutoResumeOff, .noAgent: .unchanged
             case .claudeBackgroundViewer, .autoResumeOff, .autoResumeOffWhileAsleep, .noResumeCommand, .launchCannotBeReproduced,
                  .bindingOnly, .managedBindingOnly, .bindingForAnotherSession, .exited: .shell
-            case .alreadyAsleep, .running, .unknownRunningState: .asleep
+            case .detectedTmuxWhileAsleep, .detectedTmuxWithoutAutoResume, .detectedSSH,
+                 .alreadyAsleep, .running, .unknownRunningState: .asleep
             }
         }
 
         var autoResumesAgents: Bool {
-            self != .autoResumeOff && self != .autoResumeOffWhileAsleep
+            switch self {
+            case .autoResumeOff, .autoResumeOffWhileAsleep, .detectedTmuxWithAutoResumeOff: false
+            default: true
+            }
         }
     }
 
@@ -65,7 +75,7 @@ struct SavedWorkspaceGroupAgentTests {
     func preparationFollowsTheTable(row: TableRow, agent: Agent) throws {
         let source = Workspace()
         defer { source.teardownAllPanels() }
-        let original = terminal(for: row, agent: agent)
+        let original = try terminal(for: row, agent: agent)
         var snapshot = source.sessionSnapshot(includeScrollback: false)
         snapshot.panels[0].terminal = original
 
@@ -271,6 +281,68 @@ struct SavedWorkspaceGroupAgentTests {
 
         #expect(terminals.map { $0.hibernation == nil } == [true, true])
         #expect(terminals.map { $0.claudeBackgroundViewer != nil } == [false, true])
+    }
+
+    // MARK: Detected tmux
+
+    /// The agent ran in the terminal that later attached to tmux.
+    @Test(arguments: Agent.allCases, [false, true])
+    func detectedTmuxReattachesAndTheAgentStaysAvailable(agent: Agent, inDock: Bool) async throws {
+        let source = Workspace()
+        defer { source.teardownAllPanels() }
+        var snapshot = source.sessionSnapshot(includeScrollback: false)
+        let base = snapshot.panels[0]
+        let terminal = SessionTerminalPanelSnapshot(
+            agent: agentSnapshot(agent),
+            resumeBinding: try detectedTmuxBinding(),
+            managedAgentResumeBinding: hookBinding(agent),
+            wasAgentRunning: true
+        )
+        let dockId = UUID()
+        if inDock {
+            snapshot.dock = dock([(dockId, terminal)], selected: dockId, basedOn: base)
+        } else {
+            snapshot.panels[0].terminal = terminal
+        }
+        let prepared = prepare(snapshot)
+        let restored = Workspace()
+        defer { restored.teardownAllPanels() }
+
+        let manager = TabManager(autoWelcomeIfNeeded: false)
+        defer { manager.tabs.forEach { $0.teardownAllPanels() } }
+        let panel: TerminalPanel
+        let target: ControlSurfaceResumeTarget
+        let resumeState: () -> Workspace.RestoredAgentResumeState?
+        if inDock {
+            restored.restoreSessionSnapshot(prepared)
+            let store = try #require(restored.dockSplit)
+            let ids = store.restoreSessionSnapshot(try #require(prepared.dock))
+            panel = try #require(ids[dockId].flatMap { store.panels[$0] as? TerminalPanel })
+            target = .dock(tabManager: manager, dock: store, surfaceID: panel.id)
+            store.setVisibleInUI(true)
+            resumeState = { store.restoredAgentLifecycle.resumeStatesByPanelId[panel.id] }
+        } else {
+            panel = try restore(prepared, into: restored, oldIds: [base.id])[0]
+            target = .workspace(tabManager: manager, workspace: restored, surfaceID: panel.id)
+            restored.setAgentHibernationAutoResumePresentationVisible(true)
+            resumeState = { restored.restoredAgentResumeStatesByPanelId[panel.id] }
+        }
+        await drainMainQueue()
+
+        let input = try #require(panel.surface.debugInitialInputForTesting())
+        #expect(input.contains(" restore tmux work"), Comment(rawValue: input))
+        #expect(!input.contains(agent.sessionId), Comment(rawValue: input))
+        // That command runs what this record describes.
+        let record = try #require(
+            TerminalController.shared.controlSurfaceRestoreRecord(target: target, binding: target.binding)
+        )
+        #expect(record.modeRawValue == AgentRestoreRequestMode.direct.rawValue)
+        #expect(record.kind == "tmux")
+        #expect(record.preparedArguments == ["tmux", "attach", "-t", "work"])
+        #expect(target.restorableAgent?.sessionId == agent.sessionId)
+        #expect(!panel.isAgentHibernated)
+        #expect(panel.surface.nextRuntimeInitialInput == nil)
+        #expect(resumeState() == .manualResumeAvailable)
     }
 
     // MARK: Hold on waking
@@ -568,7 +640,7 @@ struct SavedWorkspaceGroupAgentTests {
 
     // MARK: Helpers
 
-    private func terminal(for row: TableRow, agent: Agent) -> SessionTerminalPanelSnapshot {
+    private func terminal(for row: TableRow, agent: Agent) throws -> SessionTerminalPanelSnapshot {
         var terminal = SessionTerminalPanelSnapshot(
             agent: agentSnapshot(agent),
             resumeBinding: hookBinding(agent),
@@ -580,6 +652,18 @@ struct SavedWorkspaceGroupAgentTests {
             break
         case .tmuxStartCommand:
             terminal.tmuxStartCommand = "tmux attach -t work"
+        case .detectedTmux, .detectedTmuxWithAutoResumeOff:
+            terminal.resumeBinding = try detectedTmuxBinding()
+        case .detectedTmuxWhileAsleep:
+            terminal.resumeBinding = try detectedTmuxBinding()
+            terminal.hibernation = Self.earlier
+        case .detectedTmuxWithoutAutoResume:
+            terminal.resumeBinding = try detectedTmuxBinding()
+            terminal.resumeBinding?.autoResume = false
+        case .detectedSSH:
+            terminal.resumeBinding = SurfaceResumeBindingSnapshot(
+                kind: "ssh", command: "ssh example.com", source: "process-detected", autoResume: true
+            )
         case .claudeBackgroundViewer:
             terminal.claudeBackgroundViewer = ClaudeBackgroundSessionViewer(
                 reference: agent.sessionId,
@@ -745,6 +829,17 @@ struct SavedWorkspaceGroupAgentTests {
             autoResume: true,
             updatedAt: 10
         )
+    }
+
+    /// The binding that process detection makes for `tmux attach -t work`.
+    private func detectedTmuxBinding() throws -> SurfaceResumeBindingSnapshot {
+        try #require(TmuxResumeParser.binding(
+            processName: "tmux",
+            processPath: "/opt/homebrew/bin/tmux",
+            arguments: ["tmux", "attach", "-t", "work"],
+            environment: ["PWD": "/tmp"],
+            capturedAt: 10
+        ))
     }
 
     private func expectAsleep(_ panel: TerminalPanel, sourceLocation: SourceLocation = #_sourceLocation) {

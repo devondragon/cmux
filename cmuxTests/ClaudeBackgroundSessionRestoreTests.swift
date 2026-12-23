@@ -1,5 +1,6 @@
 import CMUXAgentLaunch
 import CmuxControlSocket
+@testable import CmuxTerminal
 import Foundation
 import Testing
 
@@ -361,6 +362,46 @@ struct ClaudeBackgroundSessionRestoreTests {
         #expect(inputs.map { $0?.contains("'attach' '\(jobID)'") == true } == [hasPane, !hasPane, false])
         #expect(inputs.compactMap { $0 }.count == 1)
         #expect(terminals.allSatisfy { !$0.isAgentHibernated })
+    }
+
+    @Test("Opening a saved group attaches the running pane, not a sleeping one placed before it")
+    func savedGroupPrefersTheRunningPaneOverASleepingOne() throws {
+        let fixture = try makeFixture()
+        defer { fixture.cleanup() }
+        try fixture.registerSession(kind: "bg", sessionID: sessionID, jobID: jobID, processID: fixture.daemonProcessID)
+        let source = Workspace(agentSessionAutoResumeDefaults: fixture.defaults)
+        defer { source.teardownAllPanels() }
+        let sleepingID = try #require(source.focusedPanelId)
+        let paneID = try #require(source.bonsplitController.allPaneIds.first)
+        let runningID = try #require(source.newTerminalSurface(inPane: paneID, focus: false)).id
+        var snapshot = source.sessionSnapshot(includeScrollback: false)
+        snapshot.panels = try [sleepingID, runningID].map { id in
+            var panel = try #require(snapshot.panels.first { $0.id == id })
+            panel.terminal = SessionTerminalPanelSnapshot(
+                workingDirectory: fixture.workingDirectory.path,
+                agent: agent(fixture),
+                hibernation: id == sleepingID
+                    ? SessionAgentHibernationSnapshot(hibernatedAt: 20, lastActivityAt: 10)
+                    : nil,
+                resumeBinding: hookBinding(fixture, autoResume: true),
+                wasAgentRunning: id == runningID
+            )
+            return panel
+        }
+
+        let restored = Workspace(agentSessionAutoResumeDefaults: fixture.defaults)
+        defer { restored.teardownAllPanels() }
+        let restoredIDs = restored.restoreSessionSnapshot(openedFromSavedGroup(snapshot))
+        let panels = try [sleepingID, runningID].map { id in
+            try #require(restoredIDs[id].flatMap { restored.terminalPanel(for: $0) })
+        }
+        restored.setAgentHibernationAutoResumePresentationVisible(true)
+
+        #expect(panels[0].surface.debugInitialInputForTesting() == nil)
+        #expect(panels[0].surface.nextRuntimeInitialInput == nil)
+        let input = try #require(panels[1].surface.debugInitialInputForTesting())
+        #expect(input.contains("'attach' '\(jobID)'"), Comment(rawValue: input))
+        #expect(panels.allSatisfy { !$0.isAgentHibernated })
     }
 
     @Test("A claude attach pane restores as an attach with the binding's environment")
