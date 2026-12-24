@@ -9,4 +9,9 @@ public protocol SavedWorkspaceGroupContents: Codable, Sendable {
     ///
     /// - Parameter id: The id in the file's name.
     func describesGroup(_ id: UUID) -> Bool
+
+    /// One summary for each saved workspace, in saved order.
+    ///
+    /// The store keeps these for its list and lets go of the contents.
+    var workspaceSummaries: [SavedWorkspaceSummary] { get }
 }

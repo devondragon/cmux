@@ -218,6 +218,7 @@ public actor SavedWorkspaceGroupStore<Snapshot: SavedWorkspaceGroupContents> {
                 id: id,
                 name: group.name,
                 workspaceCount: group.workspaceCount,
+                workspaces: group.snapshot.workspaceSummaries,
                 savedAt: group.savedAt,
                 isReadable: true,
                 revision: revision
@@ -227,6 +228,7 @@ public actor SavedWorkspaceGroupStore<Snapshot: SavedWorkspaceGroupContents> {
             id: id,
             name: nil,
             workspaceCount: nil,
+            workspaces: [],
             savedAt: attributes?[.modificationDate] as? Date ?? .distantPast,
             isReadable: false,
             revision: revision

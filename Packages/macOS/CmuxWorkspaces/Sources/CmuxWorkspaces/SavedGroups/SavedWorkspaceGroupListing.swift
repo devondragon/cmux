@@ -11,6 +11,8 @@ public struct SavedWorkspaceGroupListing: Sendable, Equatable, Identifiable {
     public let name: String?
     /// How many workspaces the group holds, or `nil` when the file cannot be read.
     public let workspaceCount: Int?
+    /// The group's workspaces in saved order. Empty when the file cannot be read.
+    public let workspaces: [SavedWorkspaceSummary]
     /// When the group was saved. For an unreadable file this is the file's
     /// modification date.
     public let savedAt: Date

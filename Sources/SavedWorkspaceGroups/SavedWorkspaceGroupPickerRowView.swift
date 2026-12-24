@@ -1,11 +1,16 @@
 import SwiftUI
 
-/// One line of the saved workspace group picker.
+/// One group in the saved workspace group picker.
 struct SavedWorkspaceGroupPickerRowView: View {
+    static let columnSpacing: CGFloat = 12
+    // The widest text in any language: Spanish for the count, German for the date.
+    static let countWidth: CGFloat = 146
+    static let dateWidth: CGFloat = 278
+
     let row: SavedWorkspaceGroupPickerRow
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: Self.columnSpacing) {
             Text(title)
                 .italic(!row.isReadable)
                 .foregroundStyle(row.isReadable ? .primary : .secondary)
@@ -19,11 +24,11 @@ struct SavedWorkspaceGroupPickerRowView: View {
                         localized: "savedWorkspaceGroups.picker.workspaceCount",
                         defaultValue: "\(count) workspaces"
                     ))
-                    .frame(minWidth: 130, alignment: .leading)
+                    .frame(minWidth: Self.countWidth, alignment: .leading)
                 }
                 if let closedText = row.closedText {
                     Text(closedText)
-                        .frame(minWidth: 194, alignment: .leading)
+                        .frame(minWidth: Self.dateWidth, alignment: .leading)
                 }
             }
             .foregroundStyle(.secondary)

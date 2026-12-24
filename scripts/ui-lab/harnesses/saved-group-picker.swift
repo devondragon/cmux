@@ -1,41 +1,79 @@
 // ui-lab: source Sources/SavedWorkspaceGroups/SavedWorkspaceGroupPickerRow.swift
 // ui-lab: source Sources/SavedWorkspaceGroups/SavedWorkspaceGroupPickerRowView.swift
+// ui-lab: source Sources/SavedWorkspaceGroups/SavedWorkspaceGroupPickerWorkspaceView.swift
 // ui-lab: source Sources/SavedWorkspaceGroups/SavedWorkspaceGroupPickerView.swift
 //
-// The Open Saved Workspace Group window: three groups and a file that can't be
-// read, at the smallest width and with long text, the empty state, and a folder
-// that can't be read. Text is English; there is no string catalog here.
+// The Open Saved Workspace Group window: groups and a file that can't be read,
+// collapsed and expanded, 128 workspaces, long names at the smallest width,
+// long dates, the empty state, and a folder that can't be read. There is no
+// string catalog here, so counts and buttons are English in every render.
 
 import AppKit
 import SwiftUI
 
 UILab.main {
+    func workspaces(_ lines: [(String, Int)]) -> [SavedWorkspaceGroupPickerRow.WorkspaceLine] {
+        lines.enumerated().map { .init(id: $0, name: $1.0, tabCount: $1.1) }
+    }
     let newest = UUID()
+    let second = UUID()
     let unreadable = UUID()
-    let groups = [
-        SavedWorkspaceGroupPickerRow(id: newest, name: "Tribe", workspaceCount: 13, closedText: "Closed Friday"),
-        SavedWorkspaceGroupPickerRow(id: UUID(), name: "Side projects", workspaceCount: 4, closedText: "Closed December 2"),
-        SavedWorkspaceGroupPickerRow(id: UUID(), name: "Research", workspaceCount: 6, closedText: "Closed September 28"),
-        SavedWorkspaceGroupPickerRow(id: unreadable, name: nil, workspaceCount: nil, closedText: "Closed November 12"),
-    ]
+    let sideProjects = workspaces([("Website", 1), ("Notes", 2), ("Synth", 5), ("Terminal", 0)])
+    func groups(_ dates: [String]) -> [SavedWorkspaceGroupPickerRow] {
+        [
+            SavedWorkspaceGroupPickerRow(
+                id: newest, name: "Tribe",
+                workspaces: workspaces([("API", 5), ("Docs", 1), ("Release checklist", 12)]), closedText: dates[0]
+            ),
+            SavedWorkspaceGroupPickerRow(id: second, name: "Side projects", workspaces: sideProjects, closedText: dates[1]),
+            SavedWorkspaceGroupPickerRow(id: unreadable, name: nil, workspaces: nil, closedText: dates[2]),
+            SavedWorkspaceGroupPickerRow(
+                id: UUID(), name: "Research", workspaces: workspaces([("Papers", 3)]), closedText: dates[3]
+            ),
+        ]
+    }
+    let english = groups([
+        "Closed today at 8:45 PM", "Closed Wednesday at 10:48 AM",
+        "Closed September 28 at 10:48 AM", "Closed Dec 12, 2025 at 8:45 PM",
+    ])
+    let german = groups([
+        "Heute um 20:45 geschlossen", "Am Donnerstag um 10:48 AM geschlossen",
+        "Am 28. September um 10:48 AM geschlossen", "Am 30. Sept. 2025 um 10:48 AM geschlossen",
+    ])
     let long = [
         SavedWorkspaceGroupPickerRow(
             id: newest, name: "A group with a very long name that can't fit in one line of the list",
-            workspaceCount: 128, closedText: "Am 28. September geschlossen"
+            workspaces: workspaces([
+                ("A workspace with a very long name that can't fit in one line of the list either", 512),
+                ("Donaudampfschifffahrtsgesellschaftskapitänsmütze", 1),
+            ]),
+            closedText: "Am 28. September um 10:48 AM geschlossen"
         ),
-    ] + groups.dropFirst()
-    let states: [(name: String, rows: [SavedWorkspaceGroupPickerRow], error: String?, selection: Set<UUID>, width: CGFloat)] = [
-        ("list", groups, nil, [newest], 660),
-        ("unreadable-selected", groups, nil, [unreadable], 660),
-        ("long", long, nil, [newest], 600),
-        ("empty", [], nil, [], 660),
+    ] + german.dropFirst()
+    let many = [
+        SavedWorkspaceGroupPickerRow(
+            id: newest, name: "Everything", workspaces: workspaces((1...128).map { ("Workspace \($0)", $0) }),
+            closedText: "Closed yesterday at 8:45 PM"
+        ),
+    ] + english.dropFirst()
+    let states: [(
+        name: String, rows: [SavedWorkspaceGroupPickerRow], error: String?,
+        selection: Set<UUID>, expanded: Set<UUID>, width: CGFloat
+    )] = [
+        ("list", english, nil, [newest], [], 760),
+        ("expanded", english, nil, [second], [newest, second], 760),
+        ("unreadable-selected", english, nil, [unreadable], [], 760),
+        ("german", german, nil, [newest], [newest], 760),
+        ("long", long, nil, [newest], [newest], 700),
+        ("many", many, nil, [newest], [newest], 760),
+        ("empty", [], nil, [], [], 760),
         ("error", [], """
         The saved groups can't be shown
 
         The folder that holds them couldn't be read. This error didn't change any saved group. Close this window and open it again to retry.
 
         You don't have permission to view it.
-        """, [], 660),
+        """, [], [], 760),
     ]
     var windows: [NSWindow] = []
     for state in states {
@@ -43,7 +81,7 @@ UILab.main {
         UILab.render(name: "saved-group-picker-\(state.name)") { scheme in
             let picker = SavedWorkspaceGroupPickerView(
                 rows: state.rows, hasLoaded: true, loadError: state.error,
-                selection: .constant(state.selection),
+                selection: .constant(state.selection), expandedGroups: .constant(state.expanded),
                 canOpen: !state.selection.isEmpty && !state.selection.contains(unreadable),
                 canDelete: !state.selection.isEmpty,
                 onDelete: {}, onCancel: {}, onOpenInCurrentWindow: {}, onOpenInNewWindow: {}

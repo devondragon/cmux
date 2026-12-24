@@ -6,8 +6,14 @@ private struct StubSnapshot: SavedWorkspaceGroupContents, Equatable {
     var title: String
     /// The group that these contents belong to, if it is not the one they were saved for.
     var otherGroupID: UUID?
+    /// One workspace for each name, with one tab in the first, two in the second and so on.
+    var workspaceNames: [String?] = []
 
     func describesGroup(_ id: UUID) -> Bool { otherGroupID == nil || otherGroupID == id }
+
+    var workspaceSummaries: [SavedWorkspaceSummary] {
+        workspaceNames.enumerated().map { SavedWorkspaceSummary(name: $1, tabCount: $0 + 1) }
+    }
 }
 
 /// A split tree coded the way the app's layout snapshot is: a type tag, then
@@ -50,6 +56,8 @@ private indirect enum NestedSnapshot: SavedWorkspaceGroupContents, Equatable {
     }
 
     func describesGroup(_ id: UUID) -> Bool { true }
+
+    var workspaceSummaries: [SavedWorkspaceSummary] { [] }
 
     /// Every split nests the next one in its second child.
     static func linear(depth: Int) -> Self {
@@ -146,6 +154,29 @@ struct SavedWorkspaceGroupStoreTests {
         #expect(listings.map(\.workspaceCount) == [3, 3, 3])
         #expect(listings.map(\.savedAt) == [newest.savedAt, middle.savedAt, oldest.savedAt])
         #expect(listings.allSatisfy { $0.isReadable })
+    }
+
+    @Test func listDescribesTheWorkspacesOfReadableGroups() async throws {
+        var first = group(savedAt: Date(timeIntervalSinceReferenceDate: 300))
+        first.snapshot.workspaceNames = ["Web", nil, "API"]
+        var second = group(savedAt: Date(timeIntervalSinceReferenceDate: 200))
+        second.snapshot.workspaceNames = ["Docs"]
+        try await store.save(first)
+        try await store.save(second)
+        let damagedID = UUID()
+        _ = try writeRaw("not json", id: damagedID)
+
+        let listings = try await store.list()
+
+        #expect(listings.first { $0.id == first.id }?.workspaces == [
+            SavedWorkspaceSummary(name: "Web", tabCount: 1),
+            SavedWorkspaceSummary(name: nil, tabCount: 2),
+            SavedWorkspaceSummary(name: "API", tabCount: 3),
+        ])
+        #expect(listings.first { $0.id == second.id }?.workspaces == [
+            SavedWorkspaceSummary(name: "Docs", tabCount: 1),
+        ])
+        #expect(listings.first { $0.id == damagedID }?.workspaces == [])
     }
 
     @Test func missingFolderListsNothing() async throws {

@@ -14,6 +14,8 @@ final class SavedWorkspaceGroupPickerModel {
     /// Whether groups are being opened or deleted.
     private(set) var isBusy = false
     var selection: Set<UUID> = []
+    /// The groups whose workspaces are listed.
+    var expandedGroups: Set<UUID> = []
 
     /// The window that hosts this model's dialogs.
     @ObservationIgnored weak var window: NSWindow?
@@ -23,8 +25,8 @@ final class SavedWorkspaceGroupPickerModel {
     @ObservationIgnored private let controller: SavedWorkspaceGroupController
     @ObservationIgnored private let prompts: any SavedWorkspaceGroupPrompting
     @ObservationIgnored private let now: () -> Date
-    @ObservationIgnored private let calendar: Calendar
-    @ObservationIgnored private let locale: Locale
+    @ObservationIgnored private let calendar: () -> Calendar
+    @ObservationIgnored private let locale: () -> Locale
     /// The version of each saved copy that ``rows`` describes.
     @ObservationIgnored private var revisions: [UUID: SavedWorkspaceGroupRevision] = [:]
     /// Counts reloads, so a slow one cannot replace the result of a later one.
@@ -34,8 +36,8 @@ final class SavedWorkspaceGroupPickerModel {
         controller: SavedWorkspaceGroupController,
         prompts: any SavedWorkspaceGroupPrompting,
         now: @escaping () -> Date = { Date() },
-        calendar: Calendar = .current,
-        locale: Locale = .current
+        calendar: @escaping () -> Calendar = { .current },
+        locale: @escaping () -> Locale = { .current }
     ) {
         self.controller = controller
         self.prompts = prompts
@@ -59,11 +61,13 @@ final class SavedWorkspaceGroupPickerModel {
         do {
             let listings = try await controller.listings()
             guard reload == reloadCount else { return }
-            let now = now()
+            // Read each time, because any of them can change while the picker is open.
+            let (now, calendar, locale) = (now(), calendar(), locale())
             rows = listings.map {
                 SavedWorkspaceGroupPickerRow(listing: $0, now: now, calendar: calendar, locale: locale)
             }
             revisions = listings.reduce(into: [:]) { $0[$1.id] = $1.revision }
+            expandedGroups.formIntersection(rows.map(\.id))
             loadError = nil
         } catch {
             guard reload == reloadCount else { return }
