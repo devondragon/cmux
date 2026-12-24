@@ -85,27 +85,39 @@ extension SavedWorkspaceGroupCapture {
             details.anchorIsEmpty = true
             return details
         }
-        let headerSource = workspaces.isEmpty
-            ? earlier?.snapshot.tabManager.workspaceGroups?.first ?? group
-            : group
-        details.takeHeader(of: headerSource, from: allWorkspaces)
+        if workspaces.isEmpty, let earlierGroup = earlier?.snapshot.tabManager.workspaceGroups?.first {
+            details.takeHeader(of: earlierGroup, from: allWorkspaces)
+            return details
+        }
+        // The open header can have another workspace id than its saved version. One
+        // that came back without its tabs has a new stable id, but can have the same workspace id.
+        let index = headerStableId.flatMap { id in allWorkspaces.firstIndex { $0.stableId == id } }
+            ?? group.anchorWorkspaceId.flatMap { id in allWorkspaces.firstIndex { $0.workspaceId == id } }
+        details.setHeader(at: index, of: allWorkspaces, provenance: group.anchorWorkspaceProvenance)
         return details
     }
 }
 
 extension SessionWorkspaceGroupSnapshot {
-    /// Uses another snapshot's header, if it is one of these workspaces.
+    /// Uses the header of another snapshot, if it is one of these workspaces.
     ///
-    /// - Parameter workspaces: The workspaces that are saved with this group.
+    /// - Parameters:
+    ///   - source: A group from the same copy as the workspaces, so its header has the same id there.
+    ///   - workspaces: The workspaces that are saved with this group.
     mutating func takeHeader(of source: SessionWorkspaceGroupSnapshot, from workspaces: [SessionWorkspaceSnapshot]) {
         let index = source.anchorWorkspaceId.flatMap { id in workspaces.firstIndex { $0.workspaceId == id } }
+        setHeader(at: index, of: workspaces, provenance: source.anchorWorkspaceProvenance)
+    }
+
+    /// Makes one of the workspaces the header. Without one, opening picks
+    /// another, which is the user's own workspace.
+    fileprivate mutating func setHeader(
+        at index: Int?, of workspaces: [SessionWorkspaceSnapshot], provenance: String?
+    ) {
         anchorMemberIndex = index
         anchorIsEmpty = nil
-        // Without the header, opening picks another one, which is the user's own workspace.
-        anchorWorkspaceId = index == nil ? nil : source.anchorWorkspaceId
-        anchorWorkspaceProvenance = index == nil
-            ? WorkspaceGroupAnchorProvenance.user.rawValue
-            : source.anchorWorkspaceProvenance
+        anchorWorkspaceId = index.flatMap { workspaces[$0].workspaceId }
+        anchorWorkspaceProvenance = index == nil ? WorkspaceGroupAnchorProvenance.user.rawValue : provenance
     }
 }
 

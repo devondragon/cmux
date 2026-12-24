@@ -215,6 +215,33 @@ final class SavedWorkspaceGroupAutosaveTests {
         #expect(!kept.panels.isEmpty)
     }
 
+    /// The open header can have another workspace id than its saved version.
+    @Test func headerThatCannotBeSavedStaysTheHeader() async throws {
+        let (manager, id) = try await makeSavedGroup(["A", "B"])
+        let header = try #require(manager.workspaceGroupAnchor(for: id))
+        let savedHeaderId = UUID()
+        try await changeCopy(id) { copy in
+            for index in copy.snapshot.tabManager.workspaces.indices
+            where copy.snapshot.tabManager.workspaces[index].stableId == header.stableId {
+                copy.snapshot.tabManager.workspaces[index].workspaceId = savedHeaderId
+            }
+            copy.snapshot.tabManager.workspaceGroups?[0].anchorWorkspaceId = savedHeaderId
+        }
+        let provenance = try await store.load(id: id).snapshot.tabManager.workspaceGroups?.first?.anchorWorkspaceProvenance
+        let saver = makeSaver()
+        makeRemote(header)
+
+        await capture(with: saver)
+
+        let saved = try await store.load(id: id).snapshot.tabManager
+        let group = try #require(saved.workspaceGroups?.first)
+        let index = try #require(group.anchorMemberIndex)
+        #expect(saved.workspaces.count == 2)
+        #expect(saved.workspaces[index].stableId == header.stableId)
+        #expect(group.anchorWorkspaceId == savedHeaderId)
+        #expect(group.anchorWorkspaceProvenance == provenance)
+    }
+
     @Test func movingBetweenSavedGroups() async throws {
         let (manager, first) = try await makeSavedGroup(["A", "B"])
         let other = try addWorkspaces(["C"], to: manager)

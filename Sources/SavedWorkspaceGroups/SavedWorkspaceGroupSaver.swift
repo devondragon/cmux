@@ -215,6 +215,7 @@ final class SavedWorkspaceGroupSaver {
         let selectedIndex = window.tabManager.selectedWorkspaceIndex
         return SavedWorkspaceGroupCapture(
             group: group,
+            headerStableId: owner.workspaceGroupAnchor(for: group.id)?.stableId,
             workspaces: workspaces,
             // From the windows, because the capture can lack a workspace that is open.
             departedStableIds: departedStableIds(from: group.id),

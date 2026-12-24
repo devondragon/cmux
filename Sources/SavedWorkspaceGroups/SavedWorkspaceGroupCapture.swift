@@ -6,8 +6,10 @@ import Foundation
 /// Encoding is only for ``digest()``; nothing stores it.
 struct SavedWorkspaceGroupCapture: Encodable, Sendable {
     /// The group's details. Its `anchorMemberIndex` can count workspaces that
-    /// are not in `workspaces`, so only `anchorWorkspaceId` finds the header.
+    /// are not in `workspaces`, so it does not find the header.
     var group: SessionWorkspaceGroupSnapshot
+    /// The open header, also if it cannot be saved. `nil` for a group without workspaces.
+    var headerStableId: UUID?
     /// Open workspaces that can be saved, in sidebar order.
     var workspaces: [SessionWorkspaceSnapshot]
     /// Stable ids seen in this group since launch that are not in it now.
