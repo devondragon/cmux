@@ -103,6 +103,41 @@ struct WorkspaceGroupSortingRouteTests {
         #expect(keepsSorted)
     }
 
+    /// A reopened workspace first appears below the selected one and only then
+    /// gets the name that was stored for it, so its group is not whole yet.
+    @Test(arguments: [true, false])
+    func reopeningUnderAnotherNameLeavesTheGroupWhereItIs(isSelectionNextToTheGroup: Bool) throws {
+        #expect(manager.reorderWorkspace(tabId: try workspace("Below").id, toIndex: 0))
+        #expect(manager.tabs.map(\.title) == ["Below", "Above", "Header", "a", "c", "e"])
+        let entry = try closeWithAnotherStoredName("c", "z")
+        manager.selectWorkspace(try workspace(isSelectionNextToTheGroup ? "Above" : "Below"))
+
+        let events = try reorderEvents { #expect(manager.restoreClosedWorkspace(entry)) }
+
+        #expect(manager.tabs.map(\.title) == ["Below", "Above", "Header", "a", "e", "z"])
+        #expect(events.isEmpty)
+        #expect(keepsSorted)
+    }
+
+    @Test func aSavedWorkspaceThatComesBackUnderAnotherNameTakesItsPlace() throws {
+        let entry = try closeWithAnotherStoredName("c", "0")
+        let group = try #require(
+            manager.sessionSnapshot(includeScrollback: false).workspaceGroups?.first { $0.id == groupId }
+        )
+
+        let events = try reorderEvents {
+            let opened = manager.restoreSavedGroup(
+                group, workspaces: [entry.snapshot], selecting: nil,
+                excludingStableIdentities: [], excludingWorkspaceIds: []
+            )
+            #expect(opened == [0])
+        }
+
+        #expect(manager.tabs.map(\.title) == ["Above", "Header", "0", "a", "e", "Below"])
+        #expect(events.isEmpty)
+        #expect(keepsSorted)
+    }
+
     @Test(arguments: [true, false])
     func aWorkspaceThatAPhoneMovesInTakesItsPlace(namesAPlace: Bool) throws {
         var params = ["workspace_id": try workspace("Below").id.uuidString, "group_id": groupId.uuidString]
@@ -175,6 +210,15 @@ struct WorkspaceGroupSortingRouteTests {
     }
 
     @Test func aRenameSendsOneReorderEventAndOnlyWhenItMovesSomething() throws {
+        let renamed = try workspace("a")
+        let displaced = try workspace("c")
+        #expect(reorderEvents { manager.setCustomTitle(tabId: renamed.id, title: "b") }.isEmpty)
+        // The event's own workspace is the first one, so the renamed one leads.
+        #expect(reorderEvents { manager.setCustomTitle(tabId: renamed.id, title: "d") } == [[renamed.id, displaced.id]])
+    }
+
+    /// The workspaces named as moved by each reorder event during `change`.
+    private func reorderEvents(during change: () throws -> Void) rethrows -> [[UUID]] {
         var moved: [[UUID]] = []
         let observer = NotificationCenter.default.addObserver(
             forName: .workspaceOrderDidChange, object: manager, queue: nil
@@ -182,12 +226,22 @@ struct WorkspaceGroupSortingRouteTests {
             moved.append(note.userInfo?[WorkspaceOrderChangeNotificationKey.movedWorkspaceIds] as? [UUID] ?? [])
         }
         defer { NotificationCenter.default.removeObserver(observer) }
-        let renamed = try workspace("a")
-        manager.setCustomTitle(tabId: renamed.id, title: "b")
-        #expect(moved.isEmpty)
-        manager.setCustomTitle(tabId: renamed.id, title: "d")
-        #expect(moved.count == 1)
-        #expect(moved.first?.contains(renamed.id) == true)
+        try change()
+        return moved
+    }
+
+    /// Closes a workspace whose stored name is newer than the one in its snapshot.
+    private func closeWithAnotherStoredName(_ title: String, _ storedName: String) throws -> ClosedWorkspaceHistoryEntry {
+        let closing = try workspace(title)
+        let entry = ClosedWorkspaceHistoryEntry(
+            workspaceId: closing.id,
+            windowId: nil,
+            workspaceIndex: try #require(manager.tabs.firstIndex { $0.id == closing.id }),
+            snapshot: closing.sessionSnapshot(includeScrollback: false)
+        )
+        manager.closeWorkspace(closing, recordHistory: false)
+        manager.workspaceCustomizationStore.setCustomTitle(storedName, for: closing.stableId)
+        return entry
     }
 
     // MARK: Pins and the header

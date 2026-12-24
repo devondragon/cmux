@@ -72,6 +72,27 @@ struct WorkspaceGroupSortingTests {
 
     // MARK: Order
 
+    /// While a workspace is being restored, its group is split. Sorting then
+    /// would put the header into the stray slot and take the group along.
+    @Test func aNameChangeWaitsUntilASplitGroupIsWhole() {
+        open([workspace("a"), workspace("c")], keepsSorted: true)
+        let joining = workspace("zsh")
+        joining.groupId = groupId
+        model.tabs.insert(joining, at: 0)
+        let events = host.orderChanges.count
+        let publications = counter.tabPublications
+
+        setCustomName("b", of: joining)
+        #expect(titles == ["b", "Above", "Header", "a", "c", "Below"])
+        #expect(counter.tabPublications == publications)
+        #expect(host.orderChanges.count == events)
+
+        model.tabs.append(model.tabs.removeFirst())
+        model.normalizeWorkspaceGroupContiguity()
+        #expect(titles == ["Above", "Header", "a", "b", "c", "Below"])
+        #expect(keepsSorted == true)
+    }
+
     @Test func sortsLikeFinderAndLeavesTheRestOfTheSidebarAlone() {
         open(["Task 10", "beta", "Task 2", "Alpha"].map { workspace($0) })
         model.selectedTabId = tab("Task 2").id

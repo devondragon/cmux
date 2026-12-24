@@ -29,6 +29,12 @@ struct WorkspaceGroupSortMenuTests {
     private final class Sidebar {
         let manager: TabManager
         let window: NSWindow
+        /// The row that a Shift-click extends the selection from.
+        var lastSelectionIndex: Int? {
+            get { lastSelection.index }
+            set { lastSelection.index = newValue }
+        }
+        private let lastSelection: LastSelection
         private let defaults: UserDefaults
         private let suiteName: String
         private let windowId = UUID()
@@ -56,6 +62,7 @@ struct WorkspaceGroupSortMenuTests {
                 memberIds.append(member.id)
             }
             _ = manager.createWorkspaceGroup(name: "Group", childWorkspaceIds: memberIds)
+            let lastSelection = LastSelection()
             let root = VerticalTabsSidebar(
                 updateViewModel: UpdateStateModel(),
                 fileExplorerState: FileExplorerState(),
@@ -71,7 +78,9 @@ struct WorkspaceGroupSortMenuTests {
                 chromeBackgroundColor: .black,
                 selection: .constant(.tabs),
                 selectedTabIds: .constant([]),
-                lastSidebarSelectionIndex: .constant(nil),
+                lastSidebarSelectionIndex: Binding(
+                    get: { lastSelection.index }, set: { lastSelection.index = $0 }
+                ),
                 sidebarRenderWorkerClient: .constant(nil)
             )
             .frame(width: 280)
@@ -92,6 +101,7 @@ struct WorkspaceGroupSortMenuTests {
             window.makeKeyAndOrderFront(nil)
             window.displayIfNeeded()
             self.manager = manager
+            self.lastSelection = lastSelection
             self.window = window
             self.defaults = defaults
             self.suiteName = suiteName
@@ -188,6 +198,11 @@ struct WorkspaceGroupSortMenuTests {
             }
             return nil
         }
+    }
+
+    @MainActor
+    private final class LastSelection {
+        var index: Int?
     }
 
     private final class DraggingInfo: NSObject, NSDraggingInfo {
@@ -291,6 +306,22 @@ struct WorkspaceGroupSortMenuTests {
             menu.items.contains { $0.title == Self.sortTitle && $0.isEnabled }
         }
         #expect(try item(Self.sortTitle, in: larger).isEnabled)
+    }
+
+    /// A Shift-click after sorting has to start from the workspace that was
+    /// clicked last, not from the one that is in its old row now.
+    @Test(arguments: [true, false], [true, false])
+    func shiftClickStillStartsFromTheSameWorkspace(usesAppKitList: Bool, sortsOnce: Bool) async throws {
+        let sidebar = try Sidebar(usesAppKitList: usesAppKitList, memberTitles: ["c", "a", "b"])
+        defer { sidebar.tearDown() }
+        let menu = try await sidebar.headerMenu()
+        let clicked = try #require(sidebar.manager.tabs.first { $0.title == "c" })
+        sidebar.lastSelectionIndex = sidebar.manager.tabs.firstIndex { $0.id == clicked.id }
+
+        choose(try item(sortsOnce ? Self.sortTitle : Self.keepSortedTitle, in: menu))
+
+        #expect(sidebar.memberTitles == ["Header", "a", "b", "c"])
+        #expect(sidebar.lastSelectionIndex == sidebar.manager.tabs.firstIndex { $0.id == clicked.id })
     }
 
     @Test(arguments: [true, false])
