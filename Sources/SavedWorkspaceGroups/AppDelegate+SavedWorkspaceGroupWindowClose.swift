@@ -74,9 +74,15 @@ extension AppDelegate {
     ///
     /// Call it after the session was saved with ``SavedWorkspaceGroupCaptureSource/quit``.
     /// A write that takes longer than `limit` leaves the earlier copy.
-    func finishSavedGroupsBeforeExit(within limit: Duration = .seconds(2)) async {
+    ///
+    /// - Parameter stillExits: Asked after the wait. If the app goes on after
+    ///   all, windows that are still being written get their entries as usual.
+    func finishSavedGroupsBeforeExit(
+        within limit: Duration = .seconds(2), stillExits: @MainActor () -> Bool = { true }
+    ) async {
         let saver = savedWorkspaceGroupController.saver
         _ = await saver.queue.waitForAll(within: limit)
+        guard stillExits() else { return }
         saver.recordUnfinishedWindowCloses()
         ClosedItemHistoryStore.shared.flushPendingSaves()
     }

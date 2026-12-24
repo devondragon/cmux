@@ -4658,7 +4658,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
                     savedGroups: .quit // Fork
                 )
                 ClosedItemHistoryStore.shared.flushPendingSaves()
-                await self.finishSavedGroupsBeforeExit() // Fork
+                // Fork: the power-off can be stopped during the wait. A confirmed quit does this itself.
+                await self.finishSavedGroupsBeforeExit { self.powerOffAnnouncement.maySave(announcement) }
                 self.powerOffAnnouncement.didSave(announcement) // Fork
             }
         }

@@ -839,6 +839,38 @@ final class SavedWorkspaceGroupWindowCloseTests {
         #expect(!setup.app.isTerminatingApp)
     }
 
+    /// The user closes a window while the observer waits for the writes. The
+    /// window's own write is not done then, and must decide what history gets.
+    @Test(.exclusiveAppContext, .timeLimit(.minutes(2)))
+    func windowClosedDuringTheAnnouncementsWritesIsNotRecordedTwice() async throws {
+        let setup = try await AppWindows()
+        defer { setup.tearDown() }
+        setup.member.setCustomTitle("Renamed")
+        let loose = setup.manager.tabs[0].id
+        let queue = setup.controller.saver.queue
+        let closes = AsyncStream.makeStream(of: Void.self)
+        let didWrite = queue.didWrite
+        queue.didWrite = { id in
+            didWrite(id)
+            guard id == setup.groupId, setup.isOpen else { return }
+            #expect(setup.app.closeMainWindow(windowId: setup.windowId))
+            closes.continuation.finish()
+        }
+        defer {
+            queue.didWrite = didWrite
+            setup.app.powerOffAnnouncement.end()
+        }
+
+        NSWorkspace.shared.notificationCenter.post(name: NSWorkspace.willPowerOffNotification, object: nil)
+        for await _ in closes.stream {}
+        await setup.finish()
+
+        #expect(!setup.app.isTerminatingApp)
+        let listing = try #require(try await setup.controller.listings().first { $0.id == setup.groupId })
+        #expect(listing.workspaces.map(\.name).contains("Renamed"))
+        #expect(setup.takeHistoryEntry()?.workspaceIds == [loose])
+    }
+
     // MARK: The app
 
     /// The entry is worth keeping: it brings the group back with its name and look.
