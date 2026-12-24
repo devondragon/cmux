@@ -169,6 +169,24 @@ final class SavedWorkspaceGroupDeleteTests {
         #expect(saver.groupsInProgress.isEmpty)
     }
 
+    /// For the CLI and the iPhone app. The closing is done at once, and only the app says that the copy is left.
+    @Test(arguments: [false, true])
+    func deletesWithoutAskingForAClient(copyCannotBeDeleted: Bool) async throws {
+        let (manager, id) = try await makeSavedGroup(["A", "B"])
+        if copyCannotBeDeleted { try setFolderMode(0o500) }
+
+        let (closedCount, rest) = try SavedWorkspaceGroupDeleteFlow(controller: controller, prompts: prompts)
+            .runWithoutAsking(confirmation: try confirmation(id, in: manager), in: manager, window: nil)
+        #expect(closedCount == 2)
+        #expect(manager.workspaceGroups.isEmpty)
+        await rest?.value
+        try setFolderMode(0o700)
+
+        #expect(prompts.questions.isEmpty)
+        #expect(prompts.messages.map(\.title) == (copyCannotBeDeleted ? ["A saved group wasn't deleted"] : []))
+        #expect((bytes(id) != nil) == copyCannotBeDeleted)
+    }
+
     /// A copy that something else deleted is as good as deleted.
     @Test func copyThatIsAlreadyGoneNeedsNoMessage() async throws {
         let (manager, id) = try await makeSavedGroup(["A"])

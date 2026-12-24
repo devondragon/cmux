@@ -9,6 +9,8 @@ struct SavedWorkspaceGroupSocketHandler {
 
     func run(_ command: SavedWorkspaceGroupSocketCommand) async -> ControlCallResult {
         switch command {
+        case .save(let groupId, let manager):
+            return await save(groupId, in: manager)
         case .close(let groupId, let manager, let force, let callerPanelId):
             return await close(groupId, in: manager, force: force, callerPanelId: callerPanelId)
         case .list:
@@ -17,6 +19,19 @@ struct SavedWorkspaceGroupSocketHandler {
             return await open(savedGroup, destination: destination, activate: activate)
         case .delete(let savedGroup):
             return await delete(savedGroup)
+        }
+    }
+
+    private func save(_ groupId: UUID, in manager: TabManager) async -> ControlCallResult {
+        do {
+            let result = try await controller.save(groupId: groupId, in: manager)
+            return .ok(.object([
+                "group_id": .string(result.groupId.uuidString),
+                "saved_workspace_count": .int(Int64(result.savedWorkspaceCount)),
+                "unsaved_workspaces": .array(result.unsavableTitles.map(JSONValue.string)),
+            ]))
+        } catch {
+            return saveFailure(error)
         }
     }
 
@@ -39,7 +54,8 @@ struct SavedWorkspaceGroupSocketHandler {
 
     private func list() async -> ControlCallResult {
         do {
-            let groups = try await controller.listings().map { listing -> JSONValue in
+            let (listings, openIds) = try await controller.listingsWithOpenIds()
+            let groups = listings.map { listing -> JSONValue in
                 .object([
                     "id": .string(listing.id.uuidString),
                     "name": listing.name.map(JSONValue.string) ?? .null,
@@ -48,6 +64,8 @@ struct SavedWorkspaceGroupSocketHandler {
                     "saved_at": listing.savedAt == .distantPast
                         ? .null : .string(listing.savedAt.ISO8601Format()),
                     "readable": .bool(listing.isReadable),
+                    // Also for an open group that does not follow this copy.
+                    "open": .bool(openIds.contains(listing.id)),
                 ])
             }
             return .ok(.object(["groups": .array(groups)]))

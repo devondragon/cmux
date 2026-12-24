@@ -1,5 +1,6 @@
 import AppKit
 import CMUXAgentLaunch
+import CmuxControlSocket
 import CmuxCore
 import CmuxFoundation
 import CmuxSettings
@@ -608,6 +609,41 @@ final class SavedWorkspaceGroupWindowCloseTests {
         #expect(setup.questions == 2)
         #expect(setup.offered == [[], []])
         #expect(setup.isOpen)
+    }
+
+    /// The CLI closes windows this way too.
+    @Test(.exclusiveAppContext, .timeLimit(.minutes(2)))
+    func socketRefusesUnsavableWorkspacesWithoutForce() async throws {
+        let setup = try await AppWindows()
+        defer { setup.tearDown() }
+        let signIn = try #require(
+            setup.manager.addWorkspaceIfActive(placementOverride: .end, autoWelcomeIfNeeded: false)
+        )
+        signIn.isRemoteTmuxAuthLogin = true
+        setup.manager.addWorkspaceToGroup(workspaceId: signIn.id, groupId: setup.groupId)
+        makeRemote(setup.member)
+        // Not in the group, so it does not count.
+        makeRemote(setup.manager.tabs[0])
+        setup.markIdle()
+
+        let coordinator = ControlCommandCoordinator(context: TerminalController.shared)
+        let params: [String: JSONValue] = ["window_id": .string(setup.windowId.uuidString)]
+        let refusal = coordinator.handle(ControlRequest(id: .int(1), method: "window.close", params: params))
+
+        guard case .err(let code, let message, .object(let data)?) = refusal else {
+            Issue.record("expected a refusal, got \(String(describing: refusal))")
+            return
+        }
+        #expect(code == "confirmation_required")
+        #expect(message == "One or more workspaces or Dock surfaces have a running process or can't be saved with their group; retry with --force")
+        let ids = setup.manager.tabs.map(\.id).filter { $0 == setup.member.id || $0 == signIn.id }
+        #expect(data["workspace_ids"] == .array(ids.map { .string($0.uuidString) }))
+        #expect(setup.isOpen)
+        #expect(setup.questions == 0)
+
+        #expect(TerminalController.shared.controlCloseWindow(id: setup.windowId, force: true) == .resolved)
+        #expect(!setup.isOpen)
+        await setup.finish()
     }
 
     /// Closing the last workspace asked already.

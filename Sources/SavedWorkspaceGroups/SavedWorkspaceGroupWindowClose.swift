@@ -13,6 +13,9 @@ struct SavedWorkspaceGroupWindowClose: Sendable {
     let unrecoverable: [(id: UUID, title: String)]
     let hasSavedGroups: Bool
 
+    /// The workspaces of both lists.
+    var workspaceIds: Set<UUID> { Set((unsavable + unrecoverable).map(\.id)) }
+
     /// Extra text for the Close Window dialog, or `nil`.
     var warning: String? {
         let lists = [

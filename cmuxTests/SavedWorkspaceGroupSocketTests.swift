@@ -105,7 +105,7 @@ private final class StubSavedWorkspaceGroupSocketHost: SavedWorkspaceGroupHostin
 @Suite(.serialized)
 final class SavedWorkspaceGroupSocketTests {
     private static let methods = [
-        "workspace.group.close", "workspace.group.saved",
+        "workspace.group.save", "workspace.group.close", "workspace.group.saved",
         "workspace.group.open_saved", "workspace.group.delete_saved",
     ]
 
@@ -124,6 +124,105 @@ final class SavedWorkspaceGroupSocketTests {
 
     deinit {
         try? FileManager.default.removeItem(at: folder)
+    }
+
+    // MARK: Save
+
+    @Test func saveKeepsTheGroupOpen() async throws {
+        let manager = makeWindow(workspaces: 3)
+        let groupId = try makeGroup(in: manager, Array(manager.tabs[1...2]))
+
+        let result = try ok(await handler.run(.save(groupId: groupId, manager: manager)))
+
+        #expect(result == [
+            "group_id": .string(groupId.uuidString), "saved_workspace_count": .int(2),
+            "unsaved_workspaces": .array([]),
+        ])
+        #expect(manager.tabs.count == 3)
+        #expect(manager.workspaceGroups.map(\.id) == [groupId])
+        #expect(try await store.load(id: groupId).workspaceCount == 2)
+    }
+
+    @Test func saveNamesTheWorkspacesThatCannotBeSaved() async throws {
+        let manager = makeWindow(workspaces: 3)
+        manager.tabs[2].setCustomTitle("Cloud box")
+        manager.tabs[2].cloudVMBinding = WorkspaceCloudVMBinding(vmID: "saved-group-test", isBase: false)
+        let groupId = try makeGroup(in: manager, Array(manager.tabs[1...2]))
+
+        let result = try ok(await handler.run(.save(groupId: groupId, manager: manager)))
+
+        #expect(result["saved_workspace_count"] == .int(1))
+        #expect(result["unsaved_workspaces"] == .array([.string("Cloud box")]))
+    }
+
+    /// The group follows its copy, which keeps the last workspace.
+    @Test func saveOfAnEmptyGroupReportsWhatTheCopyKeeps() async throws {
+        let manager = makeWindow(workspaces: 2)
+        let groupId = try makeGroup(in: manager, [manager.tabs[1]])
+        _ = try ok(await handler.run(.save(groupId: groupId, manager: manager)))
+        try closeLastWorkspace(of: groupId, in: manager)
+
+        let result = try ok(await handler.run(.save(groupId: groupId, manager: manager)))
+
+        #expect(result["saved_workspace_count"] == .int(1))
+        #expect(result["unsaved_workspaces"] == .array([]))
+        #expect(try await store.load(id: groupId).workspaceCount == 1)
+    }
+
+    enum SaveObstacle: CaseIterable, Sendable {
+        case unknownGroup, nothingToSave, emptyOverACopy, tooManyWorkspaces, damagedCopy, writeFails, busy
+
+        var code: String {
+            switch self {
+            case .unknownGroup: "not_found"
+            case .nothingToSave, .emptyOverACopy: "nothing_to_save"
+            case .tooManyWorkspaces: "too_many_workspaces"
+            case .damagedCopy, .writeFails: "storage_error"
+            case .busy: "in_progress"
+            }
+        }
+
+        var message: String {
+            switch self {
+            case .unknownGroup: "No open group has that ID."
+            case .nothingToSave: "None of this group's workspaces can be saved."
+            case .emptyOverACopy: "This group has no open workspaces, so its earlier saved copy was kept."
+            case .tooManyWorkspaces:
+                "A saved group can't have more than 128 workspaces, and this one would. Move some workspaces out of the group, then try again."
+            case .damagedCopy:
+                "An earlier saved copy of this group can't be read. Choose File > Open Saved Workspace Group, delete the copy that can't be read, then try again."
+            case .writeFails: "The group couldn't be saved. Check that your disk isn't full, then try again."
+            case .busy: "The group is being saved, opened, closed or deleted right now. Try again in a moment."
+            }
+        }
+    }
+
+    @Test(arguments: SaveObstacle.allCases)
+    func saveSaysWhyItSavedNothing(_ obstacle: SaveObstacle) async throws {
+        let manager = makeWindow(workspaces: 2)
+        var groupId = try makeGroup(in: manager, [manager.tabs[1]], name: "Secret")
+        switch obstacle {
+        case .unknownGroup: groupId = UUID()
+        case .nothingToSave:
+            manager.tabs[1].cloudVMBinding = WorkspaceCloudVMBinding(vmID: "saved-group-test", isBase: false)
+        case .emptyOverACopy:
+            _ = try ok(await handler.run(.save(groupId: groupId, manager: manager)))
+            try closeLastWorkspace(of: groupId, in: manager)
+            manager.workspaceGroups[0].ignoresSavedCopy = true
+        case .tooManyWorkspaces: try await writeLargeCopy(of: groupId, in: manager)
+        case .damagedCopy: try damagedFile(groupId)
+        case .writeFails: host.sidebarWidth = .nan
+        case .busy: handler.controller.saver.groupsInProgress = [groupId]
+        }
+        let (tabs, before) = (manager.tabs.map(\.id), try? Data(contentsOf: fileURL(groupId)))
+
+        let failure = try failure(await handler.run(.save(groupId: groupId, manager: manager)))
+
+        #expect(failure.code == obstacle.code)
+        #expect(failure.message == obstacle.message)
+        if obstacle == .writeFails { try expectReason(failure) } else { #expect(failure.data.isEmpty) }
+        #expect(manager.tabs.map(\.id) == tabs)
+        #expect((try? Data(contentsOf: fileURL(groupId))) == before)
     }
 
     // MARK: Close
@@ -234,20 +333,7 @@ final class SavedWorkspaceGroupSocketTests {
     @Test func aCopyThatWouldBeTooLargeIsRefused() async throws {
         let manager = makeWindow(workspaces: 2)
         let groupId = try makeGroup(in: manager, [manager.tabs[1]])
-        let waiting = (0..<128).map { _ in
-            var workspace = manager.tabs[1].sessionSnapshot(includeScrollback: false)
-            workspace.stableId = UUID()
-            return workspace
-        }
-        var shell = host.windowShell(for: manager, keepingFrame: false)
-        shell.tabManager.workspaces = waiting
-        shell.tabManager.workspaceGroups = [
-            SessionWorkspaceGroupSnapshot(id: groupId, name: "Earlier", isCollapsed: false),
-        ]
-        try await store.save(SavedSidebarGroup(
-            id: groupId, name: "Earlier", workspaceCount: waiting.count,
-            savedAt: Date(timeIntervalSince1970: 0), closedItsWindow: false, snapshot: shell
-        ))
+        try await writeLargeCopy(of: groupId, in: manager)
 
         let failure = try failure(await handler.run(
             .close(groupId: groupId, manager: manager, force: true, callerPanelId: nil)
@@ -323,6 +409,7 @@ final class SavedWorkspaceGroupSocketTests {
                 SavedWorkspaceGroupSocketCommand.close(groupId: groupId, manager: manager, force: true, callerPanelId: nil),
                 .open(savedGroup: "Tribe", destination: .newWindow, activate: false),
                 .delete(savedGroup: "Tribe"),
+                .save(groupId: groupId, manager: manager),
             ] {
                 guard case .err(let code, _, _) = await handler.run(command) else { codes.append(nil); continue }
                 codes.append(code)
@@ -331,7 +418,7 @@ final class SavedWorkspaceGroupSocketTests {
 
         _ = try ok(await handler.run(.close(groupId: groupId, manager: manager, force: false, callerPanelId: nil)))
 
-        #expect(codes == ["in_progress", "in_progress", "in_progress"])
+        #expect(codes == Array(repeating: "in_progress", count: 4))
         #expect(try await store.load(id: groupId).workspaceCount == 2)
     }
 
@@ -347,12 +434,31 @@ final class SavedWorkspaceGroupSocketTests {
         #expect(groups.count == 2)
         #expect(groups.first { $0["id"] == .string(saved.uuidString) } == [
             "id": .string(saved.uuidString), "name": .string("Tribe"), "workspace_count": .int(2),
-            "saved_at": .string("2026-12-21T17:00:00Z"), "readable": .bool(true),
+            "saved_at": .string("2026-12-21T17:00:00Z"), "readable": .bool(true), "open": .bool(false),
         ])
         let unreadable = try #require(groups.first { $0["id"] == .string(damaged.uuidString) })
         #expect(unreadable["readable"] == .bool(false))
         #expect(unreadable["name"] == .null)
         #expect(unreadable["workspace_count"] == .null)
+        #expect(unreadable["open"] == .bool(false))
+    }
+
+    /// Also a group that does not follow its copy.
+    @Test func listMarksOpenGroups() async throws {
+        let closed = try await save("Closed", workspaces: 1)
+        let manager = makeWindow(workspaces: 3)
+        let following = try makeGroup(in: manager, [manager.tabs[1]])
+        let ignoring = try makeGroup(in: manager, [manager.tabs[2]])
+        for id in [following, ignoring] { _ = try ok(await handler.run(.save(groupId: id, manager: manager))) }
+        let index = try #require(manager.workspaceGroups.firstIndex { $0.id == ignoring })
+        manager.workspaceGroups[index].ignoresSavedCopy = true
+
+        let groups = try array(try ok(await handler.run(.list))["groups"]).map { try object($0) }
+
+        #expect(groups.count == 3)
+        for group in groups {
+            #expect(group["open"] == .bool(group["id"] != .string(closed.uuidString)))
+        }
     }
 
     @Test func aFolderThatCannotBeReadIsAStorageError() async throws {
@@ -523,7 +629,7 @@ final class SavedWorkspaceGroupSocketTests {
 
     // MARK: Requests
 
-    @Test func theFourMethodsAreAdvertisedAndOnlyFocusWhenAsked() {
+    @Test func theMethodsAreAdvertisedAndOnlyFocusWhenAsked() {
         let advertised = TerminalController.shared.v2CapabilitiesWithBrowserDesignMode(params: [:])["methods"] as? [String] ?? []
         for method in Self.methods { #expect(advertised.contains(method)) }
         func allowsFocus(_ focus: Bool) -> Bool {
@@ -535,7 +641,19 @@ final class SavedWorkspaceGroupSocketTests {
         #expect(!allowsFocus(false))
     }
 
+    /// The iPhone app never learns of these methods.
+    @Test func mobileCapabilitiesDoNotListIt() {
+        for method in Self.methods {
+            #expect(!MobileHostService.mobileHostCapabilities.contains { $0.hasPrefix(method) })
+            #if DEBUG
+            #expect(!MobileHostService.irohReleaseGateRPCMethods.contains(method))
+            #endif
+        }
+    }
+
     @Test(arguments: [
+        ("workspace.group.save", #"{}"#),
+        ("workspace.group.save", #"{"group_id":"nope"}"#),
         ("workspace.group.close", #"{}"#),
         ("workspace.group.close", #"{"group_id":"nope"}"#),
         ("workspace.group.close", #"{"group_id":"1EA7D9C4-0000-4000-8000-00000000A001","force":"yes"}"#),
@@ -652,6 +770,21 @@ final class SavedWorkspaceGroupSocketTests {
         ))
         #expect(fixture.manager.workspaceGroups.contains { $0.id == groupId })
 
+        let save = try await fixture.send(
+            method: "workspace.group.save",
+            params: #"{"group_id":"\#(groupId.uuidString)","window_id":"\#(other.windowId.uuidString)"}"#
+        )
+        let saveError = try #require(save["error"] as? [String: Any])
+        #expect(saveError["code"] as? String == "not_found")
+        #expect(saveError["message"] as? String == "The group isn't in that window.")
+        guard case .save(groupId, let owner) = try fixture.command("workspace.group.save", [
+            "group_id": .string(groupId.uuidString), "window_id": .string(fixture.windowId.uuidString),
+        ]) else {
+            Issue.record("expected a save")
+            return
+        }
+        #expect(owner === fixture.manager)
+
         func destination(_ params: [String: JSONValue]) throws -> TabManager? {
             let command = try fixture.command(
                 "workspace.group.open_saved", params.merging(["saved_group": .string("Tribe")]) { current, _ in current }
@@ -695,6 +828,12 @@ final class SavedWorkspaceGroupSocketTests {
         )
         #expect((close["error"] as? [String: Any])?["code"] as? String == "needs_confirmation")
         #expect(fixture.manager.tabs.count == count)
+
+        let save = try await fixture.send(
+            method: "workspace.group.save",
+            params: #"{"group_id":"\#(UUID().uuidString)","window_id":"\#(fixture.windowId.uuidString)"}"#
+        )
+        #expect((save["error"] as? [String: Any])?["code"] as? String == "not_found")
 
         let saved = try await fixture.send(method: "workspace.group.saved", params: "{}")
         #expect(saved["ok"] as? Bool == true)
@@ -851,6 +990,31 @@ final class SavedWorkspaceGroupSocketTests {
         copy.savedAt = savedAt
         try await store.save(copy)
         return groupId
+    }
+
+    /// Leaves the group open, empty and pinned.
+    private func closeLastWorkspace(of groupId: UUID, in manager: TabManager) throws {
+        manager.setWorkspaceGroupPinned(groupId: groupId, isPinned: true)
+        manager.closeWorkspace(try #require(manager.tabs.first { $0.groupId == groupId }), recordHistory: false)
+        try #require(manager.workspaceGroups.first { $0.id == groupId }?.isEmpty == true)
+    }
+
+    /// Writes a copy that is as large as a copy can be.
+    private func writeLargeCopy(of groupId: UUID, in manager: TabManager) async throws {
+        let waiting = (0..<128).map { _ in
+            var workspace = manager.tabs[1].sessionSnapshot(includeScrollback: false)
+            workspace.stableId = UUID()
+            return workspace
+        }
+        var shell = host.windowShell(for: manager, keepingFrame: false)
+        shell.tabManager.workspaces = waiting
+        shell.tabManager.workspaceGroups = [
+            SessionWorkspaceGroupSnapshot(id: groupId, name: "Earlier", isCollapsed: false),
+        ]
+        try await store.save(SavedSidebarGroup(
+            id: groupId, name: "Earlier", workspaceCount: waiting.count,
+            savedAt: Date(timeIntervalSince1970: 0), closedItsWindow: false, snapshot: shell
+        ))
     }
 
     private func startCommand(in workspace: Workspace) throws -> UUID {

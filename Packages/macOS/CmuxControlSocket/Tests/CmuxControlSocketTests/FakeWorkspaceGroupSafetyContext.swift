@@ -11,6 +11,10 @@ final class FakeWorkspaceGroupSafetyContext: ControlCommandContext {
     var removeGeneratedAnchor = false
     var deletedGroupIDs: [UUID] = []
     var deleteResult = 2
+    /// Fork: the groups that have a saved copy.
+    var savedGroupIDs: Set<UUID> = []
+    /// Fork: thrown instead of deleting.
+    var deleteError: ControlWorkspaceGroupInProgressError?
 
     func controlCreateWorkspaceGroup(
         routing: ControlRoutingSelectors,
@@ -37,8 +41,13 @@ final class FakeWorkspaceGroupSafetyContext: ControlCommandContext {
     func controlDeleteWorkspaceGroup(
         routing: ControlRoutingSelectors,
         groupID: UUID
-    ) -> Int? {
+    ) throws(ControlWorkspaceGroupInProgressError) -> Int? {
+        if let deleteError { throw deleteError }
         deletedGroupIDs.append(groupID)
         return deleteResult
+    }
+
+    func controlWorkspaceGroupIsSaved(routing: ControlRoutingSelectors, groupID: UUID) -> Bool {
+        savedGroupIDs.contains(groupID)
     }
 }

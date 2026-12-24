@@ -255,7 +255,7 @@ extension TerminalController {
             "workspace.group.focus",
             "workspace.group.action",
             // Fork: saved workspace groups.
-            "workspace.group.close", "workspace.group.saved",
+            "workspace.group.save", "workspace.group.close", "workspace.group.saved",
             "workspace.group.open_saved", "workspace.group.delete_saved",
             "workspace.action",
             "extension.sidebar.snapshot",

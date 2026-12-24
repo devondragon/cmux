@@ -45,8 +45,8 @@ Monday.
 ## What Devon decided (2026-12-22)
 
 - **Unit.** The saved unit is an existing sidebar group.
-- **Open or closed.** A group is either open or closed. Reopening takes it off
-  the saved list. Closing it again saves its current state.
+- **Open or closed.** A saved group stays saved while it is open, as described
+  in [the DMX-13 design](2026-12-23-keep-saved-groups-saved-design.md).
 - **Agents.** Agents that were running come back asleep. Each one resumes when
   its tab is viewed.
 - **Reopening.** File > Open Saved Workspace Group... shows a list of saved

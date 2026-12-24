@@ -77,10 +77,24 @@ public protocol ControlWorkspaceGroupContext: AnyObject {
     ///   - groupID: The group to delete.
     /// - Returns: The number of workspaces closed if the group existed, `-1` if
     ///   the group was not found, or `nil` if no TabManager resolved.
+    /// - Throws: Fork: ``ControlWorkspaceGroupInProgressError`` if another action
+    ///   has the group. Nothing has closed then.
     func controlDeleteWorkspaceGroup(
         routing: ControlRoutingSelectors,
         groupID: UUID
-    ) -> Int?
+    ) throws(ControlWorkspaceGroupInProgressError) -> Int?
+
+    /// Fork: whether deleting the group for `workspace.group.delete` would also
+    /// delete a saved copy of it. The default is `false`.
+    ///
+    /// - Parameters:
+    ///   - routing: The routing selectors used for TabManager resolution.
+    ///   - groupID: The group to look up.
+    /// - Returns: `true` if the group is open, has a saved copy and follows it.
+    func controlWorkspaceGroupIsSaved(
+        routing: ControlRoutingSelectors,
+        groupID: UUID
+    ) -> Bool
 
     /// Renames the group for `workspace.group.rename`.
     ///
@@ -244,4 +258,9 @@ public protocol ControlWorkspaceGroupContext: AnyObject {
         routing: ControlRoutingSelectors,
         groupID: UUID
     ) -> ControlWorkspaceGroupFocusResolution
+}
+
+public extension ControlWorkspaceGroupContext {
+    /// Fork: `false`, for an app without saved groups.
+    func controlWorkspaceGroupIsSaved(routing: ControlRoutingSelectors, groupID: UUID) -> Bool { false }
 }

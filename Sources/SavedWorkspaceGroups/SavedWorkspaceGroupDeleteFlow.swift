@@ -36,13 +36,8 @@ struct SavedWorkspaceGroupDeleteFlow {
         }
 
         do {
-            let (closedCount, copyDeletion) = try controller.deleteGroup(confirmed: confirmation, in: manager)
-            if let copyDeletion {
-                return Task {
-                    guard let error = await copyDeletion.value else { return }
-                    await prompts.show(SavedWorkspaceGroupMessage(copyLeftByDeleteGroup: error), in: window)
-                }
-            }
+            let (closedCount, rest) = try runWithoutAsking(confirmation: confirmation, in: manager, window: window)
+            if let rest { return rest }
             guard deletesSavedCopy, closedCount > 0 else { return nil }
             // The group ended behind the question, for example by Ungroup, so its copy was kept.
             return Task {
@@ -53,5 +48,23 @@ struct SavedWorkspaceGroupDeleteFlow {
             let message = SavedWorkspaceGroupMessage(deleteGroupError: error)
             return Task { await prompts.show(message, in: window) }
         }
+    }
+
+    /// Deletes without a question, and says so if the copy could not be deleted.
+    ///
+    /// The closing is done before this returns.
+    ///
+    /// - Returns: How many workspaces closed, and the rest of the work, or `nil`
+    ///   in its place if there was no copy to delete.
+    /// - Throws: ``SavedWorkspaceGroupError/alreadyInProgress``. Nothing has closed then.
+    func runWithoutAsking(
+        confirmation: WorkspaceGroupDeletionConfirmation, in manager: TabManager, window: NSWindow?
+    ) throws(SavedWorkspaceGroupError) -> (closedCount: Int, rest: Task<Void, Never>?) {
+        let (closedCount, copyDeletion) = try controller.deleteGroup(confirmed: confirmation, in: manager)
+        guard let copyDeletion else { return (closedCount, nil) }
+        return (closedCount, Task {
+            guard let error = await copyDeletion.value else { return }
+            await prompts.show(SavedWorkspaceGroupMessage(copyLeftByDeleteGroup: error), in: window)
+        })
     }
 }

@@ -2,7 +2,7 @@ import Darwin
 import Foundation
 import Testing
 
-/// `cmux workspace-group close`, `saved`, `open` and `delete-saved`.
+/// `cmux workspace-group save`, `close`, `saved`, `open`, `delete-saved`, and `delete` of a saved group.
 @Suite(.serialized)
 struct CLISavedWorkspaceGroupTests {
     enum UnconfirmedCaller: CaseIterable {
@@ -73,6 +73,95 @@ struct CLISavedWorkspaceGroupTests {
     private static let windowId = "22222222-2222-2222-2222-222222222222"
     private static let workspaceId = "33333333-3333-3333-3333-333333333333"
     private static let surfaceId = "44444444-4444-4444-4444-444444444444"
+
+    // MARK: save
+
+    @Test(arguments: [["save", "workspace_group:1"], ["save", "--group", "workspace_group:1"]])
+    func saveSendsTheGroupAndTheWindow(arguments: [String]) async throws {
+        let run = try await run(
+            arguments + ["--window", Self.windowId], result: Self.saved(count: 3)
+        )
+
+        let params = try run.params(of: "workspace.group.save")
+        #expect(params.keys.sorted() == ["group_id", "window_id"])
+        #expect(params["group_id"] as? String == "workspace_group:1")
+        #expect(params["window_id"] as? String == Self.windowId)
+        #expect(run.status == 0)
+        #expect(run.output == "OK \(Self.groupId) is saved\nWorkspaces in the saved copy: 3\n")
+        #expect(run.errors.isEmpty)
+    }
+
+    /// Titles come from terminals, so they stay on one line and carry no escape sequences.
+    @Test func saveNamesWhatCannotBeSaved() async throws {
+        let result = Self.saved(count: 1, unsaved: ["Remote box", "Cloud\\u001b[2J\\nforged"])
+        let run = try await run(["save", "workspace_group:1"], result: result)
+
+        #expect(run.status == 0)
+        #expect(run.output == """
+        OK \(Self.groupId) is saved
+        Workspaces in the saved copy: 1
+        These can't be saved:
+          Remote box
+          Cloud[2Jforged
+
+        """)
+
+        let json = try await self.run(["save", "workspace_group:1", "--json"], result: result)
+        let payload = try #require(JSONSerialization.jsonObject(with: Data(json.output.utf8)) as? [String: Any])
+        #expect(payload["saved_workspace_count"] as? Int == 1)
+        #expect((payload["unsaved_workspaces"] as? [String])?.count == 2)
+    }
+
+    @Test(arguments: [["save"], ["save", "workspace_group:1", "--force"], ["save", "one", "two"]])
+    func saveTakesOneGroupAndNoForce(arguments: [String]) async throws {
+        let run = try await run(arguments, result: "{}")
+
+        #expect(run.request == nil)
+        #expect(run.status != 0)
+        #expect(run.errors.contains("workspace-group save"))
+    }
+
+    // MARK: delete
+
+    @Test(arguments: [
+        (["--close-workspaces"], "workspace.group.delete", nil),
+        (["--close-workspaces", "--force"], "workspace.group.delete", true),
+        (["--close-workspaces", "--", "--force"], "workspace.group.delete", nil),
+        // Without `--close-workspaces` it ungroups, which keeps the saved copy.
+        (["--force"], "workspace.group.ungroup", nil),
+        ([], "workspace.group.ungroup", nil),
+    ] as [([String], String, Bool?)])
+    func deleteSendsForceOnlyToCloseWorkspaces(flags: [String], method: String, force: Bool?) async throws {
+        let run = try await run(["delete", "workspace_group:1"] + flags, result: """
+        {"group_id":"\(Self.groupId)","operation":"closed_workspaces","closed_workspace_count":2}
+        """)
+
+        let params = try run.params(of: method)
+        #expect(params["group_id"] as? String == "workspace_group:1")
+        #expect(params["force"] as? Bool == force)
+        #expect(params["close_workspaces"] as? Bool == (method == "workspace.group.delete" ? true : nil))
+        #expect(run.status == 0)
+        #expect(run.output == "OK group deleted (closed 2 workspaces)\n")
+    }
+
+    @Test func forceCanComeBeforeTheGroup() async throws {
+        let run = try await run(["delete", "--force", "--close-workspaces", "workspace_group:1"], result: "{}")
+        let params = try run.params(of: "workspace.group.delete")
+        #expect(params["group_id"] as? String == "workspace_group:1")
+        #expect(params["force"] as? Bool == true)
+    }
+
+    @Test func deleteSaysWhyASavedGroupIsRefused() async throws {
+        let message = "This group is saved. Deleting it deletes the saved copy too. Retry with --force."
+        let (run, report) = try await reportedRun(
+            ["delete", "workspace_group:1", "--close-workspaces"],
+            error: #"{"code":"confirmation_required","message":"\#(message)"}"#
+        )
+        #expect(run.status != 0)
+        #expect(run.output.isEmpty)
+        #expect(run.errors.contains(message))
+        #expect(report == nil)
+    }
 
     // MARK: close
 
@@ -188,6 +277,7 @@ struct CLISavedWorkspaceGroupTests {
         (["close", "workspace_group:1"], #"{"code":"needs_confirmation","message":"Static.","data":{"busy":[{"workspace_title":"Secret title","tab_title":"make"}],"unsavable":[{"title":"Secret title"}]}}"#),
         (["open", "Tribe"], #"{"code":"ambiguous_name","message":"Static.","data":{"ids":["Secret title"]}}"#),
         (["close", "workspace_group:1"], #"{"code":"in_progress","message":"Static."}"#),
+        (["save", "workspace_group:1"], #"{"code":"nothing_to_save","message":"Static."}"#),
         (["close", "workspace_group:1"], #"{"code":"nothing_to_save","message":"Static."}"#),
         (["close", "workspace_group:1"], #"{"code":"too_many_workspaces","message":"Static."}"#),
         (["close", "workspace_group:1"], #"{"code":"too_many_tabs","message":"Static."}"#),
@@ -201,7 +291,7 @@ struct CLISavedWorkspaceGroupTests {
         #expect(run.errors.contains("Secret title") == error.contains("Secret title"))
     }
 
-    @Test(arguments: [["saved"], ["open", "Tribe"], ["close", "workspace_group:1"], ["delete-saved", "Tribe"]])
+    @Test(arguments: [["saved"], ["open", "Tribe"], ["close", "workspace_group:1"], ["delete-saved", "Tribe"], ["save", "workspace_group:1"]])
     func aStorageErrorIsReportedWithoutItsReason(arguments: [String]) async throws {
         let (run, report) = try await reportedRun(arguments, error: """
         {"code":"storage_error","message":"Static.","data":{"reason":"Can't write \(Self.groupId).json"}}
@@ -229,7 +319,9 @@ struct CLISavedWorkspaceGroupTests {
         #expect(error.terminalDetails?.text == "Secret title")
     }
 
-    @Test(arguments: [["close", "workspace_group:1"], ["open", "Tribe"], ["delete-saved", "Tribe"]])
+    @Test(arguments: [
+        ["save", "workspace_group:1"], ["close", "workspace_group:1"], ["open", "Tribe"], ["delete-saved", "Tribe"],
+    ])
     func aTimeoutSaysThatTheWorkMayStillFinish(arguments: [String]) async throws {
         let run = try await run(
             arguments, replyJSON: "", environment: ["CMUXTERM_CLI_RESPONSE_TIMEOUT_SEC": "0.3"]
@@ -282,6 +374,27 @@ struct CLISavedWorkspaceGroupTests {
         let json = try await self.run(["saved", "--json"], result: result)
         let payload = try #require(JSONSerialization.jsonObject(with: Data(json.output.utf8)) as? [String: Any])
         #expect((payload["groups"] as? [[String: Any]])?.count == 2)
+    }
+
+    @Test func savedShowsOpenInPlaceOfTheDate() async throws {
+        let result = """
+        {"groups":[
+          {"id":"\(Self.groupId)","name":"Tribe","workspace_count":13,
+           "saved_at":"2026-12-18T17:00:00Z","readable":true,"open":true},
+          {"id":"\(Self.windowId)","name":"Side projects","workspace_count":4,
+           "saved_at":"2026-12-19T17:00:00Z","readable":true,"open":false}]}
+        """
+        let run = try await run(["saved"], result: result)
+
+        #expect(run.output == """
+        \(Self.groupId)  Tribe  13 workspaces  Open
+        \(Self.windowId)  Side projects  4 workspaces  2026-12-19T17:00:00Z
+
+        """)
+
+        let json = try await self.run(["saved", "--json"], result: result)
+        let payload = try #require(JSONSerialization.jsonObject(with: Data(json.output.utf8)) as? [String: Any])
+        #expect((payload["groups"] as? [[String: Any]])?.map { $0["open"] as? Bool } == [true, false])
     }
 
     // MARK: open
@@ -412,6 +525,13 @@ struct CLISavedWorkspaceGroupTests {
             #expect(request["method"] as? String == method)
             return try #require(request["params"] as? [String: Any])
         }
+    }
+
+    private static func saved(count: Int, unsaved: [String] = []) -> String {
+        let titles = unsaved.map { "\"\($0)\"" }.joined(separator: ",")
+        return """
+        {"group_id":"\(groupId)","saved_workspace_count":\(count),"unsaved_workspaces":[\(titles)]}
+        """
     }
 
     private static func opened(

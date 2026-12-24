@@ -27,6 +27,7 @@ import Testing
     @Test(arguments: [
         "needs_confirmation", "ambiguous_name", "in_progress",
         "nothing_to_save", "too_many_workspaces", "too_many_tabs", "changed_while_saving",
+        "confirmation_required",
     ])
     func dropsSavedWorkspaceGroupRefusals(code: String) {
         #expect(filter.isExpectedCLIProtocolOutcomeCode(code))
