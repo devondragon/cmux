@@ -233,6 +233,7 @@ extension Workspace {
     /// may replace a local title. Returns whether the write landed.
     @discardableResult
     func setCustomTitle(_ title: String?, source: CustomTitleSource = .user) -> Bool {
+        let previousCustomTitle = customTitle // Fork: sorted groups
         let trimmed = title?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         if source == .auto {
             guard !trimmed.isEmpty else { return false }
@@ -257,6 +258,11 @@ extension Workspace {
             "source=\(source) title=\"\(debugWorkspaceDescriptionPreview(trimmed, limit: 40))\""
         )
 #endif
+        // Fork: every custom name is written here, so a group that keeps itself
+        // sorted hears about all of them. This can change the order of `tabs`.
+        if customTitle != previousCustomTitle {
+            owningTabManager?.workspaceGrouping.workspaceCustomNameDidChange(workspaceId: id)
+        }
         return true
     }
 

@@ -42,13 +42,33 @@ Right-click any workspace in the sidebar, choose **New Empty Workspace Group** f
 
 ### From the group header context menu
 
-Right-click an existing group's header for: **Rename Group…**, **Pin / Unpin Group**, **Edit Group Config…** (opens `~/.config/cmux/cmux.json`), **Open Workspace Groups Docs**, **Ungroup Workspaces**, **Close and Save Group**, **Delete Group**. Ungroup Workspaces keeps the workspaces and removes only the group container. Delete Group closes the group header workspace and every workspace inside the group; if the group contains child workspaces, it prompts for confirmation first. Close and Save Group closes the same workspaces but keeps a copy you can open later; see [Closing and saving a group](#closing-and-saving-a-group).
+Right-click an existing group's header for: **Rename Group…**, **Pin / Unpin Group**, **Sort Workspaces by Name** and **Keep Sorted by Name** (see [Sorting a group by name](#sorting-a-group-by-name)), **Edit Group Config…** (opens `~/.config/cmux/cmux.json`), **Open Workspace Groups Docs**, **Ungroup Workspaces**, **Close and Save Group**, **Delete Group**. Ungroup Workspaces keeps the workspaces and removes only the group container. Delete Group closes the group header workspace and every workspace inside the group; if the group contains child workspaces, it prompts for confirmation first. Close and Save Group closes the same workspaces but keeps a copy you can open later; see [Closing and saving a group](#closing-and-saving-a-group).
 
 ### From the `+` button on a group header
 
 Hover over a group header to reveal a trailing `+` button. Click to create a new workspace in the group at the anchor's cwd. Right-click for **New Workspace in Group**, **Edit Group Config…**, and **Open Workspace Groups Docs**.
 
-Pressing `⌘N` while the active workspace is a group anchor or group member also creates the workspace inside that group. The default group placement is **After current**: from a regular group member, the new workspace lands right after the active member; from the anchor/header, it lands at the top of the group.
+Pressing `⌘N` while the active workspace is a group anchor or group member also creates the workspace inside that group. The default group placement is **After current**: from a regular group member, the new workspace lands right after the active member; from the anchor/header, it lands at the top of the group. A group with **Keep Sorted by Name** on ignores the placement and puts the workspace in its sorted place.
+
+## Sorting a group by name
+
+Right-click a group's header for two sort commands:
+
+- **Sort Workspaces by Name** sorts the group once. It is dimmed when the group has fewer than two workspaces besides its header.
+- **Keep Sorted by Name** sorts the group now and again whenever something changes that decides a workspace's place. A checkmark shows that it is on. It is off by default and set separately for each group. Turning it off leaves the order as it is.
+
+Workspaces are sorted by the name shown in the sidebar, the way Finder sorts files: `Task 2` comes before `Task 10`, and upper and lower case are treated alike. The header stays first, then come the pinned workspaces and then the others, each sorted among themselves. Workspaces with the same name keep their order. Nothing outside the group moves.
+
+While **Keep Sorted by Name** is on, cmux sorts the group again when:
+
+- a workspace is created in the group or joins it, by any route;
+- a workspace gets a custom name or loses it, including names that an agent or a script sets;
+- a workspace is pinned or unpinned;
+- another workspace becomes the header.
+
+A title that a running program changes does not sort the group again, so workspaces without a custom name do not jump around while they work. Such a workspace can be out of order until the next sort. A notification does not move a workspace inside the group either, but it still moves the group up as before.
+
+Changing the order inside the group yourself, by dragging, with **Move Up**, **Move Down** or **Move to Top**, or from the CLI or socket, turns the option off and keeps your order. Dragging a workspace into or out of the group or moving the whole group does not turn it off.
 
 ## Closing and saving a group
 
@@ -243,8 +263,10 @@ When the sidebar is in iMessage mode (latest unread floats to top), the intended
 - `sortInsideGroups` (default `true`): workspaces inside each group sort by latest unread; group section position is unchanged.
 - `floatGroups` (default `false`): the whole group section reorders by its most-recent unread member.
 
-Neither knob is wired up yet. The current build keeps the sidebar's existing iMessage-mode behavior unchanged regardless of groups. A follow-up will add the `sidebar.imessageMode.*` keys to `cmux.json`, the schema, and the Settings UI; this section is documented here so the eventual JSON shape is decided up front.
+Neither knob is wired up yet. The current build keeps the sidebar's existing iMessage-mode behavior unchanged regardless of groups, except that a group with **Keep Sorted by Name** on moves up without reordering its workspaces. A follow-up will add the `sidebar.imessageMode.*` keys to `cmux.json`, the schema, and the Settings UI; this section is documented here so the eventual JSON shape is decided up front.
 
 ## Persistence
 
-Groups (name, anchor, pin state, collapse state, color, icon, external identity, and anchor provenance) round-trip through `~/Library/Application Support/cmux/session-<bundle-id>.json` alongside workspaces. Membership lives on `Workspace.groupId`. Writes are atomic via the existing `SessionPersistenceStore` rename-into-place pattern.
+Groups (name, anchor, pin state, collapse state, color, icon, external identity, anchor provenance, and whether **Keep Sorted by Name** is on) round-trip through `~/Library/Application Support/cmux/session-<bundle-id>.json` alongside workspaces. Membership lives on `Workspace.groupId`. Writes are atomic via the existing `SessionPersistenceStore` rename-into-place pattern.
+
+A group that keeps itself sorted comes back in the order it was saved in and is sorted again at the next change that calls for it. A group that was closed with **Close and Save Group** keeps the option too, and is sorted when you open it.

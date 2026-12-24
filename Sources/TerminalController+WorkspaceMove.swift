@@ -137,6 +137,11 @@ extension TerminalController {
                         )
                         return
                     }
+                    // Fork: a group that keeps itself sorted has placed the workspace,
+                    // and moving it now would turn that off.
+                    if tabManager.workspaceGroups.contains(where: {
+                        $0.id == targetGroupID && $0.keepsSortedByName
+                    }) { return }
                 } else {
                     tabManager.removeWorkspaceFromGroup(workspaceId: workspaceID)
                 }

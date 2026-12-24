@@ -137,7 +137,9 @@ extension VerticalTabsSidebar {
             bottomDropIndicatorVisible: bottomDropIndicatorVisible,
             colorSchemeIsDark: renderContext.environment.colorScheme == .dark,
             notificationBadgeColorHex: settings.notificationBadgeColorHex,
-            accentColor: settings.accentColor
+            accentColor: settings.accentColor,
+            keepsSortedByName: group.keepsSortedByName, // Fork
+            canSortWorkspaces: nonAnchorMemberIds.count > 1 // Fork
         )
         let actions = makeWorkspaceGroupHeaderActions(
             groupId: group.id,
@@ -328,7 +330,9 @@ extension VerticalTabsSidebar {
             topDropIndicatorVisible: topDropIndicatorVisible,
             bottomDropIndicatorVisible: bottomDropIndicatorVisible,
             shouldCollectWorkspaceDropTargets: shouldCollectWorkspaceDropTargets,
-            notificationBadgeColorHex: settings.notificationBadgeColorHex
+            notificationBadgeColorHex: settings.notificationBadgeColorHex,
+            keepsSortedByName: group.keepsSortedByName, // Fork
+            canSortWorkspaces: nonAnchorMemberIds.count > 1 // Fork
         )
     }
 
@@ -385,7 +389,9 @@ extension VerticalTabsSidebar {
             notificationBadgeColorHex: snapshot.notificationBadgeColorHex,
             actions: actions,
             onContextMenuAppear: {},
-            onContextMenuDisappear: {}
+            onContextMenuDisappear: {},
+            keepsSortedByName: snapshot.keepsSortedByName, // Fork
+            canSortWorkspaces: snapshot.canSortWorkspaces // Fork
         )
 
         return SidebarWorkspaceGroupRowView(
@@ -582,6 +588,17 @@ extension VerticalTabsSidebar {
             }
         )
         actions.notificationState = resolveNotificationState
+        // Fork: sorting by name.
+        actions.onSortByName = { [weak tabManager] in
+            tabManager?.workspaceGrouping.sortWorkspaceGroupByName(groupId: groupId)
+        }
+        actions.onToggleKeepsSortedByName = { [weak tabManager] in
+            guard let tabManager,
+                  let group = tabManager.workspaceGroups.first(where: { $0.id == groupId }) else { return }
+            tabManager.workspaceGrouping.setWorkspaceGroupKeepsSortedByName(
+                groupId: groupId, keepsSorted: !group.keepsSortedByName
+            )
+        }
         return actions
     }
 

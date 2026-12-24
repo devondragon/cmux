@@ -151,7 +151,8 @@ extension TabManager {
             customColor: group.customColor,
             iconSymbol: group.iconSymbol,
             externalID: group.externalID,
-            anchorWorkspaceProvenance: provenance
+            anchorWorkspaceProvenance: provenance,
+            keepsSortedByName: group.keepsSortedByName ?? false
         ))
     }
 }

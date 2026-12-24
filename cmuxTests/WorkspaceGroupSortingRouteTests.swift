@@ -40,6 +40,7 @@ struct WorkspaceGroupSortingRouteTests {
         return TabManager(
             autoWelcomeIfNeeded: false,
             settings: UserDefaultsSettingsClient(defaults: defaults),
+            workspaceCustomizationStore: WorkspaceCustomizationStore(defaults: defaults),
             closeTabWarningDefaults: defaults
         )
     }

@@ -46,7 +46,8 @@ extension TabManager {
                     externalID: group.externalID,
                     anchorWorkspaceProvenance: losesAnchor
                         ? WorkspaceGroupAnchorProvenance.user.rawValue
-                        : group.anchorWorkspaceProvenance.rawValue
+                        : group.anchorWorkspaceProvenance.rawValue,
+                    keepsSortedByName: group.keepsSortedByName ? true : nil
                 ),
             ]
         )

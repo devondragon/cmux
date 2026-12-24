@@ -268,7 +268,8 @@ extension TabManager {
         guard messageRecorded || reorderWithoutMessage || hasMessage else {
             return (messageRecorded, false, originalIndex)
         }
-        moveTabToTop(workspaceId)
+        // Fork: leaves the workspace in its place in a sorted group.
+        workspaceReordering.moveTabToTopForActivity(workspaceId)
         let newIndex = tabs.firstIndex(where: { $0.id == workspaceId }) ?? originalIndex
         return (messageRecorded, newIndex != originalIndex, newIndex)
     }

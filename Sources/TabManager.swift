@@ -6616,6 +6616,7 @@ extension TabManager {
             hasher.combine(group.iconSymbol ?? "")
             hasher.combine(group.externalID ?? "")
             hasher.combine(group.anchorWorkspaceProvenance.rawValue)
+            hasher.combine(group.keepsSortedByName) // Fork
         }
         for workspace in tabs.prefix(SessionPersistencePolicy.maxWorkspacesPerWindow) {
             hasher.combine(workspace.id)
@@ -6941,7 +6942,8 @@ extension TabManager {
                         customColor: group.customColor,
                         iconSymbol: group.iconSymbol,
                         externalID: group.externalID,
-                        anchorWorkspaceProvenance: group.anchorWorkspaceProvenance.rawValue
+                        anchorWorkspaceProvenance: group.anchorWorkspaceProvenance.rawValue,
+                        keepsSortedByName: group.keepsSortedByName ? true : nil // Fork
                     )
                 }
             return snapshots.isEmpty ? nil : snapshots
@@ -7195,7 +7197,8 @@ extension TabManager {
                         externalID: groupSnapshot.externalID,
                         anchorWorkspaceProvenance: WorkspaceGroupAnchorProvenance(
                             rawValue: groupSnapshot.anchorWorkspaceProvenance ?? ""
-                        ) ?? .unknown
+                        ) ?? .unknown,
+                        keepsSortedByName: groupSnapshot.keepsSortedByName ?? false // Fork
                     )
                 }
                 // Resolve anchor: prefer the restore-stable index, then the
@@ -7227,7 +7230,8 @@ extension TabManager {
                     // Fork: ungrouping can remove a generated anchor, so its
                     // replacement, one of the user's workspaces, is not one.
                     anchorWorkspaceProvenance: savedAnchorId == nil && savedProvenance == .generated
-                        ? .user : savedProvenance
+                        ? .user : savedProvenance,
+                    keepsSortedByName: groupSnapshot.keepsSortedByName ?? false // Fork
                 )
             }
         }()
@@ -7238,6 +7242,7 @@ extension TabManager {
             workspace.groupId = nil
         }
         workspaceGroups = restoredGroups
+        workspaces.acceptRestoredWorkspaceGroupOrder() // Fork: sorted groups
         selectedTabId = newSelectedId
         let existingIds = Set(newTabs.map(\.id))
         pruneBackgroundWorkspaceLoads(existingIds: existingIds)

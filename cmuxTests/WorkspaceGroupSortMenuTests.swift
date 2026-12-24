@@ -31,6 +31,7 @@ struct WorkspaceGroupSortMenuTests {
         let window: NSWindow
         private let defaults: UserDefaults
         private let suiteName: String
+        private let windowId = UUID()
 
         init(usesAppKitList: Bool, memberTitles: [String]) throws {
             _ = NSApplication.shared
@@ -62,7 +63,7 @@ struct WorkspaceGroupSortMenuTests {
                 featureFlags: featureFlags,
                 sidebarUnread: SidebarUnreadModel(),
                 titlebarControlsLayoutModel: TitlebarControlsLayoutModel(),
-                windowId: UUID(),
+                windowId: windowId,
                 onSendFeedback: {},
                 onToggleSidebar: {},
                 onNewTab: {},
@@ -118,9 +119,57 @@ struct WorkspaceGroupSortMenuTests {
             return try #require(latest, "No header menu was found")
         }
 
+        /// Drags a workspace's row onto the lower half of another one through the
+        /// sidebar's own drop view.
+        func drag(_ title: String, below targetTitle: String) async throws {
+            let dragged = try #require(manager.tabs.first { $0.title == title })
+            let target = try #require(manager.tabs.first { $0.title == targetTitle })
+            let dragState = try #require(AppDelegate.shared?.sidebarDragStateRegistry.state(forWindowId: windowId))
+            let session = dragState.beginDragging(tabId: dragged.id)
+            let pasteboard = NSPasteboard(name: .drag)
+            pasteboard.clearContents()
+            pasteboard.writeObjects([
+                SidebarTabDragPayload(tabId: dragged.id, sessionId: session.id).pasteboardItem()
+            ])
+            defer {
+                pasteboard.clearContents()
+                dragState.finishDrag()
+            }
+            var located: (view: SidebarWorkspaceReorderDropView, point: CGPoint)?
+            for _ in 0..<200 where located == nil {
+                SidebarLazyLayoutScaleTests.turnMainRunLoopOnce(layingOut: window)
+                await Task.yield()
+                for view in dropViews(in: window.contentView) {
+                    _ = view.draggingEntered(draggingInfo(at: .zero, in: view, pasteboard: pasteboard))
+                    guard let frame = view.targets.first(where: {
+                        $0.workspaceId == target.id && !$0.isGroupHeader
+                    })?.frame else { continue }
+                    located = (view, CGPoint(x: frame.midX, y: frame.maxY - 3))
+                }
+            }
+            let (view, point) = try #require(located, "No drop view knows the row \(targetTitle)")
+            let sender = draggingInfo(at: point, in: view, pasteboard: pasteboard)
+            #expect(view.draggingUpdated(sender) == .move)
+            #expect(view.performDragOperation(sender))
+            view.concludeDragOperation(sender)
+        }
+
+        private func draggingInfo(
+            at point: CGPoint, in view: SidebarWorkspaceReorderDropView, pasteboard: NSPasteboard
+        ) -> DraggingInfo {
+            let local = CGPoint(x: point.x - view.pointOffset.width, y: point.y - view.pointOffset.height)
+            return DraggingInfo(window: window, location: view.convert(local, to: nil), pasteboard: pasteboard)
+        }
+
+        private func dropViews(in view: NSView?) -> [SidebarWorkspaceReorderDropView] {
+            guard let view else { return [] }
+            if let dropView = view as? SidebarWorkspaceReorderDropView { return [dropView] }
+            return view.subviews.flatMap { dropViews(in: $0) }
+        }
+
         private func menuOnTheHeader() -> NSMenu? {
             guard let content = window.contentView else { return nil }
-            let renameTitle = String(localized: "workspaceGroup.contextMenu.rename", defaultValue: "Rename Group...")
+            let ungroupTitle = String(localized: "workspaceGroup.contextMenu.ungroup", defaultValue: "Ungroup Workspaces")
             for y in stride(from: content.bounds.maxY - 4, to: 0, by: -8) {
                 let point = NSPoint(x: 90, y: y)
                 guard let event = NSEvent.mouseEvent(
@@ -131,7 +180,7 @@ struct WorkspaceGroupSortMenuTests {
                 while let current = view {
                     if let menu = current.menu(for: event) {
                         menu.delegate?.menuNeedsUpdate?(menu)
-                        if menu.items.contains(where: { $0.title == renameTitle }) { return menu }
+                        if menu.items.contains(where: { $0.title == ungroupTitle }) { return menu }
                         break
                     }
                     view = current.superview
@@ -141,12 +190,60 @@ struct WorkspaceGroupSortMenuTests {
         }
     }
 
+    private final class DraggingInfo: NSObject, NSDraggingInfo {
+        let draggingDestinationWindow: NSWindow?
+        let draggingSourceOperationMask: NSDragOperation = .move
+        let draggingLocation: NSPoint
+        let draggedImageLocation: NSPoint
+        let draggedImage: NSImage? = nil
+        nonisolated(unsafe) let draggingPasteboard: NSPasteboard
+        nonisolated(unsafe) let draggingSource: Any? = nil
+        let draggingSequenceNumber = 1
+        var draggingFormation: NSDraggingFormation = .default
+        var animatesToDestination = false
+        var numberOfValidItemsForDrop = 1
+        let springLoadingHighlight: NSSpringLoadingHighlight = .none
+
+        init(window: NSWindow, location: NSPoint, pasteboard: NSPasteboard) {
+            draggingDestinationWindow = window
+            draggingLocation = location
+            draggedImageLocation = location
+            draggingPasteboard = pasteboard
+        }
+
+        func slideDraggedImage(to screenPoint: NSPoint) {}
+        func enumerateDraggingItems(
+            options enumOpts: NSDraggingItemEnumerationOptions = [],
+            for view: NSView?,
+            classes classArray: [AnyClass],
+            searchOptions: [NSPasteboard.ReadingOptionKey: Any] = [:],
+            using block: (NSDraggingItem, Int, UnsafeMutablePointer<ObjCBool>) -> Void
+        ) {}
+        func resetSpringLoading() {}
+        override func namesOfPromisedFilesDropped(atDestination dropDestination: URL) -> [String]? { nil }
+    }
+
     private func item(_ title: String, in menu: NSMenu) throws -> NSMenuItem {
         try #require(menu.items.first { $0.title == title }, "\(menu.items.map(\.title))")
     }
 
+    /// The caller has to hold on to the menu, because an item does not.
     private func choose(_ item: NSMenuItem) {
-        item.menu?.performActionForItem(at: item.menu?.index(of: item) ?? -1)
+        guard let menu = item.menu else {
+            Issue.record("The menu of \(item.title) is gone")
+            return
+        }
+        menu.performActionForItem(at: menu.index(of: item))
+    }
+
+    /// Turns the option on through the menu and waits for the checkmark.
+    private func keepSorted(in sidebar: Sidebar) async throws {
+        let menu = try await sidebar.headerMenu()
+        choose(try item(Self.keepSortedTitle, in: menu))
+        let checked = try await sidebar.headerMenu { menu in
+            menu.items.contains { $0.title == Self.keepSortedTitle && $0.state == .on }
+        }
+        try #require(try item(Self.keepSortedTitle, in: checked).state == .on)
     }
 
     @Test(arguments: [true, false])
@@ -194,5 +291,50 @@ struct WorkspaceGroupSortMenuTests {
             menu.items.contains { $0.title == Self.sortTitle && $0.isEnabled }
         }
         #expect(try item(Self.sortTitle, in: larger).isEnabled)
+    }
+
+    @Test(arguments: [true, false])
+    func sortingBecomesAvailableWithASecondWorkspace(usesAppKitList: Bool) async throws {
+        let sidebar = try Sidebar(usesAppKitList: usesAppKitList, memberTitles: ["a"])
+        defer { sidebar.tearDown() }
+        #expect(try await !item(Self.sortTitle, in: sidebar.headerMenu()).isEnabled)
+        let groupId = try #require(sidebar.manager.workspaceGroups.first?.id)
+        _ = sidebar.manager.createWorkspaceInGroup(groupId: groupId)
+        let menu = try await sidebar.headerMenu { menu in
+            menu.items.contains { $0.title == Self.sortTitle && $0.isEnabled }
+        }
+        #expect(try item(Self.sortTitle, in: menu).isEnabled)
+    }
+
+    @Test(arguments: [true, false])
+    func draggingARowInsideTheGroupClearsTheCheckmark(usesAppKitList: Bool) async throws {
+        let sidebar = try Sidebar(usesAppKitList: usesAppKitList, memberTitles: ["c", "a", "b"])
+        defer { sidebar.tearDown() }
+        try await keepSorted(in: sidebar)
+        #expect(sidebar.memberTitles == ["Header", "a", "b", "c"])
+
+        try await sidebar.drag("a", below: "b")
+
+        #expect(sidebar.memberTitles == ["Header", "b", "a", "c"])
+        #expect(sidebar.manager.workspaceGroups.first?.keepsSortedByName == false)
+        let unchecked = try await sidebar.headerMenu { menu in
+            menu.items.contains { $0.title == Self.keepSortedTitle && $0.state == .off }
+        }
+        #expect(try item(Self.keepSortedTitle, in: unchecked).state == .off)
+    }
+
+    @Test(arguments: [true, false])
+    func draggingARowIntoTheGroupPutsItInItsPlace(usesAppKitList: Bool) async throws {
+        let sidebar = try Sidebar(usesAppKitList: usesAppKitList, memberTitles: ["c", "a", "b"])
+        defer { sidebar.tearDown() }
+        try await keepSorted(in: sidebar)
+        _ = try #require(sidebar.manager.addWorkspaceIfActive(
+            title: "bb", placementOverride: .end, autoWelcomeIfNeeded: false
+        ))
+
+        try await sidebar.drag("bb", below: "a")
+
+        #expect(sidebar.memberTitles == ["Header", "a", "b", "bb", "c"])
+        #expect(sidebar.manager.workspaceGroups.first?.keepsSortedByName == true)
     }
 }

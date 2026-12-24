@@ -45,7 +45,9 @@ struct SidebarWorkspaceGroupHeaderView: View, Equatable {
             lhs.isBeingDragged == rhs.isBeingDragged &&
             lhs.topDropIndicatorVisible == rhs.topDropIndicatorVisible &&
             lhs.bottomDropIndicatorVisible == rhs.bottomDropIndicatorVisible &&
-            lhs.notificationBadgeColorHex == rhs.notificationBadgeColorHex
+            lhs.notificationBadgeColorHex == rhs.notificationBadgeColorHex &&
+            lhs.keepsSortedByName == rhs.keepsSortedByName && // Fork
+            lhs.canSortWorkspaces == rhs.canSortWorkspaces // Fork
     }
 
     let groupId: UUID
@@ -382,6 +384,14 @@ struct SidebarWorkspaceGroupHeaderView: View, Equatable {
                         defaultValue: "Pin Group"
                     ),
                 action: actions.onTogglePinned
+            )
+            Divider()
+            // Fork: sorting by name.
+            SidebarWorkspaceGroupSortMenuItems(
+                canSort: canSortWorkspaces,
+                keepsSorted: keepsSortedByName,
+                onSort: actions.onSortByName,
+                onToggleKeepsSorted: actions.onToggleKeepsSortedByName
             )
             Divider()
             Button(

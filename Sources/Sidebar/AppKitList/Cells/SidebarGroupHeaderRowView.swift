@@ -643,6 +643,19 @@ final class SidebarGroupHeaderTableCellView: NSTableCellView {
             action: actions.onTogglePinned
         ))
         menu.addItem(.separator())
+        // Fork: sorting by name.
+        menu.addItem(menuItem(
+            SidebarWorkspaceGroupSortMenuItems.sortTitle,
+            enabled: model.canSortWorkspaces,
+            action: actions.onSortByName
+        ))
+        let keepSortedItem = menuItem(
+            SidebarWorkspaceGroupSortMenuItems.keepSortedTitle,
+            action: actions.onToggleKeepsSortedByName
+        )
+        keepSortedItem.state = model.keepsSortedByName ? .on : .off
+        menu.addItem(keepSortedItem)
+        menu.addItem(.separator())
         menu.addItem(menuItem(
             String(localized: "workspaceGroup.contextMenu.markRead", defaultValue: "Mark Group as Read"),
             enabled: notificationState.canMarkRead,

@@ -319,7 +319,8 @@ public final class WorkspaceGroupCoordinator<Tab: WorkspaceTabRepresenting> {
         model.normalizeWorkspaceGroupContiguity(
             preservingTopLevelIds: preferredTopLevelIds
         )
-        if let placement {
+        // Fork: a group that keeps itself sorted has already placed the workspace.
+        if let placement, !targetGroup.keepsSortedByName {
             placeWithinGroup(
                 workspaceId: workspaceId,
                 groupId: groupId,
