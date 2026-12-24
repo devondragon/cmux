@@ -656253,55 +656253,55 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Closed %@"
+            "value": "Closed %1$@ at %2$@"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Am %@ geschlossen"
+            "value": "Am %1$@ um %2$@ geschlossen"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Fermé %@"
+            "value": "Fermé %1$@ à %2$@"
           }
         },
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "أُغلقت يوم %@"
+            "value": "أُغلقت يوم %1$@ الساعة %2$@"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cerrado el %@"
+            "value": "Cerrado el %1$@, %2$@"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@關閉"
+            "value": "%1$@ %2$@ 關閉"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@关闭"
+            "value": "%1$@ %2$@ 关闭"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@에 닫음"
+            "value": "%1$@ %2$@에 닫음"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@に閉じました"
+            "value": "%1$@の%2$@に閉じました"
           }
         }
       }
@@ -656312,55 +656312,55 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Closed %@"
+            "value": "Closed %1$@ at %2$@"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Am %@ geschlossen"
+            "value": "Am %1$@ um %2$@ geschlossen"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Fermé le %@"
+            "value": "Fermé le %1$@ à %2$@"
           }
         },
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "أُغلقت في %@"
+            "value": "أُغلقت في %1$@ الساعة %2$@"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cerrado el %@"
+            "value": "Cerrado el %1$@, %2$@"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@關閉"
+            "value": "%1$@ %2$@ 關閉"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@关闭"
+            "value": "%1$@ %2$@ 关闭"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@에 닫음"
+            "value": "%1$@ %2$@에 닫음"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@に閉じました"
+            "value": "%1$@の%2$@に閉じました"
           }
         }
       }
@@ -658900,6 +658900,303 @@
           "stringUnit": {
             "state": "translated",
             "value": "「%@」は開きませんでした。グループは保存されたままです。もう一度お試しください。"
+          }
+        }
+      }
+    },
+    "savedWorkspaceGroups.picker.closedToday": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Closed today at %@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Heute um %@ geschlossen"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fermé aujourd’hui à %@"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "أُغلقت اليوم الساعة %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cerrado hoy, %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今天 %@ 關閉"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今天 %@ 关闭"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "오늘 %@에 닫음"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今日の%@に閉じました"
+          }
+        }
+      }
+    },
+    "savedWorkspaceGroups.picker.closedYesterday": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Closed yesterday at %@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gestern um %@ geschlossen"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fermé hier à %@"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "أُغلقت أمس الساعة %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cerrado ayer, %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "昨天 %@ 關閉"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "昨天 %@ 关闭"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "어제 %@에 닫음"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "昨日の%@に閉じました"
+          }
+        }
+      }
+    },
+    "savedWorkspaceGroups.picker.tabCount": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld tab"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld tabs"
+                }
+              }
+            }
+          }
+        },
+        "ja": {
+          "variations": {
+            "plural": {
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld個のタブ"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans": {
+          "variations": {
+            "plural": {
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld 个标签页"
+                }
+              }
+            }
+          }
+        },
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Tab"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Tabs"
+                }
+              }
+            }
+          }
+        },
+        "fr": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld onglet"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld d’onglets"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld onglets"
+                }
+              }
+            }
+          }
+        },
+        "ar": {
+          "variations": {
+            "plural": {
+              "zero": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "صفر علامة تبويب (%lld)"
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "علامة تبويب واحدة (%lld)"
+                }
+              },
+              "two": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "علامتا تبويب (%lld)"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld علامات تبويب"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld علامة تبويب"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld علامة تبويب"
+                }
+              }
+            }
+          }
+        },
+        "es": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld pestaña"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld pestañas"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld pestañas"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hant": {
+          "variations": {
+            "plural": {
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld 個分頁"
+                }
+              }
+            }
+          }
+        },
+        "ko": {
+          "variations": {
+            "plural": {
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld개의 탭"
+                }
+              }
+            }
           }
         }
       }

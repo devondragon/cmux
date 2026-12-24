@@ -88,6 +88,8 @@ Saved groups never expire. They stay until you open or delete them.
 
 Choose **File > Open Saved Workspace Group…**, or use the command palette. The command also has a shortcut you can assign in Settings; it has no default key. Pick one or more groups, then **New Window** or **Current Window**. In the CLI, use `cmux workspace-group open`.
 
+The list shows when each group was closed, such as "Closed yesterday at 8:45 PM". Click the triangle beside a group, or select the group and press the right arrow key, to list its workspaces and how many tabs each one has. The left arrow key hides them again. Tabs in a workspace's Dock are not counted. The list includes the group's anchor workspace, which the sidebar shows only as the group header. You open or delete whole groups, so the workspaces in the list can't be selected.
+
 The group comes back with its name, color, icon, workspaces, splits and tabs, and the workspace that was selected in it is selected again. Its saved copy is removed once the group is open.
 
 - **Some workspaces did not open.** cmux names them. They stay saved, and opening the group again tries only those.
