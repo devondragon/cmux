@@ -10,8 +10,11 @@ final class SavedWorkspaceGroupSaver {
     let queue: SavedWorkspaceGroupWriteQueue
     private(set) var presence: SavedWorkspaceGroupPresence
     /// Groups that another action is opening, closing or deleting. Set by the
-    /// controller. They are not saved meanwhile, and their closing date is not set.
+    /// controller. They are not saved meanwhile. One that ends meanwhile gets its
+    /// closing date in ``finishProgress(of:closedAndSaved:)``.
     var groupsInProgress: Set<UUID> = []
+    /// The groups in progress that ended since their action began.
+    private var endedInProgress: Set<UUID> = []
     /// Whether saved workspaces are being put in place right now.
     private var isPuttingWorkspacesInPlace = false
     // The host owns the controller, which owns this, so it must not be retained.
@@ -31,8 +34,8 @@ final class SavedWorkspaceGroupSaver {
             && manager.workspaceGroups.contains { $0.id == groupId && !$0.ignoresSavedCopy }
     }
 
-    /// Reads the open windows, and marks groups that ended as closed now, except
-    /// those in ``groupsInProgress``.
+    /// Reads the open windows, and marks groups that ended as closed now. Those
+    /// in ``groupsInProgress`` wait until their action is done.
     ///
     /// A workspace that came back without its tabs gets a new stable id first.
     /// Noted under its saved id, it would count as departed once it has the new
@@ -55,7 +58,26 @@ final class SavedWorkspaceGroupSaver {
         let ended = presence.update(
             open: open, ignoringTheirCopy: Set(open.keys).subtracting(followingTheirCopy)
         )
+        endedInProgress.formUnion(ended.intersection(groupsInProgress))
         for id in ended.subtracting(groupsInProgress) {
+            queue.markClosed(id, at: Date())
+        }
+    }
+
+    /// Ends the action on these groups, and marks those that ended during it as closed now.
+    ///
+    /// A group that opened again meanwhile, or whose copy is gone, gets no date.
+    ///
+    /// - Parameter closedAndSaved: Whether the action was a Close and Save that
+    ///   succeeded. The copy it wrote already has the date.
+    func finishProgress(of groupIds: Set<UUID>, closedAndSaved: Bool) {
+        // While they still count as in progress, so that a group that this ended gets no second date.
+        noteOpenGroups()
+        groupsInProgress.subtract(groupIds)
+        let ended = endedInProgress.intersection(groupIds)
+        endedInProgress.subtract(groupIds)
+        guard !closedAndSaved else { return }
+        for id in ended.intersection(presence.savedIds).subtracting(openIds) {
             queue.markClosed(id, at: Date())
         }
     }
@@ -204,24 +226,13 @@ final class SavedWorkspaceGroupSaver {
             closesWindow: source == .quit,
             hasScrollback: source == .quit,
             hasFreshAgents: hasFreshAgents,
-            tabsNotRunning: Set(savedWorkspaces.flatMap(tabsNotRunning)),
+            tabsNotRunning: Set(savedWorkspaces.flatMap(\.savedGroupTabsNotRunning)),
             replacesCopy: false,
             exceedsTabLimit: savedWorkspaces.contains {
                 $0.panels.count > tabLimit || ($0._dockSplit?.panels.count ?? 0) > tabLimit
             },
             capturedAt: capturedAt
         )
-    }
-
-    private func tabsNotRunning(in workspace: Workspace) -> [SavedWorkspaceGroupTab] {
-        [(false, workspace.panels), (true, workspace._dockSplit?.panels ?? [:])].flatMap { isInDock, panels in
-            panels.compactMap { id, panel in
-                guard let terminal = panel as? TerminalPanel, !terminal.surface.hasLiveSurface else { return nil }
-                return SavedWorkspaceGroupTab(
-                    workspaceStableId: workspace.stableId, isInDock: isInDock, panelId: id
-                )
-            }
-        }
     }
 
     private func members(of groupId: UUID, in managers: [TabManager]) -> [Workspace] {

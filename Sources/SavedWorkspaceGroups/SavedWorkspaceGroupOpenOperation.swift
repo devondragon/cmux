@@ -48,14 +48,18 @@ struct SavedWorkspaceGroupOpenOperation {
         // the copy. The session brings the group back after a crash, so it needs it too.
         let newWorkspaces = host.liveManagers().flatMap(\.tabs).filter { !earlierWorkspaceIds.contains($0.id) }
         _ = await host.persistSession(keepingScrollbackOf: newWorkspaces)
+        let missing = plans.map { plan in
+            (plan.copy, opened.missingIndices(of: plan.copy).filter { !plan.skippedIndices.contains($0) })
+        }
         return SavedWorkspaceGroupOpenResult(
             openedGroupIds: copies.map(\.id).filter(opened.hasGroup),
-            missingWorkspaceTitles: plans.flatMap { plan in
-                opened.missingIndices(of: plan.copy).filter { !plan.skippedIndices.contains($0) }.map { index in
-                    let workspace = plan.copy.snapshot.tabManager.workspaces[index]
+            missingWorkspaceTitles: missing.flatMap { copy, indices in
+                indices.map { index in
+                    let workspace = copy.snapshot.tabManager.workspaces[index]
                     return workspace.customTitle ?? workspace.processTitle
                 }
             },
+            groupIdsWithMissingWorkspaces: Set(missing.filter { !$0.1.isEmpty }.map(\.0.id)),
             openOutsideGroupIds: copies.filter { copy in
                 !opened.hasGroup(copy.id)
                     && !copy.snapshot.tabManager.workspaces.isEmpty

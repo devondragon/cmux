@@ -53,7 +53,8 @@ final class SavedWorkspaceGroupController {
     ) async throws -> SavedWorkspaceGroupCloseResult {
         // Closing suspends, so a second request can arrive meanwhile.
         try begin([groupId])
-        defer { finish([groupId]) }
+        var isClosed = false
+        defer { saver.finishProgress(of: [groupId], closedAndSaved: isClosed) }
         // Automatic saves skip the group from here on. One that was on its way comes first.
         await saver.queue.wait(for: [groupId])
         let host = host
@@ -61,6 +62,7 @@ final class SavedWorkspaceGroupController {
             groupId: groupId, manager: manager, approval: approval, callerPanelId: callerPanelId,
             store: store, host: host, saver: saver
         ).run()
+        isClosed = true
         // A claim lasts a minute. Without this, reopening the group sooner
         // leaves a shell where the agent was.
         for agent in result.stoppedAgents {
@@ -98,11 +100,12 @@ final class SavedWorkspaceGroupController {
         let groupIds = ids.filter { seen.insert($0).inserted }
         guard !groupIds.isEmpty else {
             return SavedWorkspaceGroupOpenResult(
-                openedGroupIds: [], missingWorkspaceTitles: [], openOutsideGroupIds: []
+                openedGroupIds: [], missingWorkspaceTitles: [], groupIdsWithMissingWorkspaces: [],
+                openOutsideGroupIds: []
             )
         }
         try begin(Set(groupIds))
-        defer { finish(Set(groupIds)) }
+        defer { saver.finishProgress(of: Set(groupIds), closedAndSaved: false) }
         // The copy must have what an automatic save is still writing.
         await saver.queue.wait(for: Set(groupIds))
         let host = host
@@ -141,7 +144,7 @@ final class SavedWorkspaceGroupController {
     /// - Throws: ``SavedWorkspaceGroupError``.
     func delete(id: UUID, revision: SavedWorkspaceGroupRevision? = nil) async throws {
         try begin([id])
-        defer { finish([id]) }
+        defer { saver.finishProgress(of: [id], closedAndSaved: false) }
         if let error = await saver.queue.delete(id, revision: revision).value { throw error }
     }
 
@@ -153,11 +156,5 @@ final class SavedWorkspaceGroupController {
         saver.noteOpenGroups()
         guard saver.groupsInProgress.isDisjoint(with: groupIds) else { throw .alreadyInProgress }
         saver.groupsInProgress.formUnion(groupIds)
-    }
-
-    private func finish(_ groupIds: Set<UUID>) {
-        // While they still count as in progress, so that a group that this ended gets no second date.
-        saver.noteOpenGroups()
-        saver.groupsInProgress.subtract(groupIds)
     }
 }

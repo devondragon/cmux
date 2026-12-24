@@ -1227,6 +1227,172 @@ final class SavedWorkspaceGroupCloseTests {
         #expect(controller.saver.presence.savedIds.isEmpty)
     }
 
+    /// Nothing noted the group before, so the close has to do it.
+    @Test func workspaceClosedDuringTheFirstSearchLeavesTheCopy() async throws {
+        let (manager, groupId) = try await openSavedGroup(["A", "B"], isNoted: false)
+        let closing = try workspace("B", in: manager)
+        host.whileLoadingIndexes = { [host] in
+            host.whileLoadingIndexes = {}
+            manager.closeWorkspace(closing, recordHistory: false)
+        }
+
+        _ = try await controller.close(groupId: groupId, in: manager, approval: .none)
+
+        #expect(try await savedNames(groupId) == ["A"])
+    }
+
+    /// It joins before the first save and closes during it, so only that round can see it.
+    @Test func workspaceThatJoinsAndClosesDuringTheCloseLeavesTheCopy() async throws {
+        let (manager, groupId) = try await openSavedGroup(["A"])
+        let loose = manager.tabs[0]
+        loose.setCustomTitle("Loose")
+        try await editEarlierCopy(groupId) { copy in
+            copy.snapshot.tabManager.workspaces.append(loose.sessionSnapshot(includeScrollback: false))
+        }
+        host.whileLoadingIndexes = { [host] in
+            host.whileLoadingIndexes = {}
+            manager.addWorkspaceToGroup(workspaceId: loose.id, groupId: groupId)
+        }
+        host.whileSaving = { manager.closeWorkspace(loose, recordHistory: false) }
+        // Keeps the window open after both are gone.
+        manager.addWorkspaceIfActive(autoWelcomeIfNeeded: false)
+
+        _ = try await controller.close(groupId: groupId, in: manager, approval: .force)
+
+        #expect(try await savedNames(groupId) == ["A"])
+    }
+
+    // MARK: What the close cannot see
+
+    /// No search can find a command in a terminal that has not started.
+    @Test(arguments: ["tmux", "ssh"], [false, true])
+    func commandOfATabThatWasNeverShownStays(kind: String, inDock: Bool) async throws {
+        let (manager, groupId, terminal) = try await restoreTab(inDock: inDock) { saved in
+            saved.resumeBinding = SurfaceResumeBindingSnapshot(
+                kind: kind, command: "true", source: "process-detected", autoResume: false, updatedAt: 1
+            )
+        }
+        host.resumeIndexes = freshIndexes
+        // The captures that the app made since launch missed it too.
+        for _ in 1...5 {
+            _ = manager.sessionSnapshot(includeScrollback: false, surfaceResumeBindingIndex: .empty)
+        }
+
+        let result = try await controller.close(groupId: groupId, in: manager, approval: .force)
+
+        #expect(result.closedWorkspaceCount == 1)
+        #expect(!terminal.surface.hasLiveSurface)
+        #expect(try await savedTerminal(groupId, inDock: inDock)?.resumeBinding?.command == "true")
+    }
+
+    @Test(arguments: [false, true])
+    func agentOfATabThatNeverStartedIsKeptAndNotReportedAsStopped(inDock: Bool) async throws {
+        let (manager, groupId) = try await openSavedGroup(["A"], hasDock: true)
+        try await editEarlierCopy(groupId) { copy in
+            self.editTerminal(in: &copy, inDock: inDock, self.runAgent)
+        }
+        host.resumeIndexes = freshIndexes
+
+        let result = try await controller.close(groupId: groupId, in: manager, approval: .force)
+
+        #expect(result.stoppedAgents.isEmpty)
+        #expect(try await savedTerminal(groupId, inDock: inDock)?.agent?.sessionId == "saved-session")
+    }
+
+    /// The search can take too long. Then finding no agent says nothing, even about a running terminal.
+    @Test(arguments: [false, true])
+    func agentOfARunningTabStaysOnlyIfTheSearchIsStale(isFresh: Bool) async throws {
+        let (manager, groupId) = try await openSavedGroup(["A"])
+        try await editEarlierCopy(groupId) { self.editTerminal(in: &$0, inDock: false, self.runAgent) }
+        let member = try workspace("A", in: manager)
+        let terminal = try #require(member.focusedPanelId.flatMap { member.terminalPanel(for: $0) })
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 640, height: 400),
+            styleMask: [.titled, .closable], backing: .buffered, defer: false
+        )
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        let content = try #require(window.contentView)
+        terminal.hostedView.frame = content.bounds
+        content.addSubview(terminal.hostedView)
+        window.orderFront(nil)
+        terminal.hostedView.setVisibleInUI(true)
+        await AppKitTestEventPump().startSurface(terminal.surface)
+        try #require(terminal.surface.hasLiveSurface)
+        if isFresh { host.resumeIndexes = freshIndexes }
+
+        let result = try await controller.close(groupId: groupId, in: manager, approval: .force)
+
+        #expect(result.stoppedAgents.isEmpty)
+        #expect(try await savedTerminal(groupId, inDock: false)?.agent?.sessionId == (isFresh ? nil : "saved-session"))
+    }
+
+    /// The text of a Dock terminal cannot be read while it runs a command.
+    @Test func scrollbackThatCannotBeReadStays() async throws {
+        let (manager, groupId) = try await openSavedGroup(["A"], hasDock: true)
+        try await editEarlierCopy(groupId) { copy in
+            self.editTerminal(in: &copy, inDock: true) { $0.scrollback = "kept\r\n" }
+        }
+
+        _ = try await controller.close(groupId: groupId, in: manager, approval: .force)
+
+        #expect(try await savedTerminal(groupId, inDock: true)?.scrollback == "kept\r\n")
+    }
+
+    @Test func headerThatCannotBeSavedStaysTheHeader() async throws {
+        let (manager, groupId) = try await openSavedGroup(["A", "B"])
+        let header = try #require(manager.workspaceGroupAnchor(for: groupId))
+        makeRemote(header)
+
+        _ = try await controller.close(groupId: groupId, in: manager, approval: .force)
+
+        let saved = try await store.load(id: groupId).snapshot.tabManager
+        let group = try #require(saved.workspaceGroups?.first)
+        #expect(saved.workspaces.count == 2)
+        #expect(saved.workspaces.last?.stableId == header.stableId)
+        #expect(group.anchorWorkspaceId == header.id)
+        #expect(group.anchorMemberIndex == 1)
+    }
+
+    /// The copy is about another version of the group.
+    @Test func groupThatIgnoresItsCopyTakesNothingFromIt() async throws {
+        let (manager, groupId) = try await openSavedGroup(["A"], ignoresCopy: true, hasDock: true)
+        try await editEarlierCopy(groupId) { copy in
+            for inDock in [false, true] {
+                self.editTerminal(in: &copy, inDock: inDock) { terminal in
+                    terminal.scrollback = "other\r\n"
+                    self.runAgent(in: &terminal)
+                }
+            }
+        }
+
+        _ = try await controller.close(groupId: groupId, in: manager, approval: .force)
+
+        for inDock in [false, true] {
+            let terminal = try #require(try await savedTerminal(groupId, inDock: inDock))
+            #expect(terminal.agent == nil)
+            #expect(terminal.scrollback != "other\r\n")
+        }
+    }
+
+    // MARK: The closing date
+
+    @Test func groupThatEndsDuringAFailedCloseGetsItsClosingDate() async throws {
+        let (manager, groupId) = try await openSavedGroup(["A"])
+        host.whileSaving = { manager.ungroupWorkspaceGroup(groupId: groupId) }
+
+        guard case .groupNotFound = await closeError(groupId, in: manager) else {
+            Issue.record("Expected groupNotFound")
+            return
+        }
+        #expect(await controller.saver.queue.waitForAll(within: .seconds(30)))
+
+        let saved = try await store.load(id: groupId)
+        #expect(saved.savedAt.timeIntervalSinceNow > -60)
+        #expect(saved.name == "Earlier")
+        #expect(saved.snapshot.tabManager.workspaces.map(\.customTitle) == ["A"])
+    }
+
     /// The close itself already sets the date.
     @Test func closingSetsNoSecondClosingDate() async throws {
         let (manager, groupId) = try await openSavedGroup(["A"])
@@ -1397,12 +1563,16 @@ final class SavedWorkspaceGroupCloseTests {
     /// - Parameters:
     ///   - names: The members. They were seen open, and are in the copy.
     ///   - neverOpened: Workspaces that are only in the copy, after the members.
+    ///   - hasDock: Whether each member has a terminal in its Dock.
+    ///   - isNoted: Whether the saver has seen the group.
     private func openSavedGroup(
-        _ names: [String], neverOpened: [String] = [], ignoresCopy: Bool = false
+        _ names: [String], neverOpened: [String] = [], ignoresCopy: Bool = false,
+        hasDock: Bool = false, isNoted: Bool = true
     ) async throws -> (manager: TabManager, id: UUID) {
         let manager = makeTabManager(workspaces: names.count + 1)
         let members = Array(manager.tabs.dropFirst())
         for (member, name) in zip(members, names) { member.setCustomTitle(name) }
+        if hasDock { try members.forEach(addDockTerminal) }
         let groupId = try makeGroup(in: manager, members)
         let waiting = neverOpened.map { name in
             var workspace = members[0].sessionSnapshot(includeScrollback: false)
@@ -1412,8 +1582,80 @@ final class SavedWorkspaceGroupCloseTests {
         }
         try await saveEarlierCopy(groupId, members.map { $0.sessionSnapshot(includeScrollback: false) } + waiting)
         if ignoresCopy { manager.workspaceGroups[0].ignoresSavedCopy = true }
-        controller.saver.noteOpenGroups()
+        if isNoted { controller.saver.noteOpenGroups() }
         return (manager, groupId)
+    }
+
+    /// Restores a saved group with one tab, as a launch does. The tab does not start.
+    private func restoreTab(
+        inDock: Bool, _ edit: @escaping (inout SessionTerminalPanelSnapshot) -> Void
+    ) async throws -> (manager: TabManager, id: UUID, terminal: TerminalPanel) {
+        let (source, groupId) = try await openSavedGroup(["A"], hasDock: inDock, isNoted: false)
+        let anchorId = source.workspaceGroups[0].anchorWorkspaceId
+        try await editEarlierCopy(groupId) { copy in
+            copy.snapshot.tabManager.workspaceGroups?[0].anchorWorkspaceId = anchorId
+            copy.snapshot.tabManager.workspaceGroups?[0].anchorMemberIndex = 0
+            self.editTerminal(in: &copy, inDock: inDock, edit)
+        }
+        host.openManagers = []
+        source.tabs.forEach { $0.teardownAllPanels() }
+
+        let manager = makeTabManager(workspaces: 1)
+        manager.restoreSessionSnapshot(try await store.load(id: groupId).snapshot.tabManager)
+        manager.addWorkspaceIfActive(autoWelcomeIfNeeded: false)
+        let restored = try #require(manager.tabs.first { $0.groupId == groupId })
+        let panels = inDock ? restored._dockSplit?.panels : restored.panels
+        let terminal = try #require(panels?.values.first as? TerminalPanel)
+        try #require(!terminal.surface.hasLiveSurface)
+        return (manager, groupId, terminal)
+    }
+
+    private func addDockTerminal(to workspace: Workspace) throws {
+        let dock = workspace.requiredDockSplitForTesting
+        let pane = try #require(dock.bonsplitController.allPaneIds.first)
+        let panelId = try #require(dock.newSurface(kind: .terminal, inPane: pane))
+        dock.updatePanelShellActivityState(panelId: panelId, state: .promptIdle)
+    }
+
+    private func editEarlierCopy(_ groupId: UUID, _ edit: (inout SavedSidebarGroup) -> Void) async throws {
+        var copy = try await store.load(id: groupId)
+        edit(&copy)
+        copy.workspaceCount = copy.snapshot.tabManager.workspaces.count
+        try await store.save(copy)
+    }
+
+    /// Changes the first terminal of the copy's first workspace.
+    private func editTerminal(
+        in copy: inout SavedSidebarGroup, inDock: Bool, _ edit: (inout SessionTerminalPanelSnapshot) -> Void
+    ) {
+        var workspace = copy.snapshot.tabManager.workspaces[0]
+        var terminal = inDock ? workspace.dock?.panels[0].terminal : workspace.panels[0].terminal
+        #expect(terminal != nil)
+        if terminal != nil { edit(&terminal!) }
+        if inDock { workspace.dock?.panels[0].terminal = terminal } else { workspace.panels[0].terminal = terminal }
+        copy.snapshot.tabManager.workspaces[0] = workspace
+    }
+
+    private func runAgent(in terminal: inout SessionTerminalPanelSnapshot) {
+        terminal.wasAgentRunning = true
+        terminal.agent = SessionRestorableAgentSnapshot(
+            kind: .codex, sessionId: "saved-session", workingDirectory: "/tmp",
+            launchCommand: AgentLaunchCommandSnapshot(
+                launcher: "codex", executablePath: "/usr/local/bin/codex", arguments: ["/usr/local/bin/codex"],
+                workingDirectory: "/tmp", environment: nil, capturedAt: nil, source: nil
+            )
+        )
+    }
+
+    /// The first terminal of the copy's first workspace.
+    private func savedTerminal(_ groupId: UUID, inDock: Bool) async throws -> SessionTerminalPanelSnapshot? {
+        let workspace = try #require(try await store.load(id: groupId).snapshot.tabManager.workspaces.first)
+        return (inDock ? workspace.dock?.panels : workspace.panels)?.first?.terminal
+    }
+
+    /// A search that finished in time and found nothing.
+    private var freshIndexes: ProcessDetectedResumeIndexes {
+        ProcessDetectedResumeIndexes(restorableAgentIndex: .empty, surfaceResumeBindingIndex: .empty)
     }
 
     private func workspace(_ name: String, in manager: TabManager) throws -> Workspace {

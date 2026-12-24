@@ -26,7 +26,9 @@ extension TabManager {
                 surfaceResumeBindingIndex: resumeIndexes.surfaceResumeBindingIndex
             )
         } + keptWorkspaces
-        let anchorIndex = members.firstIndex { $0.id == group.liveAnchorWorkspaceId }
+        // An open header that cannot be saved can still be in the earlier copy.
+        let anchor = tabs.first { $0.id == group.liveAnchorWorkspaceId }
+        let anchorIndex = anchor.flatMap { anchor in workspaces.firstIndex { $0.stableId == anchor.stableId } }
         // Opening gives the group another anchor then, which is the user's own workspace.
         let losesAnchor = anchorIndex == nil && !workspaces.isEmpty
         return SessionTabManagerSnapshot(
@@ -37,7 +39,9 @@ extension TabManager {
                     id: group.id,
                     name: group.name,
                     isCollapsed: group.isCollapsed,
-                    anchorWorkspaceId: losesAnchor ? nil : group.anchorWorkspaceId,
+                    // A kept workspace can have another id than the open one.
+                    anchorWorkspaceId: losesAnchor
+                        ? nil : anchorIndex.flatMap { workspaces[$0].workspaceId } ?? group.anchorWorkspaceId,
                     anchorMemberIndex: anchorIndex,
                     anchorIsEmpty: workspaces.isEmpty ? true : nil,
                     isPinned: group.isPinned,

@@ -39,7 +39,11 @@ extension SavedWorkspaceGroupCapture {
             capturedStableIds: Set(workspaces.compactMap(\.stableId)),
             departedStableIds: departedStableIds
         ) ?? []
-        let allWorkspaces = capturedWorkspaces(fillingGapsFrom: earlier) + keptWorkspaces
+        let capturedWorkspaces = earlier?.fillingGaps(
+            in: workspaces, tabsNotRunning: tabsNotRunning,
+            hasScrollback: hasScrollback, hasFreshAgents: hasFreshAgents
+        ) ?? workspaces
+        let allWorkspaces = capturedWorkspaces + keptWorkspaces
         let limit = SessionPersistencePolicy.maxWorkspacesPerWindow
         guard allWorkspaces.count <= limit else { throw .tooManyWorkspaces(limit: limit) }
 
@@ -65,63 +69,6 @@ extension SavedWorkspaceGroupCapture {
             closedItsWindow: closesWindow,
             snapshot: snapshot
         )
-    }
-
-    /// The captured workspaces, with what this capture is missing taken from the earlier copy.
-    private func capturedWorkspaces(fillingGapsFrom earlier: SavedSidebarGroup?) -> [SessionWorkspaceSnapshot] {
-        guard let earlier else { return workspaces }
-        let earlierById = Dictionary(
-            earlier.snapshot.tabManager.workspaces.compactMap { workspace in
-                workspace.stableId.map { ($0, workspace) }
-            },
-            uniquingKeysWith: { first, _ in first }
-        )
-        return workspaces.map { workspace in
-            guard let stableId = workspace.stableId, let saved = earlierById[stableId] else { return workspace }
-            // Pane and Dock tabs can share ids, and so can tabs of two workspaces.
-            func isRunning(_ panelId: UUID, isInDock: Bool) -> Bool {
-                !tabsNotRunning.contains(
-                    SavedWorkspaceGroupTab(workspaceStableId: stableId, isInDock: isInDock, panelId: panelId)
-                )
-            }
-            var filled = workspace
-            filled.panels = terminals(in: workspace.panels, fillingGapsFrom: saved.panels) {
-                isRunning($0, isInDock: false)
-            }
-            if let dock = workspace.dock, let savedDock = saved.dock {
-                filled.dock?.panels = terminals(in: dock.panels, fillingGapsFrom: savedDock.panels) {
-                    isRunning($0, isInDock: true)
-                }
-            }
-            return filled
-        }
-    }
-
-    /// Fills the terminals of one workspace, or of its Dock. A tab can get a new
-    /// id when its group opens, but it keeps its stable id.
-    private func terminals(
-        in panels: [SessionPanelSnapshot],
-        fillingGapsFrom savedPanels: [SessionPanelSnapshot],
-        isRunning: (UUID) -> Bool
-    ) -> [SessionPanelSnapshot] {
-        let savedByStableId = Dictionary(
-            savedPanels.compactMap { panel in panel.stableSurfaceId.map { ($0, panel) } },
-            uniquingKeysWith: { first, _ in first }
-        )
-        let savedById = Dictionary(savedPanels.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        return panels.map { panel in
-            let savedPanel = panel.stableSurfaceId.flatMap { savedByStableId[$0] } ?? savedById[panel.id]
-            guard var terminal = panel.terminal, let saved = savedPanel?.terminal else { return panel }
-            // Even a capture with scrollback can lack a terminal's text, for
-            // example in a Dock terminal that is running a command.
-            terminal.scrollback = hasScrollback
-                ? terminal.scrollback ?? saved.scrollback
-                : saved.scrollback ?? terminal.scrollback
-            if !hasFreshAgents || !isRunning(panel.id) { terminal.keepAgentIfMissing(from: saved) }
-            var filled = panel
-            filled.terminal = terminal
-            return filled
-        }
     }
 
     /// The group's details, with its header found among the workspaces of the copy.
@@ -181,6 +128,74 @@ extension SavedSidebarGroup {
             return !capturedStableIds.contains(id) && !departedStableIds.contains(id)
         }
         return capturedStableIds.isEmpty && kept.isEmpty ? workspaces : kept
+    }
+
+    /// Adds to captured workspaces what the capture could not see but this copy has.
+    ///
+    /// - Parameters:
+    ///   - captured: The workspaces as they were captured.
+    ///   - tabsNotRunning: The tabs whose terminal is not running, where finding
+    ///     no command says nothing.
+    ///   - hasScrollback: Whether the capture includes what the terminals show.
+    ///   - hasFreshAgents: Whether running agents were searched for just before the capture.
+    func fillingGaps(
+        in captured: [SessionWorkspaceSnapshot],
+        tabsNotRunning: Set<SavedWorkspaceGroupTab>,
+        hasScrollback: Bool,
+        hasFreshAgents: Bool
+    ) -> [SessionWorkspaceSnapshot] {
+        let savedByStableId = Dictionary(
+            snapshot.tabManager.workspaces.compactMap { workspace in
+                workspace.stableId.map { ($0, workspace) }
+            },
+            uniquingKeysWith: { first, _ in first }
+        )
+        return captured.map { workspace in
+            guard let stableId = workspace.stableId, let saved = savedByStableId[stableId] else { return workspace }
+            // Pane and Dock tabs can share ids, and so can tabs of two workspaces.
+            func keepsAgent(_ panelId: UUID, isInDock: Bool) -> Bool {
+                !hasFreshAgents || tabsNotRunning.contains(
+                    SavedWorkspaceGroupTab(workspaceStableId: stableId, isInDock: isInDock, panelId: panelId)
+                )
+            }
+            var filled = workspace
+            filled.panels = workspace.panels.fillingGaps(from: saved.panels, hasScrollback: hasScrollback) {
+                keepsAgent($0, isInDock: false)
+            }
+            if let dock = workspace.dock, let savedDock = saved.dock {
+                filled.dock?.panels = dock.panels.fillingGaps(from: savedDock.panels, hasScrollback: hasScrollback) {
+                    keepsAgent($0, isInDock: true)
+                }
+            }
+            return filled
+        }
+    }
+}
+
+private extension [SessionPanelSnapshot] {
+    /// Fills the terminals of one workspace, or of its Dock. A tab can get a new
+    /// id when its group opens, but it keeps its stable id.
+    func fillingGaps(
+        from savedPanels: [SessionPanelSnapshot], hasScrollback: Bool, keepsAgent: (UUID) -> Bool
+    ) -> [SessionPanelSnapshot] {
+        let savedByStableId = Dictionary(
+            savedPanels.compactMap { panel in panel.stableSurfaceId.map { ($0, panel) } },
+            uniquingKeysWith: { first, _ in first }
+        )
+        let savedById = Dictionary(savedPanels.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return map { panel in
+            let savedPanel = panel.stableSurfaceId.flatMap { savedByStableId[$0] } ?? savedById[panel.id]
+            guard var terminal = panel.terminal, let saved = savedPanel?.terminal else { return panel }
+            // Even a capture with scrollback can lack a terminal's text, for
+            // example in a Dock terminal that is running a command.
+            terminal.scrollback = hasScrollback
+                ? terminal.scrollback ?? saved.scrollback
+                : saved.scrollback ?? terminal.scrollback
+            if keepsAgent(panel.id) { terminal.keepAgentIfMissing(from: saved) }
+            var filled = panel
+            filled.terminal = terminal
+            return filled
+        }
     }
 }
 

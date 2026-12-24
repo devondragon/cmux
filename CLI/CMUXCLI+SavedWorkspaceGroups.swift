@@ -237,8 +237,8 @@ extension CMUXCLI {
         }
         if !unsavable.isEmpty {
             lines.append(String(
-                localized: "savedWorkspaceGroups.close.cannotSave",
-                defaultValue: "These can't be saved and won't come back:"
+                localized: "savedWorkspaceGroups.close.closesUnsaved",
+                defaultValue: "These will close without being saved:"
             ))
             lines += unsavable.map { "  \($0)" }
         }

@@ -366,6 +366,27 @@ final class SavedWorkspaceGroupPickerTests {
         #expect(try await controller.listings().map(\.id) == [id])
     }
 
+    /// The other group's missing workspaces do not explain it.
+    @Test func groupWithoutMissingWorkspacesIsNamedBesideOneThatHasSome() async throws {
+        _ = try await save("Full", daysAgo: 1)
+        let empty = try await save("Empty", daysAgo: 2)
+        var copy = try await store.load(id: empty)
+        copy.snapshot.tabManager.workspaces = []
+        copy.workspaceCount = 0
+        try await store.save(copy)
+        host.refusesWindows = true
+        let model = makeModel()
+        await model.reload()
+        model.selection = Set(model.rows.map(\.id))
+
+        await model.open(in: .newWindow)
+
+        let message = try #require(prompts.messages.first)
+        #expect(message.title == "Some workspaces didn't open")
+        #expect(message.text.contains("\"Empty\" didn't open. It is still saved."))
+        #expect(!message.text.contains("\"Full\""))
+    }
+
     // MARK: Open result message
 
     @Test func openResultNeedsNoMessageWhenEverythingOpened() {
@@ -373,7 +394,8 @@ final class SavedWorkspaceGroupPickerTests {
         let names = [(id: first, name: "One"), (id: second, name: "Two")]
         #expect(SavedWorkspaceGroupMessage(
             openResult: .init(
-                openedGroupIds: [first, second], missingWorkspaceTitles: [], openOutsideGroupIds: []
+                openedGroupIds: [first, second], missingWorkspaceTitles: [], groupIdsWithMissingWorkspaces: [],
+                openOutsideGroupIds: []
             ),
             requested: names
         ) == nil)
@@ -383,7 +405,10 @@ final class SavedWorkspaceGroupPickerTests {
         let (first, second) = (UUID(), UUID())
         let names = [(id: first, name: "One"), (id: second, name: "Two")]
         let one = try #require(SavedWorkspaceGroupMessage(
-            openResult: .init(openedGroupIds: [first], missingWorkspaceTitles: [], openOutsideGroupIds: [second]),
+            openResult: .init(
+                openedGroupIds: [first], missingWorkspaceTitles: [], groupIdsWithMissingWorkspaces: [],
+                openOutsideGroupIds: [second]
+            ),
             requested: names
         ))
         #expect(one.title == "\"Two\" didn't open")
@@ -391,7 +416,10 @@ final class SavedWorkspaceGroupPickerTests {
         #expect(!one.text.contains("One"))
 
         let both = try #require(SavedWorkspaceGroupMessage(
-            openResult: .init(openedGroupIds: [], missingWorkspaceTitles: [], openOutsideGroupIds: [second]),
+            openResult: .init(
+                openedGroupIds: [], missingWorkspaceTitles: [], groupIdsWithMissingWorkspaces: [],
+                openOutsideGroupIds: [second]
+            ),
             requested: names
         ))
         #expect(both.title == "Some saved groups didn't open")
@@ -403,7 +431,8 @@ final class SavedWorkspaceGroupPickerTests {
         let (first, second, third) = (UUID(), UUID(), UUID())
         let message = try #require(SavedWorkspaceGroupMessage(
             openResult: .init(
-                openedGroupIds: [first], missingWorkspaceTitles: ["API", "Docs"], openOutsideGroupIds: [second]
+                openedGroupIds: [first], missingWorkspaceTitles: ["API", "Docs"],
+                groupIdsWithMissingWorkspaces: [third], openOutsideGroupIds: [second]
             ),
             requested: [(id: first, name: "One"), (id: second, name: "Two"), (id: third, name: "Three")]
         ))
@@ -411,6 +440,7 @@ final class SavedWorkspaceGroupPickerTests {
         #expect(message.text.contains("• API\n• Docs"))
         #expect(message.text.contains("\"Two\""))
         #expect(!message.text.contains("One"))
+        #expect(!message.text.contains("Three"))
     }
 
     // MARK: Deleting
@@ -642,7 +672,7 @@ final class SavedWorkspaceGroupPickerTests {
         • API: Claude Code, make run
         • Web
 
-        These can't be saved and won't come back:
+        These will close without being saved:
         • Build box
         """)
     }

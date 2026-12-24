@@ -7,9 +7,9 @@ extension SavedWorkspaceGroupMessage {
     init?(openResult: SavedWorkspaceGroupOpenResult, requested: [(id: UUID, name: String)]) {
         let missing = openResult.missingWorkspaceTitles
         let notOpened = requested.filter { group in
-            guard !openResult.openedGroupIds.contains(group.id) else { return false }
-            // If workspaces failed, their titles already say why the group is not open.
-            return missing.isEmpty || openResult.openOutsideGroupIds.contains(group.id)
+            // If the group's workspaces failed, their titles already say why it is not open.
+            !openResult.openedGroupIds.contains(group.id)
+                && !openResult.groupIdsWithMissingWorkspaces.contains(group.id)
         }
         guard !missing.isEmpty || !notOpened.isEmpty else { return nil }
 

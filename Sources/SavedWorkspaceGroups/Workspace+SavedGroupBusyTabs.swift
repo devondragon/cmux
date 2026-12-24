@@ -15,6 +15,16 @@ extension Workspace {
         Set(panels.keys).union(_dockSplit.map { Array($0.panels.keys) } ?? [])
     }
 
+    /// The tabs whose terminal is not running, including those in the Dock.
+    var savedGroupTabsNotRunning: Set<SavedWorkspaceGroupTab> {
+        Set([(false, panels), (true, _dockSplit?.panels ?? [:])].flatMap { isInDock, panels in
+            panels.compactMap { id, panel in
+                guard let terminal = panel as? TerminalPanel, !terminal.surface.hasLiveSurface else { return nil }
+                return SavedWorkspaceGroupTab(workspaceStableId: stableId, isInDock: isInDock, panelId: id)
+            }
+        })
+    }
+
     /// The tabs whose work closing this workspace would interrupt, in pane order
     /// and then Dock order.
     ///

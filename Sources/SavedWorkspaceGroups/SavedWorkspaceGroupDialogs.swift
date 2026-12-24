@@ -39,7 +39,7 @@ struct SavedWorkspaceGroupDialogs: SavedWorkspaceGroupPrompting {
         return alert
     }
 
-    /// Lists the tabs that will stop, by workspace, and the workspaces that will be lost.
+    /// Lists the tabs that will stop, by workspace, and the workspaces that will close without being saved.
     func closeDetails(for review: SavedWorkspaceGroupCloseReview) -> String {
         var sections: [String] = []
         if !review.busy.isEmpty {
@@ -60,8 +60,8 @@ struct SavedWorkspaceGroupDialogs: SavedWorkspaceGroupPrompting {
         }
         if !review.unsavable.isEmpty {
             let heading = String(
-                localized: "savedWorkspaceGroups.close.cannotSave",
-                defaultValue: "These can't be saved and won't come back:"
+                localized: "savedWorkspaceGroups.close.closesUnsaved",
+                defaultValue: "These will close without being saved:"
             )
             sections.append(([heading] + review.unsavable.map { "• \($0.title)" }).joined(separator: "\n"))
         }
