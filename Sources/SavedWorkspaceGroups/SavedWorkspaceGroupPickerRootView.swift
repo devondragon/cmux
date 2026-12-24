@@ -21,11 +21,15 @@ struct SavedWorkspaceGroupPickerRootView: View {
             onOpenInCurrentWindow: { Task { await model.open(in: currentWindow()) } },
             onOpenInNewWindow: { Task { await model.open(in: .newWindow) } }
         )
-        .task {
-            // The dates say "today" and "yesterday".
-            for await _ in NotificationCenter.default.notifications(named: .NSCalendarDayChanged).map({ _ in () }) {
-                await model.reload()
-            }
+        // The closing times say "today", and follow the time zone and the hour setting.
+        .task { await reload(on: .NSCalendarDayChanged) }
+        .task { await reload(on: .NSSystemTimeZoneDidChange) }
+        .task { await reload(on: NSLocale.currentLocaleDidChangeNotification) }
+    }
+
+    private func reload(on name: Notification.Name) async {
+        for await _ in NotificationCenter.default.notifications(named: name).map({ _ in () }) {
+            await model.reload()
         }
     }
 }

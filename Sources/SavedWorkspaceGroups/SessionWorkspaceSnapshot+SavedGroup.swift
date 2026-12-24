@@ -13,12 +13,32 @@ extension SessionWorkspaceSnapshot {
 
     /// What the list of saved groups shows about this workspace.
     var savedGroupSummary: SavedWorkspaceSummary {
-        // The same order and cleanup that give an open workspace its title.
-        let titles = [customTitle, AutomaticTerminalTitle(processTitle)?.value]
-        let name = titles.lazy
-            .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .first { !$0.isEmpty }
         // `panels` holds the tabs of every split. The Dock keeps its own.
-        return SavedWorkspaceSummary(name: name, tabCount: panels.count)
+        SavedWorkspaceSummary(name: Self.nonBlank(customTitle) ?? automaticTitle, tabCount: panels.count)
+    }
+
+    /// The title of a workspace that was not renamed.
+    ///
+    /// Terminal titles are cleaned, as in `Workspace.applyProcessTitle`. A title
+    /// that came from a renamed tab or from a tab that is not a terminal is kept
+    /// as it is, as in `Workspace.applyFocusedPanelTitle`. If the saved title
+    /// can't be shown, the focused tab's title stands in for it.
+    private var automaticTitle: String? {
+        let title = Self.nonBlank(processTitle)
+        let tab = panels.first { $0.id == focusedPanelId }
+        let renamedTab = Self.nonBlank(tab?.customTitle)
+        let tabTitle = renamedTab ?? Self.nonBlank(tab?.title)
+        let keepsTabTitle = renamedTab != nil || (tab.map { $0.type != .terminal } ?? false)
+        if keepsTabTitle, title == tabTitle, let title { return title }
+        return Self.cleaned(title) ?? (keepsTabTitle ? tabTitle : Self.cleaned(tabTitle))
+    }
+
+    private static func cleaned(_ title: String?) -> String? {
+        nonBlank(title.flatMap { AutomaticTerminalTitle($0)?.value })
+    }
+
+    private static func nonBlank(_ title: String?) -> String? {
+        let title = title?.trimmingCharacters(in: .whitespacesAndNewlines)
+        return title?.isEmpty == false ? title : nil
     }
 }

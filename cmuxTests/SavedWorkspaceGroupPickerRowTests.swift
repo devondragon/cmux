@@ -42,6 +42,7 @@ import Testing
         let (listing, row) = try await list { group in
             group.snapshot.tabManager.workspaces[0].customTitle = custom
             group.snapshot.tabManager.workspaces[0].processTitle = process
+            group.snapshot.tabManager.workspaces[0].panels[0].title = nil
         }
 
         #expect(listing.workspaces.map(\.name) == [expected, "API"])

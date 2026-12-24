@@ -25,8 +25,8 @@ final class SavedWorkspaceGroupPickerModel {
     @ObservationIgnored private let controller: SavedWorkspaceGroupController
     @ObservationIgnored private let prompts: any SavedWorkspaceGroupPrompting
     @ObservationIgnored private let now: () -> Date
-    @ObservationIgnored private let calendar: Calendar
-    @ObservationIgnored private let locale: Locale
+    @ObservationIgnored private let calendar: () -> Calendar
+    @ObservationIgnored private let locale: () -> Locale
     /// The version of each saved copy that ``rows`` describes.
     @ObservationIgnored private var revisions: [UUID: SavedWorkspaceGroupRevision] = [:]
     /// Counts reloads, so a slow one cannot replace the result of a later one.
@@ -42,8 +42,8 @@ final class SavedWorkspaceGroupPickerModel {
         self.controller = controller
         self.prompts = prompts
         self.now = now
-        self.calendar = calendar()
-        self.locale = locale()
+        self.calendar = calendar
+        self.locale = locale
     }
 
     var canOpen: Bool {
@@ -61,7 +61,8 @@ final class SavedWorkspaceGroupPickerModel {
         do {
             let listings = try await controller.listings()
             guard reload == reloadCount else { return }
-            let now = now()
+            // Read each time, because any of them can change while the picker is open.
+            let (now, calendar, locale) = (now(), calendar(), locale())
             rows = listings.map {
                 SavedWorkspaceGroupPickerRow(listing: $0, now: now, calendar: calendar, locale: locale)
             }
