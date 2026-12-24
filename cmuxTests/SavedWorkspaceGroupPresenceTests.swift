@@ -22,7 +22,7 @@ struct SavedWorkspaceGroupPresenceTests {
     @Test func departedIsWhatWasSeenAndLeft() {
         var presence = SavedWorkspaceGroupPresence(savedIds: [groupId])
 
-        let ended = presence.update(open: [groupId: [a, b]])
+        let ended = presence.update(open: [groupId: [a, b]], ignoringTheirCopy: [])
 
         #expect(ended.isEmpty)
         #expect(presence.departed(from: groupId, openNow: [a]) == [b])
@@ -33,22 +33,22 @@ struct SavedWorkspaceGroupPresenceTests {
     /// The copy can still have the workspace, for example if its write failed.
     @Test func departedWorkspaceIsRememberedWhileTheGroupIsOpen() {
         var presence = SavedWorkspaceGroupPresence(savedIds: [groupId])
-        _ = presence.update(open: [groupId: [a, b]])
+        _ = presence.update(open: [groupId: [a, b]], ignoringTheirCopy: [])
 
-        _ = presence.update(open: [groupId: [a]])
-        _ = presence.update(open: [groupId: []])
+        _ = presence.update(open: [groupId: [a]], ignoringTheirCopy: [])
+        _ = presence.update(open: [groupId: []], ignoringTheirCopy: [])
 
         #expect(presence.departed(from: groupId, openNow: []) == [a, b])
     }
 
     @Test func endingAGroupForgetsIt() {
         var presence = SavedWorkspaceGroupPresence(savedIds: [groupId])
-        _ = presence.update(open: [groupId: [a, b]])
+        _ = presence.update(open: [groupId: [a, b]], ignoringTheirCopy: [])
 
-        #expect(presence.update(open: [:]) == [groupId])
-        #expect(presence.update(open: [:]).isEmpty)
+        #expect(presence.update(open: [:], ignoringTheirCopy: []) == [groupId])
+        #expect(presence.update(open: [:], ignoringTheirCopy: []).isEmpty)
 
-        _ = presence.update(open: [groupId: [a]])
+        _ = presence.update(open: [groupId: [a]], ignoringTheirCopy: [])
         #expect(presence.departed(from: groupId, openNow: [a]).isEmpty)
         #expect(presence.savedIds == [groupId])
     }
@@ -56,37 +56,81 @@ struct SavedWorkspaceGroupPresenceTests {
     /// The groups of every window are passed together, so the id is still there.
     @Test func movingToAnotherWindowIsNotAnEnd() {
         var presence = SavedWorkspaceGroupPresence(savedIds: [groupId])
-        _ = presence.update(open: [groupId: [a], UUID(): [b]])
+        _ = presence.update(open: [groupId: [a], UUID(): [b]], ignoringTheirCopy: [])
 
-        #expect(presence.update(open: [groupId: [a]]).isEmpty)
+        #expect(presence.update(open: [groupId: [a]], ignoringTheirCopy: []).isEmpty)
         #expect(presence.departed(from: groupId, openNow: []) == [a])
     }
 
-    @Test func onlySavedGroupsAreRecorded() {
+    @Test func groupsWithoutACopyAreRecordedButNotReturned() {
         var presence = SavedWorkspaceGroupPresence(savedIds: [])
-        _ = presence.update(open: [groupId: [a, b]])
-        #expect(presence.departed(from: groupId, openNow: [a]).isEmpty)
+        _ = presence.update(open: [groupId: [a, b]], ignoringTheirCopy: [])
+        #expect(presence.departed(from: groupId, openNow: [a]) == [b])
+        #expect(presence.savedIds.isEmpty)
 
+        #expect(presence.update(open: [:], ignoringTheirCopy: []).isEmpty)
+        #expect(presence.departed(from: groupId, openNow: []).isEmpty)
+    }
+
+    @Test func workspaceClosedDuringTheFirstSaveLeavesTheCopy() {
+        var presence = SavedWorkspaceGroupPresence(savedIds: [])
+        _ = presence.update(open: [groupId: [a, b]], ignoringTheirCopy: [])
+
+        // The save captured both. The second one closes before the write ends.
         presence.didWrite(groupId)
+        _ = presence.update(open: [groupId: [a]], ignoringTheirCopy: [])
+
         #expect(presence.savedIds == [groupId])
         #expect(presence.writtenSinceLaunch == [groupId])
-        _ = presence.update(open: [groupId: [a, b]])
+        #expect(presence.departed(from: groupId, openNow: [a]) == [b])
+        #expect(presence.update(open: [:], ignoringTheirCopy: []) == [groupId])
+    }
+
+    @Test func workspaceClosedAfterDeletingAndSavingAgainLeavesTheCopy() {
+        var presence = SavedWorkspaceGroupPresence(savedIds: [groupId])
+        _ = presence.update(open: [groupId: [a, b]], ignoringTheirCopy: [])
+
+        presence.didDelete(groupId)
+        presence.didWrite(groupId)
+        _ = presence.update(open: [groupId: [a]], ignoringTheirCopy: [])
+
         #expect(presence.departed(from: groupId, openNow: [a]) == [b])
     }
 
+    /// The group is not saved any more, but it is still open.
     @Test func deletingTheCopyForgetsTheGroup() {
         var presence = SavedWorkspaceGroupPresence(savedIds: [groupId])
-        _ = presence.update(open: [groupId: [a, b]])
+        _ = presence.update(open: [groupId: [a, b]], ignoringTheirCopy: [])
         presence.didWrite(groupId)
 
         presence.didDelete(groupId)
 
         #expect(presence.savedIds.isEmpty)
         #expect(presence.writtenSinceLaunch.isEmpty)
+        #expect(presence.departed(from: groupId, openNow: [a]) == [b])
+        // It later ends without a copy.
+        #expect(presence.update(open: [:], ignoringTheirCopy: []).isEmpty)
         #expect(presence.departed(from: groupId, openNow: []).isEmpty)
-        // The group is still open, and later ends without a copy.
-        #expect(presence.update(open: [groupId: [a]]).isEmpty)
-        #expect(presence.update(open: [:]).isEmpty)
+    }
+
+    @Test func endedGroupThatIgnoredItsCopyIsNotReturned() {
+        let other = UUID()
+        var presence = SavedWorkspaceGroupPresence(savedIds: [groupId, other])
+        _ = presence.update(open: [groupId: [a], other: [b]], ignoringTheirCopy: [groupId])
+
+        #expect(presence.update(open: [:], ignoringTheirCopy: []) == [other])
+        #expect(presence.departed(from: groupId, openNow: []).isEmpty)
+    }
+
+    @Test func changingTheFlagIsNotAnEnd() {
+        var presence = SavedWorkspaceGroupPresence(savedIds: [groupId])
+        _ = presence.update(open: [groupId: [a, b]], ignoringTheirCopy: [])
+
+        #expect(presence.update(open: [groupId: [a]], ignoringTheirCopy: [groupId]).isEmpty)
+        #expect(presence.departed(from: groupId, openNow: [a]) == [b])
+        #expect(presence.update(open: [groupId: [a]], ignoringTheirCopy: []).isEmpty)
+        #expect(presence.departed(from: groupId, openNow: [a]) == [b])
+        #expect(presence.update(open: [:], ignoringTheirCopy: []) == [groupId])
     }
 
     // MARK: Groups that ignore their copy

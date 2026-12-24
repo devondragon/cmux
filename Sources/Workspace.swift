@@ -2768,9 +2768,17 @@ final class Workspace: Identifiable, ObservableObject, FilePreviewTabMetadataHos
     /// Restart-stable workspace identifier persisted for durable deep links.
     private(set) var stableId = UUID()
     /// Fork: whether a restored window brought this workspace of a group back without any of its tabs.
+    ///
+    /// Only ``takeFreshStableId()`` clears it, so it stays true after the user
+    /// adds tabs. Opening a saved group closes the workspaces it applies to, so
+    /// none stays open with it, unless their new window refuses to close.
     var cameBackWithoutTabs = false
     /// Fork: makes this another workspace than the one it was restored from, so
     /// its empty contents cannot replace the saved ones.
+    ///
+    /// Call this before the first ``SavedWorkspaceGroupPresence/update(open:ignoringTheirCopy:)``.
+    /// In the other order the saved id counts as departed, and the next save
+    /// drops the workspace's good contents from the copy.
     func takeFreshStableId() {
         stableId = UUID()
         cameBackWithoutTabs = false

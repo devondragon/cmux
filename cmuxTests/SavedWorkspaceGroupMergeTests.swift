@@ -426,7 +426,28 @@ import Testing
 
         let merged = try capture([now], hasFreshAgents: false).merged(into: copy([earlier]))
 
-        #expect(merged?.snapshot.tabManager.workspaces[0].panels[0].terminal?.claudeBackgroundViewer == viewer)
+        let terminal = try #require(merged?.snapshot.tabManager.workspaces[0].panels[0].terminal)
+        #expect(terminal.claudeBackgroundViewer == viewer)
+        // The copy's agent is another session, and one terminal resumes only one.
+        #expect(terminal.agent == nil)
+        #expect(terminal.resumeBinding == nil)
+        #expect(terminal.managedAgentResumeBinding == nil)
+    }
+
+    @Test func staleCaptureWithTheViewerOfItsCopyKeepsTheAgent() throws {
+        let saved = agentTerminal()
+        let earlier = workspace("A", terminals: [saved])
+        var now = earlier
+        now.customDescription = "changed"
+        now.panels[0].terminal = SessionTerminalPanelSnapshot(claudeBackgroundViewer: saved.claudeBackgroundViewer)
+
+        let merged = try capture([now], hasFreshAgents: false).merged(into: copy([earlier]))
+
+        let terminal = try #require(merged?.snapshot.tabManager.workspaces[0].panels[0].terminal)
+        #expect(terminal.claudeBackgroundViewer == saved.claudeBackgroundViewer)
+        #expect(terminal.agent?.sessionId == "saved-session")
+        #expect(terminal.resumeBinding == saved.resumeBinding)
+        #expect(terminal.managedAgentResumeBinding == saved.managedAgentResumeBinding)
     }
 
     @Test func staleCaptureKeepsAManagedBindingThatItFound() throws {
