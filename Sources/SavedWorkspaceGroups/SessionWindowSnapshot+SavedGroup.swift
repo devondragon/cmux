@@ -41,3 +41,17 @@ extension SessionWindowSnapshot {
         tabManager = joined
     }
 }
+
+extension SessionWindowSnapshot {
+    /// Returns a copy in which these groups do not follow their saved copy.
+    func ignoringSavedCopies(of ids: Set<UUID>) -> SessionWindowSnapshot {
+        var window = self
+        window.tabManager.workspaceGroups = tabManager.workspaceGroups?.map { group in
+            guard ids.contains(group.id) else { return group }
+            var group = group
+            group.ignoresSavedCopy = true
+            return group
+        }
+        return window
+    }
+}

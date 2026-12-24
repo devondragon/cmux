@@ -98,7 +98,7 @@ struct SavedWorkspaceGroupPresenceTests {
     }
 
     /// The group is not saved any more, but it is still open.
-    @Test func deletingTheCopyForgetsTheGroup() {
+    @Test func deletingTheCopyKeepsTheMembersSeen() {
         var presence = SavedWorkspaceGroupPresence(savedIds: [groupId])
         _ = presence.update(open: [groupId: [a, b]], ignoringTheirCopy: [])
         presence.didWrite(groupId)

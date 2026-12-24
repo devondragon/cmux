@@ -129,6 +129,67 @@ public actor SavedWorkspaceGroupStore<Snapshot: SavedWorkspaceGroupContents> {
     ///   build cannot read is already there, and
     ///   ``SavedWorkspaceGroupStoreError/writeFailed(_:)`` when the write fails.
     public func save(_ group: SavedWorkspaceGroup<Snapshot>) throws {
+        try prepareDirectory()
+        do {
+            _ = try load(id: group.id)
+        } catch SavedWorkspaceGroupStoreError.notFound {
+            // First save of this group.
+        }
+        try write(group)
+    }
+
+    /// Reads a group and writes what `change` makes of it, as one step.
+    ///
+    /// No other save or delete of this store happens between the two, so a
+    /// change is never based on an older version than the one it replaces.
+    ///
+    /// ```swift
+    /// _ = try await store.update(id: id) { saved in
+    ///     guard var saved else { return nil }
+    ///     saved.name = "Renamed"
+    ///     return saved
+    /// }
+    /// ```
+    ///
+    /// - Parameters:
+    ///   - id: The group's id.
+    ///   - change: Gets the saved group, or `nil` if there is none. Returns the
+    ///     group to write, which must have the same id, or `nil` to leave the
+    ///     file as it is. An error it throws also leaves the file as it is.
+    /// - Returns: The group that was written, or `nil` if none was, and the
+    ///   version of the file afterwards, or `nil` if there is no file.
+    /// - Throws: ``SavedWorkspaceGroupStoreError/unreadable(_:)`` or
+    ///   ``SavedWorkspaceGroupStoreError/newerFormat(_:)`` when this build
+    ///   cannot read the file, ``SavedWorkspaceGroupStoreError/writeFailed(_:)``
+    ///   when the write fails, and whatever `change` throws.
+    public func update(
+        id: UUID,
+        _ change: @Sendable (SavedWorkspaceGroup<Snapshot>?) throws -> SavedWorkspaceGroup<Snapshot>?
+    ) throws -> (written: SavedWorkspaceGroup<Snapshot>?, revision: SavedWorkspaceGroupRevision?) {
+        let saved: SavedWorkspaceGroup<Snapshot>?
+        do {
+            saved = try load(id: id)
+        } catch SavedWorkspaceGroupStoreError.notFound {
+            saved = nil
+        }
+        let changed = try change(saved)
+        if let changed {
+            try prepareDirectory()
+            try write(changed)
+        }
+        return (changed, revision(of: id))
+    }
+
+    /// Returns the version of a group's file without reading its contents.
+    ///
+    /// - Parameter id: The group's id.
+    /// - Returns: The version, or `nil` if there is no file.
+    public func revision(of id: UUID) -> SavedWorkspaceGroupRevision? {
+        attributes(id).map(SavedWorkspaceGroupRevision.init(attributes:))
+    }
+
+    /// Creates the private folder if needed, and removes leftover temporary files.
+    private func prepareDirectory() throws {
         removeStaleTemporaryFiles()
         do {
             try FileManager.default.createDirectory(
@@ -141,13 +202,9 @@ public actor SavedWorkspaceGroupStore<Snapshot: SavedWorkspaceGroupContents> {
         } catch {
             throw SavedWorkspaceGroupStoreError.writeFailed(error.localizedDescription)
         }
+    }
 
-        do {
-            _ = try load(id: group.id)
-        } catch SavedWorkspaceGroupStoreError.notFound {
-            // First save of this group.
-        }
-
+    private func write(_ group: SavedWorkspaceGroup<Snapshot>) throws {
         do {
             let data = try SessionSnapshotCodingStack().run { try JSONEncoder().encode(group) }
             try writePrivately(data, to: fileURL(group.id))
@@ -170,8 +227,7 @@ public actor SavedWorkspaceGroupStore<Snapshot: SavedWorkspaceGroupContents> {
     ///   when it cannot be removed.
     public func delete(id: UUID, revision: SavedWorkspaceGroupRevision? = nil) throws {
         removeStaleTemporaryFiles()
-        if let revision, let current = attributes(id).map(SavedWorkspaceGroupRevision.init(attributes:)),
-           current != revision {
+        if let revision, let current = self.revision(of: id), current != revision {
             throw SavedWorkspaceGroupStoreError.changed(id)
         }
         do {

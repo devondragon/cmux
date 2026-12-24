@@ -1342,7 +1342,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     private(set) lazy var savedWorkspaceGroupPicker = SavedWorkspaceGroupPickerWindowController(
         controller: savedWorkspaceGroupController, prompts: SavedWorkspaceGroupDialogs()
     )
-    private lazy var sessionAutosaveCoordinator = SessionAutosaveCoordinator(
+    private(set) lazy var sessionAutosaveCoordinator = SessionAutosaveCoordinator( // Fork: tests run it.
         isTerminatingApp: { [weak self] in self?.isTerminatingApp ?? true },
         isStartupSessionRestorePending: { [weak self] in
             guard let self else { return true }
@@ -1363,7 +1363,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             return self.saveSessionSnapshot(
                 includeScrollback: false,
                 restorableAgentIndex: restorableAgentIndex,
-                surfaceResumeBindingIndex: surfaceResumeBindingIndex
+                surfaceResumeBindingIndex: surfaceResumeBindingIndex,
+                savedGroups: .automatic // Fork
             )
         },
         saveCurrentSnapshot: { [weak self] in
@@ -4220,6 +4221,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         if !isManualReopen, previousSessionLaunchWasUnclean {
             sessionScrollbackCheckpointCoordinator?.seed(sessionScrollbackCheckpointRestoredSeeds())
         }
+        savedWorkspaceGroupController.saver.noteOpenGroups() // Fork: from here on, a workspace that leaves its group is noticed.
         if Self.shouldSaveSessionSnapshotOnRestoreCompletion(isManualReopen: isManualReopen) {
             // Auto-resume input can be queued before tmux has spawned; preserve
             // restored process-detected bindings until a later live scan.
@@ -4252,7 +4254,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             return false
         }
         let snapshotWindows = Array(
-            snapshot.windows.prefix(SessionPersistencePolicy.maxWindowsPerSnapshot)
+            savedWorkspaceGroupController.saver.preparingToRestorePreviousLaunch(snapshot) // Fork
+                .windows.prefix(SessionPersistencePolicy.maxWindowsPerSnapshot)
         )
         guard !snapshotWindows.isEmpty else { return false }
 
@@ -4837,6 +4840,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         preserveManualRestoreBackupOnMissingPrimary: Bool = false,
         restorableAgentIndex: RestorableAgentSessionIndex? = nil,
         surfaceResumeBindingIndex: SurfaceResumeBindingIndex? = nil,
+        savedGroups: SavedWorkspaceGroupCaptureSource? = nil, // Fork
         onWritten: (@Sendable (AppSessionSnapshot?) -> Void)? = nil // Fork: called only when this returns true.
     ) -> Bool {
         if Self.shouldSkipSessionSaveDuringStartupTransition(
@@ -4908,6 +4912,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             persistedGeometryData: persistedGeometryData,
             synchronously: writeSynchronously,
             onWritten: onWritten.map { onWritten in { onWritten($0 ? snapshot : nil) } } // Fork
+        )
+        // Fork: after the session, so that saved groups never delay it.
+        savedWorkspaceGroupController.saver.sessionWasCaptured(
+            snapshot, source: savedGroups, hasFreshAgents: surfaceResumeBindingIndex?.isAvailable == true
         )
         return true
     }

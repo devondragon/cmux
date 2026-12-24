@@ -1,0 +1,765 @@
+import AppKit
+import CMUXAgentLaunch
+import CmuxCore
+import CmuxSettings
+import CmuxWorkspaces
+import Foundation
+import Testing
+
+#if canImport(cmux_DEV)
+@testable import cmux_DEV
+#elseif canImport(cmux)
+@testable import cmux
+#endif
+
+/// Saving open groups from the captures that the app makes of its session.
+@MainActor
+@Suite(.serialized)
+final class SavedWorkspaceGroupAutosaveTests {
+    enum Refusal: CaseIterable, Sendable {
+        case noSource, staleAgents, inProgress, notSaved, ignoringItsCopy
+    }
+
+    enum Unsavable: CaseIterable, Sendable {
+        /// It is in the session, but not in a saved group.
+        case ssh
+        /// It is not in the session either.
+        case remoteTmuxLogin
+    }
+
+    private let folder = FileManager.default.temporaryDirectory
+        .appendingPathComponent("cmux-saved-group-autosave-\(UUID().uuidString)", isDirectory: true)
+    private let host = StubSavedWorkspaceGroupHost()
+    private let store: SavedWorkspaceGroupStore<SessionWindowSnapshot>
+
+    init() {
+        store = SavedWorkspaceGroupStore(directory: folder)
+    }
+
+    deinit {
+        try? FileManager.default.removeItem(at: folder)
+    }
+
+    // MARK: What is written
+
+    @Test func changeReachesTheCopy() async throws {
+        let (manager, id) = try await makeSavedGroup(["A", "B"])
+        let saver = makeSaver()
+        manager.tabs[1].setCustomTitle("Renamed")
+
+        await capture(with: saver)
+
+        #expect(try await names(id) == ["Renamed", "B"])
+        #expect(saver.presence.writtenSinceLaunch == [id])
+    }
+
+    @Test func unchangedGroupIsNotWritten() async throws {
+        let (_, id) = try await makeSavedGroup(["A", "B"])
+        let saver = makeSaver()
+        let before = bytes(id)
+
+        await capture(with: saver)
+        await capture(with: saver)
+
+        #expect(bytes(id) == before)
+        #expect(saver.presence.writtenSinceLaunch.isEmpty)
+    }
+
+    @Test(arguments: Refusal.allCases)
+    func captureThatMustNotWrite(_ refusal: Refusal) async throws {
+        let (manager, id) = try await makeSavedGroup(["A", "B"])
+        if refusal == .notSaved { try await store.delete(id: id) }
+        let saver = makeSaver()
+        if refusal == .inProgress { saver.groupsInProgress = [id] }
+        if refusal == .ignoringItsCopy { try ignoreCopy(of: id, in: manager) }
+        let before = bytes(id)
+        #expect((before == nil) == (refusal == .notSaved))
+        manager.tabs[1].setCustomTitle("Renamed")
+
+        await capture(
+            with: saver, source: refusal == .noSource ? nil : .automatic, hasFreshAgents: refusal != .staleAgents
+        )
+
+        #expect(bytes(id) == before)
+        #expect(saver.isSaved(id, in: manager) == ![.notSaved, .ignoringItsCopy].contains(refusal))
+    }
+
+    /// The capture and the deletion overlap, or the file was removed by hand.
+    @Test func copyThatIsGoneIsNotWrittenAgain() async throws {
+        let (manager, id) = try await makeSavedGroup(["A"])
+        let saver = makeSaver()
+        try await store.delete(id: id)
+
+        await capture(with: saver)
+
+        #expect(bytes(id) == nil)
+        #expect(!saver.isSaved(id, in: manager))
+    }
+
+    @Test func quitKeepsTheCopysAgentsAndRecordsTheWindow() async throws {
+        let (manager, id) = try await makeSavedGroup(["A"])
+        try await changeCopy(id) { copy in
+            copy.snapshot.tabManager.workspaces[0].panels[0].terminal?.agent = self.agent()
+        }
+        let saver = makeSaver()
+        manager.tabs[1].setCustomTitle("Renamed")
+
+        await capture(with: saver, source: .quit, hasFreshAgents: false)
+
+        let saved = try await store.load(id: id)
+        #expect(try await names(id) == ["Renamed"])
+        #expect(saved.closedItsWindow)
+        #expect(saved.snapshot.frame?.width == StubSavedWorkspaceGroupHost.frame.width)
+        #expect(saved.snapshot.tabManager.workspaces[0].panels[0].terminal?.agent?.sessionId == "saved-session")
+    }
+
+    // MARK: Which workspaces stay
+
+    @Test func workspaceClosedRightAfterLaunchLeaves() async throws {
+        let (manager, id) = try await makeSavedGroup(["A", "B"])
+        let saver = makeSaver()
+        saver.noteOpenGroups()
+
+        manager.closeWorkspace(try workspace("B", in: manager), recordHistory: false)
+        await capture(with: saver)
+
+        #expect(try await names(id) == ["A"])
+    }
+
+    @Test func workspaceThatNeverOpenedStays() async throws {
+        let (manager, id) = try await makeSavedGroup(["A", "B"])
+        manager.closeWorkspace(try workspace("B", in: manager), recordHistory: false)
+        let saver = makeSaver()
+        manager.tabs[1].setCustomTitle("Renamed")
+
+        await capture(with: saver)
+
+        #expect(try await names(id) == ["Renamed", "B"])
+    }
+
+    /// Without `notesFirst`, the capture still has the workspace under its saved id.
+    @Test(arguments: [true, false])
+    func blankWorkspaceKeepsItsSavedContents(notesFirst: Bool) async throws {
+        let (manager, id) = try await makeSavedGroup(["A", "B"])
+        let blank = try workspace("B", in: manager)
+        let savedId = blank.stableId
+        let savedPanelIds = try await store.load(id: id).snapshot.tabManager.workspaces[1].panels.map(\.id)
+        try #require(!savedPanelIds.isEmpty)
+        let saver = makeSaver()
+        blank.setCustomTitle("Blank")
+        blank.cameBackWithoutTabs = true
+        manager.tabs[0].cameBackWithoutTabs = true
+
+        if notesFirst { saver.noteOpenGroups() }
+        await capture(with: saver)
+        await capture(with: saver)
+
+        #expect(blank.stableId != savedId)
+        // Also outside a group, because it can join one later.
+        #expect(!manager.tabs.contains { $0.cameBackWithoutTabs })
+        let saved = try await store.load(id: id).snapshot.tabManager.workspaces
+        #expect(saved.map(\.customTitle) == ["A", "Blank", "B"])
+        #expect(saved.last?.stableId == savedId)
+        #expect(saved.last?.panels.map(\.id) == savedPanelIds)
+    }
+
+    /// Noted under its saved id first, it would count as departed.
+    @Test func blankWorkspaceIsRenewedBeforeItIsNoted() async throws {
+        let (manager, id) = try await makeSavedGroup(["A", "B"])
+        let blank = try workspace("B", in: manager)
+        let savedId = blank.stableId
+        blank.cameBackWithoutTabs = true
+        let saver = makeSaver()
+
+        saver.noteOpenGroups()
+
+        #expect(!saver.presence.departed(from: id, openNow: []).contains(savedId))
+        #expect(saver.presence.departed(from: id, openNow: []).contains(blank.stableId))
+    }
+
+    @Test func workspacesPastTheCaptureLimitStay() async throws {
+        let (manager, id) = try await makeSavedGroup(["A", "B"])
+        let saver = makeSaver()
+        saver.noteOpenGroups()
+        manager.tabs[1].setCustomTitle("Renamed")
+        var session = session()
+        session.windows[0].tabManager.workspaces.removeLast()
+
+        saver.sessionWasCaptured(session, source: .automatic, hasFreshAgents: true)
+        await finish(saver)
+
+        #expect(try await names(id) == ["Renamed", "B"])
+    }
+
+    @Test(arguments: Unsavable.allCases)
+    func unsavableWorkspaceKeepsItsEarlierContents(_ kind: Unsavable) async throws {
+        let (manager, id) = try await makeSavedGroup(["A", "B"])
+        let saver = makeSaver()
+        saver.noteOpenGroups()
+        let unsavable = try workspace("B", in: manager)
+        switch kind {
+        case .ssh: makeRemote(unsavable)
+        case .remoteTmuxLogin: unsavable.isRemoteTmuxAuthLogin = true
+        }
+        #expect(session().windows[0].tabManager.workspaces.count == (kind == .ssh ? 3 : 2))
+        unsavable.setCustomTitle("Remote")
+        manager.tabs[1].setCustomTitle("Renamed")
+
+        await capture(with: saver)
+
+        let saved = try await store.load(id: id).snapshot.tabManager.workspaces
+        #expect(saved.map(\.customTitle) == ["Renamed", "B"])
+        let kept = try #require(saved.last)
+        #expect(kept.stableId == unsavable.stableId)
+        #expect(kept.remote == nil)
+        #expect(!kept.panels.isEmpty)
+    }
+
+    @Test func movingBetweenSavedGroups() async throws {
+        let (manager, first) = try await makeSavedGroup(["A", "B"])
+        let other = try addWorkspaces(["C"], to: manager)
+        let second = try #require(manager.createWorkspaceGroup(name: "Second", childWorkspaceIds: other.map(\.id)))
+        try await saveCopy(of: second, in: manager)
+        let saver = makeSaver()
+        saver.noteOpenGroups()
+
+        manager.addWorkspaceToGroup(workspaceId: try workspace("B", in: manager).id, groupId: second)
+        await capture(with: saver)
+
+        #expect(try await names(first) == ["A"])
+        #expect(try await Set(names(second)) == ["B", "C"])
+    }
+
+    /// The group is in two windows, for example after Restore Previous Launch.
+    /// Only the version that follows the copy is saved.
+    @Test func versionInAnotherWindowIsNotMixedIn() async throws {
+        let (manager, id) = try await makeSavedGroup(["A", "B"])
+        let saver = makeSaver()
+        saver.noteOpenGroups()
+        let earlier = saver.preparingToRestorePreviousLaunch(session())
+        let other = makeWindow()
+        other.restoreSessionSnapshot(
+            earlier.windows[0].tabManager,
+            excludingStableIdentities: manager.liveStableIdentitySet(),
+            excludingWorkspaceIds: manager.liveWorkspaceIdSet()
+        )
+        other.tabs[1].setCustomTitle("Earlier")
+        host.openManagers.reverse()
+        manager.closeWorkspace(try workspace("B", in: manager), recordHistory: false)
+
+        await capture(with: saver)
+
+        #expect(try await names(id) == ["A"])
+        #expect(saver.isSaved(id, in: manager))
+        #expect(!saver.isSaved(id, in: other))
+    }
+
+    /// Opening puts agents to sleep, and nothing runs in their tabs until they are shown.
+    @Test func sleepingAgentsStayInTheCopy() async throws {
+        let (source, id) = try await makeSavedGroup(["A", "B"])
+        try await changeCopy(id) { copy in
+            copy.snapshot.tabManager.workspaces[1].panels[0].terminal?.agent = self.agent()
+            copy.snapshot.tabManager.workspaces[1].panels[0].terminal?.wasAgentRunning = true
+        }
+        let copy = try await store.load(id: id)
+        host.openManagers.removeAll { $0 === source }
+        let manager = makeWindow()
+        let preparation = SavedWorkspaceGroupOpenPreparation(autoResumesAgents: true, now: Date())
+        let group = try #require(copy.snapshot.tabManager.workspaceGroups?.first)
+        let opened = manager.restoreSavedGroup(
+            group,
+            workspaces: copy.snapshot.tabManager.workspaces.map(preparation.prepare),
+            selecting: nil,
+            excludingStableIdentities: [],
+            excludingWorkspaceIds: []
+        )
+        #expect(opened == [0, 1])
+        let saver = makeSaver()
+        try workspace("A", in: manager).setCustomTitle("Renamed")
+
+        await capture(with: saver)
+        await capture(with: saver)
+
+        let saved = try await store.load(id: id).snapshot.tabManager.workspaces
+        #expect(saved.map(\.customTitle) == ["Renamed", "B"])
+        #expect(saved.last?.panels.compactMap(\.terminal?.agent?.sessionId) == ["saved-session"])
+    }
+
+    // MARK: Earlier versions
+
+    @Test(arguments: [true, false])
+    func restoredEarlierVersionDoesNotOverwrite(isOpen: Bool) async throws {
+        let (manager, id) = try await makeSavedGroup(["A", "B"])
+        let saver = makeSaver()
+        let previousLaunch = session()
+        if !isOpen {
+            manager.tabs[1].setCustomTitle("Newer")
+            await capture(with: saver)
+            #expect(try await names(id) == ["Newer", "B"])
+            manager.ungroupWorkspaceGroup(groupId: id)
+        }
+
+        let restored = restorePreviousLaunch(previousLaunch, with: saver)
+        // The closing date of the ungrouped version.
+        await finish(saver)
+        let before = bytes(id)
+        try workspace("B", in: restored).setCustomTitle("Older")
+        await capture(with: saver)
+
+        #expect(bytes(id) == before)
+        #expect(!saver.isSaved(id, in: restored))
+        #expect(saver.isSaved(id, in: manager) == isOpen)
+    }
+
+    @Test func restoredGroupFollowsAnUntouchedCopy() async throws {
+        let (manager, id) = try await makeSavedGroup(["A", "B"])
+        let previousLaunch = session()
+        host.openManagers.removeAll { $0 === manager }
+        let saver = makeSaver()
+
+        let restored = restorePreviousLaunch(previousLaunch, with: saver)
+        try workspace("B", in: restored).setCustomTitle("Renamed")
+        await capture(with: saver)
+
+        #expect(saver.isSaved(id, in: restored))
+        #expect(try await names(id) == ["A", "Renamed"])
+    }
+
+    @Test func reopenedWindowIgnoresOnlyTheCopiesThatExist() async throws {
+        let (manager, id) = try await makeSavedGroup(["A"])
+        let other = try addWorkspaces(["C"], to: manager)
+        let unsaved = try #require(manager.createWorkspaceGroup(name: "Unsaved", childWorkspaceIds: other.map(\.id)))
+        let saver = makeSaver()
+
+        let window = saver.preparingToReopenClosedWindow(session().windows[0])
+
+        let flags = Dictionary(uniqueKeysWithValues: (window.tabManager.workspaceGroups ?? []).map {
+            ($0.id, $0.ignoresSavedCopy)
+        })
+        #expect(flags == [id: true, unsaved: nil])
+    }
+
+    @Test func ignoringTheCopyOutlivesARelaunch() async throws {
+        let (manager, id) = try await makeSavedGroup(["A", "B"])
+        try ignoreCopy(of: id, in: manager)
+        let data = try JSONEncoder().encode(session())
+        host.openManagers = []
+        let restored = makeWindow()
+        restored.restoreSessionSnapshot(
+            try JSONDecoder().decode(AppSessionSnapshot.self, from: data).windows[0].tabManager
+        )
+        let saver = makeSaver()
+        saver.noteOpenGroups()
+        let before = bytes(id)
+        try workspace("B", in: restored).setCustomTitle("Renamed")
+
+        await capture(with: saver)
+
+        #expect(bytes(id) == before)
+        #expect(!saver.isSaved(id, in: restored))
+    }
+
+    // MARK: The end of a group
+
+    @Test func ungroupKeepsContentsAndSetsTheDate() async throws {
+        let (manager, id) = try await makeSavedGroup(["A", "B"])
+        let contents = try await store.load(id: id).snapshot.tabManager.savedGroupContents()
+        let saver = makeSaver()
+        saver.noteOpenGroups()
+        let start = Date()
+
+        manager.ungroupWorkspaceGroup(groupId: id)
+        manager.tabs[1].setCustomTitle("Renamed")
+        await capture(with: saver)
+
+        let saved = try await store.load(id: id)
+        #expect(try saved.snapshot.tabManager.savedGroupContents() == contents)
+        #expect(saved.savedAt >= start.addingTimeInterval(-1))
+        #expect(saver.presence.writtenSinceLaunch == [id])
+    }
+
+    @Test func endOfAGroupThatIsBeingClosedSetsNoDate() async throws {
+        let (manager, id) = try await makeSavedGroup(["A"])
+        let saver = makeSaver()
+        saver.noteOpenGroups()
+        let before = bytes(id)
+        saver.groupsInProgress = [id]
+
+        manager.ungroupWorkspaceGroup(groupId: id)
+        await capture(with: saver)
+        saver.groupsInProgress = []
+        await capture(with: saver)
+
+        #expect(bytes(id) == before)
+    }
+
+    // MARK: The queue
+
+    @Test func writesKeepTheirOrder() async throws {
+        let (manager, id) = try await makeSavedGroup(["A"])
+        let queue = SavedWorkspaceGroupWriteQueue(store: store)
+
+        for number in 1...20 {
+            manager.renameWorkspaceGroup(groupId: id, name: "\(number)")
+            queue.save(try groupCapture(id))
+        }
+        await queue.wait(for: [id])
+
+        #expect(try await store.load(id: id).name == "20")
+        #expect(queue.pendingIds.isEmpty)
+    }
+
+    @Test func failedWriteIsRetried() async throws {
+        let (manager, id) = try await makeSavedGroup(["A"])
+        let saver = makeSaver()
+        let before = bytes(id)
+        manager.tabs[1].setCustomTitle("Renamed")
+        // The store repairs the folder's mode, so that would not stop it.
+        try FileManager.default.setAttributes([.immutable: true], ofItemAtPath: folder.path)
+        defer { try? FileManager.default.setAttributes([.immutable: false], ofItemAtPath: folder.path) }
+
+        await capture(with: saver)
+        #expect(bytes(id) == before)
+        #expect(saver.presence.writtenSinceLaunch.isEmpty)
+        #expect(saver.isSaved(id, in: manager))
+
+        try FileManager.default.setAttributes([.immutable: false], ofItemAtPath: folder.path)
+        await capture(with: saver)
+        #expect(try await names(id) == ["Renamed"])
+    }
+
+    @Test(arguments: ["{damaged", #"{"formatVersion": 99}"#])
+    func unreadableCopyIsNotOverwritten(contents: String) async throws {
+        let (manager, id) = try await makeSavedGroup(["A"])
+        try Data(contents.utf8).write(to: file(id))
+        let saver = makeSaver()
+        manager.tabs[1].setCustomTitle("Renamed")
+
+        await capture(with: saver)
+        #expect(bytes(id) == Data(contents.utf8))
+
+        manager.ungroupWorkspaceGroup(groupId: id)
+        await capture(with: saver)
+        #expect(bytes(id) == Data(contents.utf8))
+    }
+
+    /// A damaged file with the date and size of the good one shows whether it was read.
+    @Test(arguments: [false, true])
+    func sameCaptureDoesNotReadTheCopyAgain(isPastALimit: Bool) async throws {
+        let (_, id) = try await makeSavedGroup(["A"])
+        let queue = SavedWorkspaceGroupWriteQueue(store: store)
+        var capture = try groupCapture(id)
+        capture.exceedsTabLimit = isPastALimit
+        // Whole seconds, because setting a date rounds its fractions.
+        let modified = Date(timeIntervalSince1970: 1_000_000)
+        try FileManager.default.setAttributes([.modificationDate: modified], ofItemAtPath: file(id).path)
+        let first = describe(await queue.save(capture).value)
+        #expect(first == (isPastALimit ? "tooManyTabs(limit: 512)" : "nothing"))
+        let handle = try FileHandle(forWritingTo: file(id))
+        try handle.write(contentsOf: Data("damaged".utf8))
+        try handle.close()
+        try FileManager.default.setAttributes([.modificationDate: modified], ofItemAtPath: file(id).path)
+
+        capture.capturedAt += 8
+        #expect(describe(await queue.save(capture).value) == first)
+
+        // Any difference is compared with the copy again, and so is any other file.
+        var changed = capture
+        changed.departedStableIds = [UUID()]
+        #expect(describe(await queue.save(changed).value) == "storage(unreadable)")
+        try FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: file(id).path)
+        #expect(describe(await queue.save(capture).value) == "storage(unreadable)")
+    }
+
+    @Test func deletingRemovesTheCopyAfterEarlierWrites() async throws {
+        let (manager, id) = try await makeSavedGroup(["A"])
+        let saver = makeSaver()
+        manager.tabs[1].setCustomTitle("Renamed")
+        saver.sessionWasCaptured(session(), source: .automatic, hasFreshAgents: true)
+
+        let error = await saver.queue.delete(id, revision: nil).value
+
+        #expect(error == nil)
+        #expect(bytes(id) == nil)
+        #expect(!saver.isSaved(id, in: manager))
+        guard case .storage(.notFound(id)) = await saver.queue.delete(id, revision: nil).value else {
+            Issue.record("Expected notFound")
+            return
+        }
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func waitingForTheDiskIsLimited() async throws {
+        let (_, id) = try await makeSavedGroup(["A"])
+        let queue = SavedWorkspaceGroupWriteQueue(store: store)
+        let gate = DispatchSemaphore(value: 0)
+        let (started, continuation) = AsyncStream.makeStream(of: Void.self)
+        let store = store
+        let slow = Task.detached {
+            _ = try await store.update(id: UUID()) { _ in
+                continuation.finish()
+                gate.wait()
+                return nil
+            }
+        }
+        for await _ in started {}
+        #expect(await queue.waitForAll(within: .milliseconds(50)))
+        queue.save(try groupCapture(id))
+
+        #expect(await !queue.waitForAll(within: .milliseconds(50)))
+        gate.signal()
+        #expect(await queue.waitForAll(within: .seconds(30)))
+        try await slow.value
+    }
+
+    // MARK: The app's side
+
+    @Test(.exclusiveAppContext, .timeLimit(.minutes(2)))
+    func appPassesItsCapturesAndRestoresToTheSaver() async throws {
+        let app = try #require(AppDelegate.shared)
+        let saver = app.savedWorkspaceGroupController.saver
+        let windowsBefore = Set(app.mainWindowContexts.values.map(\.windowId))
+        defer { closeWindows(of: app, except: windowsBefore) }
+        let windowId = app.createMainWindow(shouldActivate: false)
+        let manager = try #require(app.tabManagerFor(windowId: windowId))
+        let members = try addWorkspaces(["A", "B"], to: manager)
+        let id = try #require(manager.createWorkspaceGroup(name: "Group", childWorkspaceIds: members.map(\.id)))
+        var window = StubSavedWorkspaceGroupHost().windowShell(for: manager, keepingFrame: true)
+        window.tabManager = manager.sessionSnapshot(includeScrollback: false)
+        let session = AppSessionSnapshot(
+            version: SessionSnapshotSchema.currentVersion, createdAt: 1, windows: [window]
+        )
+        _ = await saver.queue.save(try groupCapture(id, in: session)).value
+        #expect(saver.isSaved(id, in: manager))
+
+        // Restore Previous Launch.
+        #expect(app.restorePreviousSessionSnapshot(session, shouldActivate: false))
+        let restored = try #require(app.liveManagers().first { other in
+            other !== manager && other.workspaceGroups.contains { $0.id == id }
+        })
+        #expect(!saver.isSaved(id, in: restored))
+        #expect(saver.isSaved(id, in: manager))
+        #expect(saver.presence.departed(from: id, openNow: []).isSuperset(of: members.map(\.stableId)))
+
+        // Recently Closed.
+        let recordId = UUID()
+        ClosedItemHistoryStore.shared.push(ClosedItemHistoryRecord(
+            id: recordId, closedAt: Date(), entry: .window(ClosedWindowHistoryEntry(snapshot: window))
+        ))
+        let managersBefore = app.liveManagers()
+        #expect(app.reopenClosedHistoryItem(id: recordId, shouldActivate: false))
+        let reopened = try #require(app.liveManagers().first { other in
+            !managersBefore.contains { $0 === other }
+        })
+        #expect(reopened.workspaceGroups.first { $0.id == id }?.ignoresSavedCopy == true)
+
+        // The autosave.
+        members[0].setCustomTitle("Renamed")
+        let writes = AsyncStream.makeStream(of: UUID.self)
+        let didWrite = saver.queue.didWrite
+        saver.queue.didWrite = {
+            didWrite($0)
+            writes.continuation.yield($0)
+        }
+        defer { saver.queue.didWrite = didWrite }
+        app.sessionAutosaveCoordinator.run(source: "test")
+        for await written in writes.stream where written == id { break }
+        #expect(await saver.queue.delete(id, revision: nil).value == nil)
+    }
+
+    // MARK: Fixtures
+
+    private func makeSaver() -> SavedWorkspaceGroupSaver {
+        SavedWorkspaceGroupSaver(store: store, host: host)
+    }
+
+    /// Opens a window with one loose workspace and a group with a copy of these workspaces.
+    private func makeSavedGroup(_ names: [String]) async throws -> (TabManager, UUID) {
+        let manager = makeWindow()
+        let members = try addWorkspaces(names, to: manager)
+        let id = try #require(manager.createWorkspaceGroup(name: "Group", childWorkspaceIds: members.map(\.id)))
+        try #require(manager.tabs.dropFirst().map(\.customTitle) == names)
+        try await saveCopy(of: id, in: manager)
+        return (manager, id)
+    }
+
+    private func makeWindow() -> TabManager {
+        let suiteName = "cmux.saved-group-autosave-tests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defaults.removePersistentDomain(forName: suiteName)
+        let manager = TabManager(
+            autoWelcomeIfNeeded: false,
+            settings: UserDefaultsSettingsClient(defaults: defaults),
+            workspaceCustomizationStore: WorkspaceCustomizationStore(defaults: defaults),
+            closeTabWarningDefaults: defaults
+        )
+        host.openManagers.append(manager)
+        return manager
+    }
+
+    private func addWorkspaces(_ names: [String], to manager: TabManager) throws -> [Workspace] {
+        try names.map { name in
+            let workspace = try #require(
+                manager.addWorkspaceIfActive(placementOverride: .end, autoWelcomeIfNeeded: false)
+            )
+            workspace.setCustomTitle(name)
+            return workspace
+        }
+    }
+
+    private func workspace(_ name: String, in manager: TabManager) throws -> Workspace {
+        try #require(manager.tabs.first { $0.customTitle == name })
+    }
+
+    private func saveCopy(of id: UUID, in manager: TabManager) async throws {
+        let group = try #require(manager.workspaceGroups.first { $0.id == id })
+        let members = manager.tabs.filter { $0.groupId == id }
+        var snapshot = host.windowShell(for: manager, keepingFrame: false)
+        snapshot.tabManager = manager.savedGroupSnapshot(
+            of: group, members: members, keeping: [], resumeIndexes: .cached(restorableAgentIndex: .empty)
+        )
+        try await store.save(SavedSidebarGroup(
+            id: id,
+            name: group.name,
+            workspaceCount: members.count,
+            savedAt: Date(timeIntervalSince1970: 0),
+            closedItsWindow: false,
+            snapshot: snapshot
+        ))
+    }
+
+    private func changeCopy(_ id: UUID, _ change: (inout SavedSidebarGroup) -> Void) async throws {
+        var copy = try await store.load(id: id)
+        change(&copy)
+        try await store.save(copy)
+    }
+
+    private func session() -> AppSessionSnapshot {
+        AppSessionSnapshot(
+            version: SessionSnapshotSchema.currentVersion,
+            createdAt: 1,
+            windows: host.openManagers.map { manager in
+                var window = host.windowShell(for: manager, keepingFrame: true)
+                window.tabManager = manager.sessionSnapshot(includeScrollback: false)
+                return window
+            }
+        )
+    }
+
+    /// Captures the open windows as the app does, and waits for the writes.
+    private func capture(
+        with saver: SavedWorkspaceGroupSaver,
+        source: SavedWorkspaceGroupCaptureSource? = .automatic,
+        hasFreshAgents: Bool = true
+    ) async {
+        saver.sessionWasCaptured(session(), source: source, hasFreshAgents: hasFreshAgents)
+        await finish(saver)
+    }
+
+    private func finish(_ saver: SavedWorkspaceGroupSaver) async {
+        #expect(await saver.queue.waitForAll(within: .seconds(30)))
+    }
+
+    /// An automatic capture of one group.
+    private func groupCapture(_ id: UUID, in session: AppSessionSnapshot? = nil) throws -> SavedWorkspaceGroupCapture {
+        let window = try #require((session ?? self.session()).windows.first)
+        let group = try #require(window.tabManager.workspaceGroups?.first { $0.id == id })
+        return SavedWorkspaceGroupCapture(
+            group: group,
+            workspaces: window.tabManager.workspaces.filter { $0.groupId == id },
+            departedStableIds: [],
+            shell: host.windowShell(for: TabManager(autoWelcomeIfNeeded: false), keepingFrame: false),
+            selectedStableId: nil,
+            closesWindow: false,
+            hasScrollback: false,
+            hasFreshAgents: true,
+            replacesCopy: false,
+            exceedsTabLimit: false,
+            capturedAt: Date(timeIntervalSince1970: 1)
+        )
+    }
+
+    private func restorePreviousLaunch(
+        _ session: AppSessionSnapshot, with saver: SavedWorkspaceGroupSaver
+    ) -> TabManager {
+        let prepared = saver.preparingToRestorePreviousLaunch(session)
+        let stableIds = host.openManagers.reduce(into: Set<UUID>()) { $0.formUnion($1.liveStableIdentitySet()) }
+        let workspaceIds = host.openManagers.reduce(into: Set<UUID>()) { $0.formUnion($1.liveWorkspaceIdSet()) }
+        let restored = makeWindow()
+        restored.restoreSessionSnapshot(
+            prepared.windows[0].tabManager,
+            excludingStableIdentities: stableIds,
+            excludingWorkspaceIds: workspaceIds
+        )
+        return restored
+    }
+
+    private func ignoreCopy(of id: UUID, in manager: TabManager) throws {
+        let index = try #require(manager.workspaceGroups.firstIndex { $0.id == id })
+        manager.workspaceGroups[index].ignoresSavedCopy = true
+    }
+
+    private func makeRemote(_ workspace: Workspace) {
+        workspace.configureRemoteConnection(
+            WorkspaceRemoteConfiguration(
+                destination: "build.example.com",
+                port: nil,
+                identityFile: nil,
+                sshOptions: [],
+                localProxyPort: nil,
+                relayPort: nil,
+                relayID: nil,
+                relayToken: nil,
+                localSocketPath: nil,
+                terminalStartupCommand: nil
+            ),
+            autoConnect: false
+        )
+    }
+
+    private func agent() -> SessionRestorableAgentSnapshot {
+        SessionRestorableAgentSnapshot(
+            kind: .codex,
+            sessionId: "saved-session",
+            workingDirectory: "/tmp",
+            launchCommand: AgentLaunchCommandSnapshot(
+                launcher: "codex",
+                executablePath: "/usr/local/bin/codex",
+                arguments: ["/usr/local/bin/codex"],
+                workingDirectory: "/tmp",
+                environment: nil,
+                capturedAt: nil,
+                source: nil
+            )
+        )
+    }
+
+    private func closeWindows(of app: AppDelegate, except kept: Set<UUID>) {
+        let handler = app.debugCloseMainWindowConfirmationHandler
+        app.debugCloseMainWindowConfirmationHandler = { _ in true }
+        defer { app.debugCloseMainWindowConfirmationHandler = handler }
+        for id in app.mainWindowContexts.values.map(\.windowId) where !kept.contains(id) {
+            _ = app.closeMainWindow(windowId: id, recordHistory: false)
+        }
+    }
+
+    private func names(_ id: UUID) async throws -> [String?] {
+        try await store.load(id: id).snapshot.tabManager.workspaces.map(\.customTitle)
+    }
+
+    private func file(_ id: UUID) -> URL {
+        folder.appendingPathComponent("\(id.uuidString).json")
+    }
+
+    private func bytes(_ id: UUID) -> Data? {
+        try? Data(contentsOf: file(id))
+    }
+
+    private func describe(_ outcome: SavedWorkspaceGroupWriteQueue.Outcome) -> String {
+        switch outcome {
+        case .success(let written): written == nil ? "nothing" : "written"
+        case .failure(.storage(.unreadable)): "storage(unreadable)"
+        case .failure(let error): String(describing: error)
+        }
+    }
+}

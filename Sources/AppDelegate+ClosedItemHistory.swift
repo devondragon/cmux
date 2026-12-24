@@ -91,7 +91,8 @@ extension AppDelegate {
         case .window(let windowEntry):
             var restoredPanelIdsByWorkspaceIndex: [[UUID: UUID]] = []
             var restoredTabManager: TabManager?
-            var windowSnapshot = windowEntry.snapshot
+            // Fork: the entry can be older than the saved copies of its groups.
+            var windowSnapshot = savedWorkspaceGroupController.saver.preparingToReopenClosedWindow(windowEntry.snapshot)
             if windowSnapshot.windowId == nil {
                 windowSnapshot.windowId = windowEntry.windowId
             }

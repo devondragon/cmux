@@ -3,7 +3,8 @@ import Foundation
 /// One open group as it was captured, and what a save needs to know about the capture.
 ///
 /// It holds only values, so merging and comparing can run off the main thread.
-struct SavedWorkspaceGroupCapture: Sendable {
+/// Encoding is only for ``digest()``; nothing stores it.
+struct SavedWorkspaceGroupCapture: Encodable, Sendable {
     /// The group's details. Its `anchorMemberIndex` can count workspaces that
     /// are not in `workspaces`, so only `anchorWorkspaceId` finds the header.
     var group: SessionWorkspaceGroupSnapshot

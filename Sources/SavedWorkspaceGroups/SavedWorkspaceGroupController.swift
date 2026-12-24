@@ -12,8 +12,8 @@ final class SavedWorkspaceGroupController {
     @ObservationIgnored private let store: SavedWorkspaceGroupStore<SessionWindowSnapshot>
     // The host owns the controller, so it outlives it and must not be retained.
     @ObservationIgnored private unowned let host: any SavedWorkspaceGroupHosting
-    /// Groups being closed or opened. Both suspend, so a second request can arrive meanwhile.
-    private var groupsInProgress: Set<UUID> = []
+    /// Keeps the copies of open groups up to date.
+    @ObservationIgnored let saver: SavedWorkspaceGroupSaver
     @ObservationIgnored private let resumeLaunchGuard: AgentResumeLaunchGuard
     @ObservationIgnored private let processExit: SavedWorkspaceGroupProcessExit
     /// The processes of agents that closing a group stopped, by group. They may still be exiting.
@@ -29,6 +29,7 @@ final class SavedWorkspaceGroupController {
     ) {
         self.store = store
         self.host = host
+        saver = SavedWorkspaceGroupSaver(store: store, host: host)
         self.resumeLaunchGuard = resumeLaunchGuard
         self.processExit = processExit
     }
@@ -50,10 +51,11 @@ final class SavedWorkspaceGroupController {
         approval: SavedWorkspaceGroupCloseApproval,
         callerPanelId: UUID? = nil
     ) async throws -> SavedWorkspaceGroupCloseResult {
-        guard groupsInProgress.insert(groupId).inserted else {
+        // Closing suspends, so a second request can arrive meanwhile.
+        guard saver.groupsInProgress.insert(groupId).inserted else {
             throw SavedWorkspaceGroupError.alreadyInProgress
         }
-        defer { groupsInProgress.remove(groupId) }
+        defer { saver.groupsInProgress.remove(groupId) }
         let host = host
         let result = try await SavedWorkspaceGroupCloseOperation(
             groupId: groupId, manager: manager, approval: approval, callerPanelId: callerPanelId,
@@ -100,11 +102,11 @@ final class SavedWorkspaceGroupController {
                 openedGroupIds: [], missingWorkspaceTitles: [], keptGroupIds: [], openOutsideGroupIds: []
             )
         }
-        guard groupsInProgress.isDisjoint(with: groupIds) else {
+        guard saver.groupsInProgress.isDisjoint(with: groupIds) else {
             throw SavedWorkspaceGroupError.alreadyInProgress
         }
-        groupsInProgress.formUnion(groupIds)
-        defer { groupsInProgress.subtract(groupIds) }
+        saver.groupsInProgress.formUnion(groupIds)
+        defer { saver.groupsInProgress.subtract(groupIds) }
         let host = host
         // An agent can't resume here while its old process is still exiting.
         await processExit.wait(for: groupIds.reduce(into: []) { processes, id in
@@ -142,10 +144,10 @@ final class SavedWorkspaceGroupController {
     /// - Parameter revision: The version the user agreed to delete, or `nil` for whatever is saved.
     /// - Throws: ``SavedWorkspaceGroupError``.
     func delete(id: UUID, revision: SavedWorkspaceGroupRevision? = nil) async throws {
-        guard groupsInProgress.insert(id).inserted else {
+        guard saver.groupsInProgress.insert(id).inserted else {
             throw SavedWorkspaceGroupError.alreadyInProgress
         }
-        defer { groupsInProgress.remove(id) }
+        defer { saver.groupsInProgress.remove(id) }
         try await SavedWorkspaceGroupError.wrappingStoreErrors { try await store.delete(id: id, revision: revision) }
     }
 }

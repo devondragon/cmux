@@ -319,6 +319,68 @@ struct SavedWorkspaceGroupStoreTests {
         #expect(try Data(contentsOf: fileURL(id)) == bytes)
     }
 
+    @Test func updateWritesWhatTheChangeReturns() async throws {
+        let saved = group(name: "Old")
+        try await store.save(saved)
+        let before = await store.revision(of: saved.id)
+
+        let result = try await store.update(id: saved.id) { current in
+            var changed = try #require(current)
+            changed.name = "New"
+            return changed
+        }
+
+        #expect(result.written?.name == "New")
+        #expect(try await store.load(id: saved.id).name == "New")
+        #expect(result.revision != before)
+        let current = await store.revision(of: saved.id)
+        #expect(result.revision == current)
+    }
+
+    @Test func updateWithoutAChangeLeavesTheFile() async throws {
+        struct Refused: Error {}
+        let saved = group()
+        let missing = UUID()
+        try await store.save(saved)
+        let before = await store.revision(of: saved.id)
+
+        let unchanged = try await store.update(id: saved.id) { _ in nil }
+        await #expect(throws: Refused.self) {
+            _ = try await store.update(id: saved.id) { _ in throw Refused() }
+        }
+        let absent = try await store.update(id: missing) { current in
+            #expect(current == nil)
+            return nil
+        }
+
+        #expect(unchanged.written == nil)
+        #expect(unchanged.revision == before)
+        let after = await store.revision(of: saved.id)
+        #expect(after == before)
+        #expect(absent.revision == nil)
+        #expect(store.savedIds() == [saved.id])
+    }
+
+    @Test func updateCanSaveAGroupForTheFirstTime() async throws {
+        let new = group()
+
+        let result = try await store.update(id: new.id) { _ in new }
+
+        #expect(result.revision != nil)
+        #expect(try await store.load(id: new.id).name == new.name)
+    }
+
+    @Test func updateKeepsAFileItCannotRead() async throws {
+        let replacement = group()
+        let contents = try writeRaw("{damaged", id: replacement.id)
+
+        await #expect(throws: SavedWorkspaceGroupStoreError.unreadable(replacement.id)) {
+            _ = try await store.update(id: replacement.id) { _ in replacement }
+        }
+
+        #expect(try Data(contentsOf: fileURL(replacement.id)) == contents)
+    }
+
     @Test func unwritableFolderThrowsWriteFailed() async throws {
         try Data("file".utf8).write(to: directory)
 
