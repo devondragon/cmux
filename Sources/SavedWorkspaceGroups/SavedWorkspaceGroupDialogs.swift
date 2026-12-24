@@ -8,11 +8,12 @@ struct SavedWorkspaceGroupDialogs: SavedWorkspaceGroupPrompting {
         return await run(closeAlert(for: review), content: content, in: window) == .alertFirstButtonReturn
     }
 
+    func confirmDeleteGroup(name: String, memberCount: Int, deletesSavedCopy: Bool) -> Bool {
+        confirmDeleteWorkspaceGroup(groupName: name, memberCount: memberCount, deletesSavedCopy: deletesSavedCopy)
+    }
+
     func confirmDelete(_ rows: [SavedWorkspaceGroupPickerRow], in window: NSWindow?) async -> Bool {
-        let content = CmuxAlertContent(informativeText: String(
-            localized: "savedWorkspaceGroups.delete.message",
-            defaultValue: "You can't undo this. Workspaces that are open stay open."
-        ))
+        let content = CmuxAlertContent(informativeText: deleteDetails(for: rows))
         return await run(deleteAlert(for: rows), content: content, in: window) == .alertFirstButtonReturn
     }
 
@@ -66,6 +67,20 @@ struct SavedWorkspaceGroupDialogs: SavedWorkspaceGroupPrompting {
             sections.append(([heading] + review.unsavable.map { "• \($0.title)" }).joined(separator: "\n"))
         }
         return sections.joined(separator: "\n\n")
+    }
+
+    /// Says what deleting the copies of these groups leaves open.
+    func deleteDetails(for rows: [SavedWorkspaceGroupPickerRow]) -> String {
+        if rows.contains(where: \.isOpen) {
+            return String(
+                localized: "savedWorkspaceGroups.delete.message.open",
+                defaultValue: "You can't undo this. Groups that are open stay open and are no longer saved."
+            )
+        }
+        return String(
+            localized: "savedWorkspaceGroups.delete.message",
+            defaultValue: "You can't undo this. Workspaces that are open stay open."
+        )
     }
 
     private func deleteAlert(for rows: [SavedWorkspaceGroupPickerRow]) -> NSAlert {

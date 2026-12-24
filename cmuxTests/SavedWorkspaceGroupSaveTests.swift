@@ -24,6 +24,11 @@ private final class MessageRecorder: SavedWorkspaceGroupPrompting {
         return false
     }
 
+    func confirmDeleteGroup(name: String, memberCount: Int, deletesSavedCopy: Bool) -> Bool {
+        Issue.record("Saving asks nothing")
+        return false
+    }
+
     func confirmDelete(_ rows: [SavedWorkspaceGroupPickerRow], in window: NSWindow?) async -> Bool {
         Issue.record("Saving asks nothing")
         return false
@@ -66,7 +71,7 @@ final class SavedWorkspaceGroupSaveTests {
         }
     }
 
-    private static let busyText = "The group is being saved, opened or closed right now. Try again in a moment."
+    private static let busyText = "The group is being saved, opened, closed or deleted right now. Try again in a moment."
 
     private let folder = FileManager.default.temporaryDirectory
         .appendingPathComponent("cmux-saved-group-save-\(UUID().uuidString)", isDirectory: true)

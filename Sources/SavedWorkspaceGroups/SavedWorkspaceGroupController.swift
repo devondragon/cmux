@@ -167,11 +167,26 @@ final class SavedWorkspaceGroupController {
         ).run()
     }
 
-    /// Lists the saved groups, newest first.
+    /// Lists the saved groups, newest first, once nothing is left to write.
+    ///
+    /// A closing date or an automatic save that is on its way would give a copy
+    /// another revision than the one listed.
     ///
     /// - Throws: ``SavedWorkspaceGroupError/storage(_:)`` when the folder cannot be read.
     func listings() async throws -> [SavedWorkspaceGroupListing] {
-        try await SavedWorkspaceGroupError.wrappingStoreErrors { try await store.list() }
+        saver.noteOpenGroups()
+        while !saver.queue.pendingIds.isEmpty {
+            await saver.queue.wait(for: saver.queue.pendingIds)
+            // A group can have ended meanwhile.
+            saver.noteOpenGroups()
+        }
+        return try await SavedWorkspaceGroupError.wrappingStoreErrors { try await store.list() }
+    }
+
+    /// The groups that are open in any window, also those that ignore their copy or have none.
+    func openGroupIds() -> Set<UUID> {
+        saver.noteOpenGroups()
+        return saver.openIds
     }
 
     /// Whether this open group has a saved copy and follows it.
@@ -182,14 +197,53 @@ final class SavedWorkspaceGroupController {
         await store.contains(id: id)
     }
 
-    /// Deletes a saved group for good.
+    /// Deletes a group's saved copy for good. If the group is open, it stays
+    /// open and is not saved any more.
     ///
-    /// - Parameter revision: The version the user agreed to delete, or `nil` for whatever is saved.
+    /// - Parameter revision: The version the user agreed to delete, or `nil` for
+    ///   whatever is saved. It does not count while the group is open and follows
+    ///   its copy, because every automatic save makes another version then.
     /// - Throws: ``SavedWorkspaceGroupError``.
     func delete(id: UUID, revision: SavedWorkspaceGroupRevision? = nil) async throws {
         try begin([id])
         defer { saver.finishProgress(of: [id], closedAndSaved: false) }
-        if let error = await saver.queue.delete(id, revision: revision).value { throw error }
+        let followsCopy = host.liveManagers().contains { saver.isSaved(id, in: $0) }
+        if let error = await saver.queue.delete(id, revision: followsCopy ? nil : revision).value { throw error }
+    }
+
+    /// Closes the group's workspaces into Recently Closed, then deletes its copy.
+    ///
+    /// A group that ignores its copy counts as not saved, so its copy stays.
+    ///
+    /// The group stays in progress until its copy is gone, so nothing can save
+    /// it again meanwhile. If the copy cannot be deleted, it gets the closing date.
+    ///
+    /// - Parameter confirmation: What the user agreed to. Workspaces that joined
+    ///   the group later stay open, outside the group.
+    /// - Returns: How many workspaces closed, and why the copy could not be
+    ///   deleted, or `nil` in place of the task if there was no copy to delete.
+    /// - Throws: ``SavedWorkspaceGroupError/alreadyInProgress``. Nothing has closed then.
+    func deleteGroup(
+        confirmed confirmation: WorkspaceGroupDeletionConfirmation, in manager: TabManager
+    ) throws(SavedWorkspaceGroupError) -> (
+        closedCount: Int, copyDeletion: Task<SavedWorkspaceGroupError?, Never>?
+    ) {
+        let groupId = confirmation.groupId
+        try begin([groupId])
+        let deletesCopy = isSaved(groupId: groupId, in: manager)
+        let closedCount = manager.workspaceGrouping.deleteWorkspaceGroup(confirmed: confirmation)
+        guard deletesCopy else {
+            saver.finishProgress(of: [groupId], closedAndSaved: false)
+            return (closedCount, nil)
+        }
+        let deletion = saver.queue.delete(groupId, revision: nil)
+        return (closedCount, Task {
+            let error = await deletion.value
+            saver.finishProgress(of: [groupId], closedAndSaved: false)
+            // Something else deleted it, which is as good.
+            if case .storage(.notFound) = error { return nil }
+            return error
+        })
     }
 
     /// Notes that closing a group stopped these agents, so that it can open again at once.

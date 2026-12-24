@@ -106,13 +106,28 @@ import Testing
         let listing = try #require(try await store(folder).list().first)
 
         let row = SavedWorkspaceGroupPickerRow(
-            listing: listing, now: Date(), calendar: .current, locale: Locale(identifier: "en_US")
+            listing: listing, isOpen: false, now: Date(), calendar: .current, locale: Locale(identifier: "en_US")
         )
 
         #expect(!row.isReadable)
         #expect(row.workspaces == nil)
         #expect(row.workspaceCount == nil)
         #expect(row.closedText?.hasPrefix("Closed today at ") == true)
+    }
+
+    // MARK: Open
+
+    @MainActor
+    @Test func openGroupSaysSoInsteadOfItsDate() {
+        func text(closed: String?, isOpen: Bool) -> String? {
+            SavedWorkspaceGroupPickerRowView(row: .init(
+                id: UUID(), name: "Group", workspaces: [], closedText: closed, isOpen: isOpen
+            )).stateText
+        }
+        #expect(text(closed: "Closed today at 8:45 PM", isOpen: true) == "Open")
+        #expect(text(closed: nil, isOpen: true) == "Open")
+        #expect(text(closed: "Closed today at 8:45 PM", isOpen: false) == "Closed today at 8:45 PM")
+        #expect(text(closed: nil, isOpen: false) == nil)
     }
 
     // MARK: Closing date
@@ -250,7 +265,7 @@ import Testing
         try await store(folder).save(group)
         let listing = try #require(try await store(folder).list().first)
         return (listing, SavedWorkspaceGroupPickerRow(
-            listing: listing, now: Date(), calendar: .current, locale: Locale(identifier: "en_US")
+            listing: listing, isOpen: false, now: Date(), calendar: .current, locale: Locale(identifier: "en_US")
         ))
     }
 }

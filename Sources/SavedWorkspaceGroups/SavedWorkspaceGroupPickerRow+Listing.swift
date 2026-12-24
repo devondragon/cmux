@@ -3,7 +3,7 @@ import Foundation
 
 extension SavedWorkspaceGroupPickerRow {
     /// Describes a saved group for the picker.
-    init(listing: SavedWorkspaceGroupListing, now: Date, calendar: Calendar, locale: Locale) {
+    init(listing: SavedWorkspaceGroupListing, isOpen: Bool, now: Date, calendar: Calendar, locale: Locale) {
         self.init(
             id: listing.id,
             name: listing.isReadable ? listing.name ?? "" : nil,
@@ -15,7 +15,8 @@ extension SavedWorkspaceGroupPickerRow {
                     tabCount: workspace.tabCount
                 )
             } : nil,
-            closedText: Self.closedText(listing.savedAt, now: now, calendar: calendar, locale: locale)
+            closedText: Self.closedText(listing.savedAt, now: now, calendar: calendar, locale: locale),
+            isOpen: isOpen
         )
     }
 

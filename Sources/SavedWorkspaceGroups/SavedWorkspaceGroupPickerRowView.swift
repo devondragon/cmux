@@ -26,8 +26,8 @@ struct SavedWorkspaceGroupPickerRowView: View {
                     ))
                     .frame(minWidth: Self.countWidth, alignment: .leading)
                 }
-                if let closedText = row.closedText {
-                    Text(closedText)
+                if let stateText {
+                    Text(stateText)
                         .frame(minWidth: Self.dateWidth, alignment: .leading)
                 }
             }
@@ -37,6 +37,11 @@ struct SavedWorkspaceGroupPickerRowView: View {
         }
         .padding(.vertical, 2)
         .accessibilityElement(children: .combine)
+    }
+
+    /// Says that the group is open, or when it was closed.
+    var stateText: String? {
+        row.isOpen ? String(localized: "savedWorkspaceGroups.picker.open", defaultValue: "Open") : row.closedText
     }
 
     private var title: String {

@@ -28,6 +28,8 @@ final class StubSavedWorkspaceGroupHost: SavedWorkspaceGroupHosting {
     private var saveCount = 0
     private(set) var saveInterruption: Task<Void, Never>?
     private(set) var persistCount = 0
+    /// Runs once, the next time the managers are listed.
+    var whileListingManagers: (() -> Void)?
 
     func loadResumeIndexes() async -> ProcessDetectedResumeIndexes {
         await Task.yield()
@@ -65,7 +67,12 @@ final class StubSavedWorkspaceGroupHost: SavedWorkspaceGroupHosting {
         return nil
     }
 
-    func liveManagers() -> [TabManager] { openManagers }
+    func liveManagers() -> [TabManager] {
+        let interruption = whileListingManagers
+        whileListingManagers = nil
+        interruption?()
+        return openManagers
+    }
 
     func openWindow(
         _ snapshot: SessionWindowSnapshot, activate: Bool

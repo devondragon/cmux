@@ -181,7 +181,8 @@ final class SavedWorkspaceGroupSaver {
         return window.ignoringSavedCopies(of: presence.savedIds.union(openIds).union(queue.pendingIds))
     }
 
-    private var openIds: Set<UUID> { Set(host.liveManagers().flatMap(\.workspaceGroups).map(\.id)) }
+    /// The groups that are open in any window.
+    var openIds: Set<UUID> { Set(host.liveManagers().flatMap(\.workspaceGroups).map(\.id)) }
 
     // MARK: Captures
 

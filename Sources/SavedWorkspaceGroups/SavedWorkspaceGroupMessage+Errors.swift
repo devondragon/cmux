@@ -165,7 +165,7 @@ extension SavedWorkspaceGroupMessage {
     static var inProgressText: String {
         String(
             localized: "savedWorkspaceGroups.error.busy",
-            defaultValue: "The group is being saved, opened or closed right now. Try again in a moment."
+            defaultValue: "The group is being saved, opened, closed or deleted right now. Try again in a moment."
         )
     }
 

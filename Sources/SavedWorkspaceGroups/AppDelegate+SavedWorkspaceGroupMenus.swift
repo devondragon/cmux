@@ -1,4 +1,5 @@
 import AppKit
+import CmuxWorkspaces
 
 /// What the menus, the command palette and the shortcut call.
 extension AppDelegate {
@@ -40,6 +41,15 @@ extension AppDelegate {
     func closeAndSaveWorkspaceGroup(groupId: UUID, in manager: TabManager) {
         let window = windowId(for: manager).flatMap { windowForMainWindowId($0) }
         Task { await savedWorkspaceGroupCloseFlow.run(groupId: groupId, in: manager, window: window) }
+    }
+
+    /// Deletes a group and its saved copy, asking first if that closes more than its header or deletes a copy.
+    ///
+    /// - Parameter confirmation: The group as it was when Delete Group was chosen.
+    func deleteWorkspaceGroup(_ confirmation: WorkspaceGroupDeletionConfirmation, in manager: TabManager) {
+        let window = windowId(for: manager).flatMap { windowForMainWindowId($0) }
+        SavedWorkspaceGroupDeleteFlow(controller: savedWorkspaceGroupController, prompts: SavedWorkspaceGroupDialogs())
+            .run(confirmation: confirmation, in: manager, window: window)
     }
 
     /// Whether ``closeAndSaveSelectedWorkspaceGroup(preferredWindow:)`` has a group to close.

@@ -17,6 +17,8 @@ struct SavedWorkspaceGroupPickerRow: Identifiable, Equatable, Sendable {
     let workspaces: [WorkspaceLine]?
     /// When the group was closed, for example "Closed Friday at 8:45 PM".
     let closedText: String?
+    /// Whether the group is open in a window. The view then says so in place of ``closedText``.
+    let isOpen: Bool
 
     var isReadable: Bool { name != nil }
     var workspaceCount: Int? { workspaces?.count }

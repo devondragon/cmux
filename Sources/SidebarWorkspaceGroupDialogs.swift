@@ -2,7 +2,14 @@ import AppKit
 
 /// Confirmation dialog for destructive group deletion.
 @MainActor
-func confirmDeleteWorkspaceGroup(groupName: String, memberCount: Int) -> Bool {
+func confirmDeleteWorkspaceGroup(groupName: String, memberCount: Int, deletesSavedCopy: Bool = false) -> Bool {
+    workspaceGroupDeletionAlert(groupName: groupName, memberCount: memberCount, deletesSavedCopy: deletesSavedCopy)
+        .runCmuxModal() == .alertFirstButtonReturn
+}
+
+/// Fork: the dialog itself, so that tests can read it without showing it.
+@MainActor
+func workspaceGroupDeletionAlert(groupName: String, memberCount: Int, deletesSavedCopy: Bool) -> NSAlert {
     let title = String(
         localized: "dialog.deleteGroup.title",
         defaultValue: "Delete this group?"
@@ -31,9 +38,12 @@ func confirmDeleteWorkspaceGroup(groupName: String, memberCount: Int) -> Bool {
     }
     let alert = NSAlert()
     alert.messageText = title
-    if let message {
-        alert.informativeText = message
-    }
+    // Fork: saved workspace groups.
+    let savedCopyMessage = deletesSavedCopy ? String(
+        localized: "dialog.deleteGroup.message.savedCopy",
+        defaultValue: "Its saved copy is deleted too. You can't undo that."
+    ) : nil
+    alert.informativeText = [message, savedCopyMessage].compactMap { $0 }.joined(separator: "\n\n")
     alert.alertStyle = .warning
     alert.addButton(
         withTitle: String(
@@ -44,7 +54,11 @@ func confirmDeleteWorkspaceGroup(groupName: String, memberCount: Int) -> Bool {
     alert.addButton(
         withTitle: String(localized: "common.cancel", defaultValue: "Cancel")
     )
-    if let confirmButton = alert.buttons.first {
+    if deletesSavedCopy, let confirmButton = alert.buttons.first {
+        // Fork: Return must not delete the copy.
+        confirmButton.hasDestructiveAction = true
+        confirmButton.keyEquivalent = ""
+    } else if let confirmButton = alert.buttons.first {
         confirmButton.keyEquivalent = "\r"
         confirmButton.keyEquivalentModifierMask = []
         alert.window.defaultButtonCell = confirmButton.cell as? NSButtonCell
@@ -53,5 +67,5 @@ func confirmDeleteWorkspaceGroup(groupName: String, memberCount: Int) -> Bool {
     if let cancelButton = alert.buttons.dropFirst().first {
         cancelButton.keyEquivalent = "\u{1b}"
     }
-    return alert.runCmuxModal() == .alertFirstButtonReturn
+    return alert
 }
