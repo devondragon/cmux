@@ -17,11 +17,13 @@ struct SavedWorkspaceGroupCapture: Sendable {
     var selectedStableId: UUID?
     /// Whether the window closes with the group. The copy then records its frame.
     var closesWindow: Bool
-    /// Whether the capture includes what the terminals show.
+    /// Whether the capture includes what the terminals show. Some terminals can
+    /// still lack their text.
     var hasScrollback: Bool
     /// Whether running agents were searched for just before the capture.
     var hasFreshAgents: Bool
     /// Save Group on a group that ignores its copy: nothing of the copy is kept.
+    /// If nothing was captured, a copy that has workspaces stays as it is.
     var replacesCopy: Bool
     /// Whether a workspace, or its Dock, has more tabs than a snapshot holds.
     var exceedsTabLimit: Bool

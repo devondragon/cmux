@@ -132,6 +132,21 @@ import Testing
         #expect(try capture.merged(into: copy([a]))?.savedAt == capturedAt)
     }
 
+    /// A save without workspaces never empties a copy, whatever asked for it.
+    @Test(arguments: [false, true])
+    func replacingWithNothingKeepsTheCopy(closesWindow: Bool) throws {
+        let a = workspace("A")
+        var capture = capture([], departed: [a])
+        capture.replacesCopy = true
+        capture.closesWindow = closesWindow
+        capture.group.name = "Renamed"
+
+        #expect(try capture.merged(into: copy([a])) == nil)
+        // There is nothing to lose here.
+        #expect(try capture.merged(into: copy([]))?.name == "Renamed")
+        #expect(try capture.merged(into: nil)?.name == "Renamed")
+    }
+
     @Test func firstSaveNeedsNoEarlierCopy() throws {
         let merged = try #require(try capture([workspace("A")]).merged(into: nil))
 
@@ -183,6 +198,46 @@ import Testing
 
         #expect(change.isSaved(merged))
         #expect(merged.savedAt == capturedAt)
+    }
+
+    /// The copies in the other tests were never encoded. Reading a file can change
+    /// a value, and the group would then be written again on every autosave.
+    @Test func unchangedGroupMatchesItsCopyOnDisk() async throws {
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("cmux-saved-group-merge-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        var terminal = agentTerminal()
+        terminal.workingDirectory = "/tmp/a"
+        terminal.fontSize = 13.3
+        terminal.scrollback = "$ make\r\nok"
+        terminal.agent?.workingDirectory = "/tmp/a"
+        terminal.agent?.launchCommand = launchCommand()
+        terminal.hibernation = SessionAgentHibernationSnapshot(
+            hibernatedAt: 1_798_000_000.123456, lastActivityAt: 1_797_999_999.7654321
+        )
+        terminal.resumeBinding = SurfaceResumeBindingSnapshot(
+            kind: "claude",
+            command: "claude --resume saved-session",
+            cwd: "/tmp/a",
+            checkpointId: "saved-session",
+            source: "agent-hook",
+            environment: ["B": "2", "A": "1"],
+            launchCommand: launchCommand(),
+            autoResume: true,
+            updatedAt: 1_798_000_000.654321
+        )
+        var a = workspace("A", terminals: [terminal])
+        a.panels.append(browserPanel())
+        a.layout = layout(a.panels)
+        a.environment = ["B": "2", "A": "1"]
+        a.dock = dock([panel(SessionTerminalPanelSnapshot(scrollback: "dock")), browserPanel()])
+        a.dock?.sourceWorkspaceIdsByPanelId = [UUID(): UUID(), UUID(): UUID()]
+        let store = SavedWorkspaceGroupStore<SessionWindowSnapshot>(directory: folder)
+        try await store.save(copy([a]))
+
+        let loaded = try await store.load(id: groupId)
+
+        #expect(try capture([a]).merged(into: loaded) == nil)
     }
 
     @Test func selectionIsRecordedWithTheNextChange() throws {
@@ -273,6 +328,37 @@ import Testing
         #expect(merged?.snapshot.tabManager.workspaces[0].panels[0].terminal?.scrollback == "first")
     }
 
+    /// A Dock terminal that is running a command is captured without its text.
+    @Test(arguments: [false, true])
+    func scrollbackMissingFromAFullCaptureIsKept(inDock: Bool) throws {
+        let saved = SessionTerminalPanelSnapshot(scrollback: "saved")
+        var earlier = workspace("A", terminals: [inDock ? SessionTerminalPanelSnapshot() : saved])
+        if inDock { earlier.dock = dock([panel(saved)]) }
+        var now = earlier
+        now.customDescription = "changed"
+        now.panels[0].terminal?.scrollback = nil
+        now.dock?.panels[0].terminal?.scrollback = nil
+
+        let merged = try #require(
+            try capture([now], hasScrollback: true, hasFreshAgents: true).merged(into: copy([earlier]))
+        )
+
+        let workspace = merged.snapshot.tabManager.workspaces[0]
+        let panel = inDock ? workspace.dock?.panels.first : workspace.panels.first
+        #expect(panel?.terminal?.scrollback == "saved")
+    }
+
+    @Test func scrollbackThatTheCopyDoesNotHaveIsSaved() throws {
+        let earlier = workspace("A")
+        var now = earlier
+        now.customDescription = "changed"
+        now.panels[0].terminal?.scrollback = "captured"
+
+        let merged = try capture([now], hasScrollback: false).merged(into: copy([earlier]))
+
+        #expect(merged?.snapshot.tabManager.workspaces[0].panels[0].terminal?.scrollback == "captured")
+    }
+
     @Test func newScrollbackWins() throws {
         let earlier = workspace("A", terminals: [SessionTerminalPanelSnapshot(scrollback: "old")])
         var now = earlier
@@ -321,6 +407,21 @@ import Testing
         let merged = try capture([now], hasFreshAgents: false).merged(into: copy([earlier]))
 
         #expect(merged?.snapshot.tabManager.workspaces[0].panels[0].terminal?.claudeBackgroundViewer == viewer)
+    }
+
+    @Test func staleCaptureKeepsAManagedBindingThatItFound() throws {
+        let binding = SurfaceResumeBindingSnapshot(
+            kind: "claude", command: "claude --resume new-session", source: "agent-hook", updatedAt: 9
+        )
+        let earlier = workspace("A", terminals: [agentTerminal()])
+        var now = earlier
+        now.panels[0].terminal = SessionTerminalPanelSnapshot(managedAgentResumeBinding: binding)
+
+        let merged = try capture([now], hasFreshAgents: false).merged(into: copy([earlier]))
+
+        let terminal = try #require(merged?.snapshot.tabManager.workspaces[0].panels[0].terminal)
+        #expect(terminal.managedAgentResumeBinding == binding)
+        #expect(terminal.agent?.sessionId == "saved-session")
     }
 
     @Test func staleCaptureWithAnAgentIsSavedAsItIs() throws {
@@ -440,6 +541,26 @@ import Testing
         )
     }
 
+    private func browserPanel() -> SessionPanelSnapshot {
+        SessionPanelSnapshot(
+            id: UUID(),
+            stableSurfaceId: UUID(),
+            type: .browser,
+            isPinned: true,
+            isManuallyUnread: false,
+            listeningPorts: [],
+            browser: SessionBrowserPanelSnapshot(
+                urlString: "http://127.0.0.1:9/a?b=c/d",
+                profileID: UUID(),
+                shouldRenderWebView: true,
+                pageZoom: 1.1,
+                developerToolsVisible: false,
+                backHistoryURLStrings: ["http://127.0.0.1:9/"],
+                forwardHistoryURLStrings: []
+            )
+        )
+    }
+
     private func dock(_ panels: [SessionPanelSnapshot]) -> SessionSplitContainerSnapshot {
         SessionSplitContainerSnapshot(focusedPanelId: panels.first?.id, layout: layout(panels), panels: panels)
     }
@@ -450,6 +571,18 @@ import Testing
 
     private func agent(_ sessionId: String = "saved-session") -> SessionRestorableAgentSnapshot {
         SessionRestorableAgentSnapshot(kind: .claude, sessionId: sessionId)
+    }
+
+    private func launchCommand() -> AgentLaunchCommandSnapshot {
+        AgentLaunchCommandSnapshot(
+            launcher: "claude",
+            executablePath: "/usr/local/bin/claude",
+            arguments: ["/usr/local/bin/claude", "--model", "a b"],
+            workingDirectory: "/tmp/a",
+            environment: ["CLAUDE_CONFIG_DIR": "/tmp/config", "A": "1"],
+            capturedAt: 1_798_000_000.25,
+            source: "process"
+        )
     }
 
     /// A terminal with every value that describes an agent.

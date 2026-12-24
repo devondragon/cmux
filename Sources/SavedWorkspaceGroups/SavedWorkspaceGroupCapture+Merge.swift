@@ -5,18 +5,24 @@ extension SavedWorkspaceGroupCapture {
     /// Builds the copy to write over an earlier one.
     ///
     /// The captured workspaces come first, then the earlier ones that must stay.
-    /// What the capture could not see, such as scrollback in an automatic save,
-    /// comes from the earlier copy.
+    /// What the capture is missing, such as scrollback in an automatic save,
+    /// comes from the earlier copy, unless `replacesCopy` is true.
     ///
     /// - Parameter earlier: The copy on disk, or `nil` if there is none.
-    /// - Returns: The copy to write, or `nil` if the earlier one already says the
-    ///   same. Never `nil` when `closesWindow` or `replacesCopy` is true.
+    /// - Returns: The copy to write, or `nil` if the earlier one must stay as it
+    ///   is. That is so when it already says the same, unless `closesWindow` or
+    ///   `replacesCopy` is true. It is always so when `replacesCopy` is true,
+    ///   nothing was captured and the earlier copy has workspaces, because a save
+    ///   without workspaces never empties a copy.
     /// - Throws: ``SavedWorkspaceGroupError/tooManyTabs(limit:)`` or
     ///   ``SavedWorkspaceGroupError/tooManyWorkspaces(limit:)`` past a limit, and
     ///   ``SavedWorkspaceGroupError/storage(_:)`` if the copies cannot be compared.
     func merged(into earlier: SavedSidebarGroup?) throws(SavedWorkspaceGroupError) -> SavedSidebarGroup? {
         guard !exceedsTabLimit else {
             throw .tooManyTabs(limit: SessionPersistencePolicy.maxPanelsPerWorkspace)
+        }
+        if replacesCopy, workspaces.isEmpty, earlier?.snapshot.tabManager.workspaces.isEmpty == false {
+            return nil
         }
         let earlier = replacesCopy ? nil : earlier
         let copy = try makeCopy(keepingFrom: earlier)
@@ -61,9 +67,9 @@ extension SavedWorkspaceGroupCapture {
         )
     }
 
-    /// The captured workspaces, with what this capture could not see taken from the earlier copy.
+    /// The captured workspaces, with what this capture is missing taken from the earlier copy.
     private func capturedWorkspaces(fillingGapsFrom earlier: SavedSidebarGroup?) -> [SessionWorkspaceSnapshot] {
-        guard let earlier, !hasScrollback || !hasFreshAgents else { return workspaces }
+        guard let earlier else { return workspaces }
         let earlierById = Dictionary(
             earlier.snapshot.tabManager.workspaces.compactMap { workspace in
                 workspace.stableId.map { ($0, workspace) }
@@ -94,7 +100,11 @@ extension SavedWorkspaceGroupCapture {
         return panels.map { panel in
             let savedPanel = panel.stableSurfaceId.flatMap { savedByStableId[$0] } ?? savedById[panel.id]
             guard var terminal = panel.terminal, let saved = savedPanel?.terminal else { return panel }
-            if !hasScrollback { terminal.scrollback = saved.scrollback }
+            // Even a capture with scrollback can lack a terminal's text, for
+            // example in a Dock terminal that is running a command.
+            terminal.scrollback = hasScrollback
+                ? terminal.scrollback ?? saved.scrollback
+                : saved.scrollback ?? terminal.scrollback
             if !hasFreshAgents { terminal.keepAgentIfMissing(from: saved) }
             var filled = panel
             filled.terminal = terminal
@@ -164,7 +174,7 @@ private extension SessionTerminalPanelSnapshot {
         agent = saved.agent
         hibernation = saved.hibernation
         resumeBinding = saved.resumeBinding
-        managedAgentResumeBinding = saved.managedAgentResumeBinding
+        managedAgentResumeBinding = managedAgentResumeBinding ?? saved.managedAgentResumeBinding
         // Read from the running process, so one that was found is current.
         claudeBackgroundViewer = claudeBackgroundViewer ?? saved.claudeBackgroundViewer
         wasAgentRunning = saved.wasAgentRunning
