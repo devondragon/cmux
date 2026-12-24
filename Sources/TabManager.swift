@@ -6897,9 +6897,7 @@ extension TabManager {
         downgradeStoredProcessDetectedResumeBindingsWhenDetectionUnavailable: Bool = false
     ) -> SessionTabManagerSnapshot {
         panelTitleUpdateCoalescer.flushNow()
-        let restorableTabs = tabs
-            .filter(\.isRestorableInSessionSnapshot)
-            .prefix(SessionPersistencePolicy.maxWorkspacesPerWindow)
+        let restorableTabs = sessionSnapshotWorkspaces // Fork
         let workspaceSnapshots = restorableTabs
             .map {
                 $0.sessionSnapshot(
@@ -6961,13 +6959,16 @@ extension TabManager {
         )
     }
 
+    /// Fork: the workspaces that a session snapshot has, in one place, because
+    /// closing a window with saved groups names those that it does not have.
+    private var sessionSnapshotWorkspaces: ArraySlice<Workspace> {
+        tabs
+            .filter(\.isRestorableInSessionSnapshot)
+            .prefix(SessionPersistencePolicy.maxWorkspacesPerWindow)
+    }
+
     func sessionSnapshotWorkspaceIds() -> [UUID] {
-        Array(
-            tabs
-                .filter(\.isRestorableInSessionSnapshot)
-                .prefix(SessionPersistencePolicy.maxWorkspacesPerWindow)
-                .map(\.id)
-        )
+        sessionSnapshotWorkspaces.map(\.id) // Fork
     }
 
     private func releaseRestoredAwayWorkspace(_ workspace: Workspace, clearNotifications: Bool = true) {

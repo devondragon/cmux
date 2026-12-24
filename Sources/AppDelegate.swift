@@ -1334,6 +1334,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         store: SavedWorkspaceGroupStore(directory: Self.savedWorkspaceGroupsDirectory()),
         host: self
     )
+    /// Fork: ends `isTerminatingApp` again if an announced power-off does not happen.
+    private(set) lazy var powerOffAnnouncement = PowerOffAnnouncement { [weak self] in
+        self?.announcedPowerOffChanged(isTerminating: $0)
+    }
     /// Fork: the dialogs around closing a group into a saved copy.
     private(set) lazy var savedWorkspaceGroupCloseFlow = SavedWorkspaceGroupCloseFlow(
         controller: savedWorkspaceGroupController, prompts: SavedWorkspaceGroupDialogs()
@@ -2245,6 +2249,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             || mirrorsOwingDetach > 0
         let hasLocalTerminalSurfaces = hasLocalTerminalSurfacesForQuit
         guard hasOwnedRuntimeCleanup || hasLocalTerminalSurfaces
+            || savedWorkspaceGroupController.saver.hasOpenSavedGroup // Fork: the save below also writes these.
             || CloudNotificationSyncHub.shared.persistenceStore.hasPendingWrites else { return false }
         if !isAwaitingTerminateCleanup {
             isAwaitingTerminateCleanup = true
@@ -2307,6 +2312,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
                 guard !Task.isCancelled else { return }
                 self.mainWindowLifecycleCoordinator
                     .cancelAllWindowlessRouteFreezeTasks()
+                self.powerOffAnnouncement.quitWillSave() // Fork
                 let savedForQuit = self.saveSessionSnapshot(
                     includeScrollback: true,
                     removeWhenEmpty: false,
@@ -2419,6 +2425,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     }
 
     private func prepareForConfirmedAppTermination() {
+        powerOffAnnouncement.quitIsCertain() // Fork
         isTerminatingApp = true
         computerUseUXCoordinator.teardownForTermination()
         // Sudo broker observation and recovery must be released, but a slow
@@ -2588,6 +2595,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         // Apple's promised-pasteboard observer can fire before this delegate
         // method, so the primary arm above is what bounds #6758; this only
         // widens coverage to other entrypoints.
+        powerOffAnnouncement.quitIsCertain() // Fork
         let needsTerminationSnapshotBackstop = !isTerminatingApp
         isTerminatingApp = true
         mainWindowLifecycleCoordinator.cancelAllWindowlessRouteFreezeTasks()
@@ -2647,6 +2655,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     }
 
     func persistSessionForUpdateRelaunch() {
+        powerOffAnnouncement.quitIsCertain() // Fork
         isTerminatingApp = true
         mainWindowLifecycleCoordinator.cancelAllWindowlessRouteFreezeTasks()
         _ = saveSessionSnapshotUsingCachedProcessDetectedIndexes(
@@ -4632,12 +4641,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             queue: .main
         ) { [weak self] _ in
             Task { @MainActor [weak self] in
-                guard let self else { return }
-                self.isTerminatingApp = true
+                // Fork: sets `isTerminatingApp`, but not for good, because the power-off can be stopped.
+                guard let self, let announcement = self.powerOffAnnouncement.begin(
+                    isAlreadyTerminating: self.isTerminatingApp
+                ) else { return }
                 let ttyDeviceBindings = self.currentSurfaceTTYDeviceBindings()
                 let resumeIndexes = await ProcessDetectedResumeIndexes.loadFresh(
                     ttyDeviceBindings: ttyDeviceBindings
                 )
+                guard self.powerOffAnnouncement.maySave(announcement) else { return } // Fork
                 _ = self.saveSessionSnapshot(
                     includeScrollback: true,
                     removeWhenEmpty: false,
@@ -4647,6 +4659,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
                 )
                 ClosedItemHistoryStore.shared.flushPendingSaves()
                 await self.finishSavedGroupsBeforeExit() // Fork
+                self.powerOffAnnouncement.didSave(announcement) // Fork
             }
         }
         lifecycleSnapshotObservers.append(powerOffObserver)
@@ -6759,6 +6772,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     }
 
     func closeMainWindow(windowId: UUID, recordHistory: Bool = true) -> Bool {
+        if recordHistory { powerOffAnnouncement.end() } // Fork: someone asked for this, so the app is in use.
         let didClose: Bool
         if let window = mainWindowForClose(windowId: windowId) {
             if !recordHistory {
@@ -19173,6 +19187,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         windowId: UUID,
         onCancel: (() -> Void)?
     ) -> Bool {
+        // Fork, as in `closeMainWindow`. The shell of the last tab can also end because of the power-off.
+        if !closedWindowHistorySuppressedWindowIds.contains(windowId) { powerOffAnnouncement.end() }
         let cancellationAction: (() -> Void)? = onCancel.map { action in
             { [weak self] in
                 self?.handleCancelledMainTerminalWindowClose(windowId: windowId)
@@ -19550,6 +19566,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
 #if DEBUG
         closeMainWindowContainingTabIdObserverForTesting?(tabId, recordHistory)
 #endif
+        if recordHistory { powerOffAnnouncement.end() } // Fork, as in `closeMainWindow`.
         func closeOwnedRoute(
             windowId: UUID,
             exactWindow: NSWindow?,

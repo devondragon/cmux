@@ -817,12 +817,28 @@ final class ClosedItemHistoryStore: ObservableObject {
         return trimmed
     }
 
-    /// Fork: a window whose saved groups were saved can have only the tabs of its Dock left.
+    /// Fork: a window whose saved groups were saved can have only the tabs of its
+    /// Dock left, or pinned groups without workspaces.
     private static func windowDetail(for snapshot: SessionWindowSnapshot) -> String {
-        guard snapshot.tabManager.workspaces.isEmpty, snapshot.dock?.panels.isEmpty == false else {
+        let emptyGroupCount = snapshot.tabManager.workspaceGroups?.count ?? 0
+        if !snapshot.tabManager.workspaces.isEmpty {
             return windowWorkspaceCountLabel(snapshot.tabManager.workspaces.count)
+        } else if snapshot.dock?.panels.isEmpty == false {
+            return String(localized: "menu.history.recentlyClosed.window.dockTabs", defaultValue: "Dock tabs")
+        } else if emptyGroupCount == 1 {
+            return String(
+                localized: "menu.history.recentlyClosed.window.emptyGroupCount.one", defaultValue: "1 empty group"
+            )
+        } else if emptyGroupCount > 1 {
+            return String.localizedStringWithFormat(
+                String(
+                    localized: "menu.history.recentlyClosed.window.emptyGroupCount.other",
+                    defaultValue: "%d empty groups"
+                ),
+                emptyGroupCount
+            )
         }
-        return String(localized: "menu.history.recentlyClosed.window.dockTabs", defaultValue: "Dock tabs")
+        return windowWorkspaceCountLabel(0)
     }
 
     private static func windowWorkspaceCountLabel(_ count: Int) -> String {

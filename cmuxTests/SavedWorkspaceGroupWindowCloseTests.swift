@@ -428,24 +428,51 @@ final class SavedWorkspaceGroupWindowCloseTests {
         #expect(!launchGuard.claimResumeLaunch(kind: "codex", sessionId: "running"))
     }
 
-    /// The open has read the copy already when the window closes.
+    /// The open looks for Claude's sessions after it has read the copy. That
+    /// search is held until the window has closed.
     @Test(.timeLimit(.minutes(1)))
     func openThatOverlapsTheCloseGetsTheLastContents() async throws {
         let (manager, id) = try await makeWindowWithOnlyASavedGroup(["A"])
         let other = makeWindow()
+        try await changeCopy(id) { copy in
+            copy.snapshot.tabManager.workspaces[0].panels[0].terminal?.claudeBackgroundViewer =
+                ClaudeBackgroundSessionViewer(reference: "job", launchArguments: ["claude"], environment: nil)
+        }
         try workspace("A", in: manager).setCustomTitle("Renamed")
-        let release = try await holdStore()
-        let opening = Task { try await controller.open(ids: [id], destination: .window(other), activate: true) }
-        while !saver.groupsInProgress.contains(id) { await Task.yield() }
-        // Its request for the copy is in line before the write.
-        try await Task.sleep(for: .milliseconds(100))
+        saver.noteOpenGroups()
+        saver.groupsInProgress = [id]
+        let gate = DispatchSemaphore(value: 0)
+        let (searches, continuation) = AsyncStream.makeStream(of: Void.self)
+        let operation = SavedWorkspaceGroupOpenOperation(
+            groupIds: [id],
+            destination: .window(other),
+            activate: false,
+            preparation: SavedWorkspaceGroupOpenPreparation(
+                autoResumesAgents: true, now: Date(),
+                backgroundSessions: ClaudeBackgroundSessionAttach(lookup: { _, _ in
+                    continuation.yield()
+                    // Once open, the gate stays open.
+                    gate.wait()
+                    gate.signal()
+                    return nil
+                })
+            ),
+            store: store, saver: saver, host: host,
+            waitForEarlierWork: { [saver] in await saver.queue.wait(for: [id]) }
+        )
+        let opening = Task { try await operation.run() }
+        var search = searches.makeAsyncIterator()
+        try #require(await search.next() != nil)
 
         close(manager)
-        release()
+        await finish()
+        #expect(try await names(id) == ["Renamed"])
+        gate.signal()
         _ = try await opening.value
+        saver.finishProgress(of: [id], closedAndSaved: false)
 
         #expect(other.tabs.filter { $0.groupId == id }.map(\.customTitle) == ["Renamed"])
-        #expect(try await names(id) == ["Renamed"])
+        other.tabs.forEach { $0.teardownAllPanels() }
     }
 
     // MARK: The question
@@ -474,14 +501,47 @@ final class SavedWorkspaceGroupWindowCloseTests {
         #expect(ignoring.warning == nil)
     }
 
+    /// A capture leaves out a tmux sign-in, so it is in neither place.
+    @Test(arguments: [["SSH"], ["Sign-in"], ["SSH", "Sign-in"]])
+    func warningSaysWhereEachWorkspaceGoes(names: [String]) async throws {
+        let (manager, id) = try await makeWindowWithOnlyASavedGroup(["A"] + names)
+        if names.contains("SSH") { makeRemote(try workspace("SSH", in: manager)) }
+        if names.contains("Sign-in") { try workspace("Sign-in", in: manager).isRemoteTmuxAuthLogin = true }
+
+        let review = saver.windowCloseReview(of: manager, isLastWindow: false)
+        close(manager)
+        await finish()
+
+        #expect(review.unsavable.map(\.title) == names.filter { $0 == "SSH" })
+        #expect(review.unrecoverable.map(\.title) == names.filter { $0 == "Sign-in" })
+        let sections = [
+            "SSH": """
+                These workspaces can't be saved with their group. They go to Recently Closed:
+                • SSH
+                """,
+            "Sign-in": """
+                These workspaces can't be saved and won't be in Recently Closed:
+                • Sign-in
+                """,
+        ]
+        #expect(review.warning == names.compactMap { sections[$0] }.joined(separator: "\n\n"))
+        // The dialog tells the truth.
+        let entry = try onlyEntry()
+        let titles = entry?.tabManager.workspaces.compactMap(\.customTitle) ?? []
+        #expect(titles == review.unsavable.map(\.title))
+        #expect(try await store.load(id: id).snapshot.tabManager.workspaces.allSatisfy { $0.remote == nil })
+    }
+
     @Test func lastWindowDoesNotMentionThem() async throws {
-        let (manager, _) = try await makeSavedGroup(["A", "SSH"])
+        let (manager, _) = try await makeSavedGroup(["A", "SSH", "Sign-in"])
         makeRemote(try workspace("SSH", in: manager))
+        try workspace("Sign-in", in: manager).isRemoteTmuxAuthLogin = true
 
         let review = saver.windowCloseReview(of: manager, isLastWindow: true)
 
         #expect(review.hasSavedGroups)
         #expect(review.unsavable.isEmpty)
+        #expect(review.unrecoverable.isEmpty)
         #expect(review.warning == nil)
     }
 
@@ -671,7 +731,146 @@ final class SavedWorkspaceGroupWindowCloseTests {
         await finish()
     }
 
+    /// Without a terminal, only this makes the quit wait and save.
+    @Test func quitKnowsWhetherASavedGroupIsOpen() async throws {
+        let unsaved = makeWindow()
+        let members = try addWorkspaces(["A"], to: unsaved)
+        _ = try #require(unsaved.createWorkspaceGroup(name: "Unsaved", childWorkspaceIds: members.map(\.id)))
+        #expect(!saver.hasOpenSavedGroup)
+
+        let (manager, id) = try await makeSavedGroup(["B"])
+        #expect(saver.hasOpenSavedGroup)
+        let index = try #require(manager.workspaceGroups.firstIndex { $0.id == id })
+        manager.workspaceGroups[index].ignoresSavedCopy = true
+        #expect(!saver.hasOpenSavedGroup)
+    }
+
+    // MARK: A power-off that is stopped
+
+    @Test(.exclusiveAppContext, .timeLimit(.minutes(2)), arguments: [.redButton, .closeWindow, nil] as [CloseRoute?])
+    func windowClosedAfterAnAnnouncementIsSavedAsUsual(route: CloseRoute?) async throws {
+        let setup = try await AppWindows()
+        defer { setup.tearDown() }
+        let app = setup.app
+        setup.markBusy(setup.member)
+        setup.member.setCustomTitle("Renamed")
+        let loose = setup.manager.tabs[0].id
+        _ = try #require(app.powerOffAnnouncement.begin(isAlreadyTerminating: false))
+        defer { app.powerOffAnnouncement.end() }
+        #expect(app.isTerminatingApp)
+
+        if let route {
+            setup.close(route)
+            #expect(setup.questions == 1)
+        } else {
+            // The CLI and the socket.
+            #expect(app.closeMainWindow(windowId: setup.windowId))
+        }
+        await setup.finish()
+
+        #expect(!app.isTerminatingApp)
+        #expect(!setup.isOpen)
+        let listing = try #require(try await setup.controller.listings().first { $0.id == setup.groupId })
+        #expect(listing.workspaces.map(\.name).contains("Renamed"))
+        #expect(setup.takeHistoryEntry()?.workspaceIds == [loose])
+    }
+
+    /// A power-off can end shells, and nobody asked for that.
+    @Test(.exclusiveAppContext, .timeLimit(.minutes(2)))
+    func endOfTheLastShellKeepsTheAnnouncement() async throws {
+        let setup = try await AppWindows()
+        defer { setup.tearDown() }
+        for loose in setup.manager.tabs where loose.groupId == nil {
+            setup.manager.closeWorkspace(loose, recordHistory: false)
+        }
+        _ = try #require(setup.app.powerOffAnnouncement.begin(isAlreadyTerminating: false))
+        defer { setup.app.powerOffAnnouncement.end() }
+
+        setup.app.closeMainWindowContainingTabId(setup.member.id, recordHistory: false, onCancelled: {})
+
+        #expect(setup.app.isTerminatingApp)
+        #expect(!setup.isOpen)
+        #expect(setup.questions == 0)
+    }
+
+    @Test(.exclusiveAppContext)
+    func autosavesGoOnWhenAnAnnouncementEnds() throws {
+        let app = try #require(AppDelegate.shared)
+        let autosaves = app.sessionAutosaveCoordinator
+        // Another test can have left one that still runs.
+        autosaves.stop()
+        _ = try #require(app.powerOffAnnouncement.begin(isAlreadyTerminating: false))
+        defer { app.powerOffAnnouncement.end() }
+        let generation = autosaves.nextProcessDetectedSaveGeneration()
+        autosaves.run(source: "test")
+        #expect(autosaves.isCurrentProcessDetectedSaveGeneration(generation))
+
+        app.powerOffAnnouncement.end()
+
+        #expect(!app.isTerminatingApp)
+        #expect(!autosaves.isCurrentProcessDetectedSaveGeneration(generation))
+    }
+
+    /// The real notification, sent only inside this process.
+    @Test(.exclusiveAppContext, .timeLimit(.minutes(2)))
+    func announcementSavesTheGroups() async throws {
+        let setup = try await AppWindows()
+        defer { setup.tearDown() }
+        setup.member.setCustomTitle("Renamed")
+        let queue = setup.controller.saver.queue
+        let writes = AsyncStream.makeStream(of: UUID.self)
+        let didWrite = queue.didWrite
+        queue.didWrite = {
+            didWrite($0)
+            writes.continuation.yield($0)
+        }
+        defer {
+            queue.didWrite = didWrite
+            setup.app.powerOffAnnouncement.end()
+        }
+
+        NSWorkspace.shared.notificationCenter.post(name: NSWorkspace.willPowerOffNotification, object: nil)
+        for await written in writes.stream where written == setup.groupId { break }
+
+        #expect(setup.app.isTerminatingApp)
+        let listing = try #require(try await setup.controller.listings().first { $0.id == setup.groupId })
+        #expect(listing.workspaces.map(\.name).contains("Renamed"))
+        setup.app.powerOffAnnouncement.end()
+        #expect(!setup.app.isTerminatingApp)
+    }
+
     // MARK: The app
+
+    /// The entry is worth keeping: it brings the group back with its name and look.
+    @Test(.exclusiveAppContext, .timeLimit(.minutes(2)))
+    func entryWithOnlyAnEmptyGroupReopens() async throws {
+        let setup = try await AppWindows()
+        defer { setup.tearDown() }
+        setup.markIdle()
+        let only = try #require(setup.manager.tabs.first { $0.groupId == nil })
+        let emptyId = try #require(setup.manager.createWorkspaceGroup(name: "Empty", childWorkspaceIds: [only.id]))
+        setup.manager.setWorkspaceGroupPinned(groupId: emptyId, isPinned: true)
+        for workspace in setup.manager.tabs where workspace.groupId != setup.groupId {
+            setup.manager.closeWorkspace(workspace, recordHistory: false)
+        }
+        #expect(setup.manager.workspaceGroups.first { $0.id == emptyId }?.isEmpty == true)
+
+        #expect(setup.app.closeMainWindow(windowId: setup.windowId))
+        await setup.finish()
+
+        #expect(ClosedItemHistoryStore.shared.menuSnapshot().items.first?.detail == "1 empty group")
+        let entry = try #require(setup.takeHistoryEntry())
+        #expect(entry.snapshot.tabManager.workspaces.isEmpty)
+        let recordId = UUID()
+        ClosedItemHistoryStore.shared.push(ClosedItemHistoryRecord(id: recordId, entry: .window(entry)))
+        let managersBefore = setup.app.liveManagers()
+        #expect(setup.app.reopenClosedHistoryItem(id: recordId, shouldActivate: false))
+        let reopened = try #require(setup.app.liveManagers().first { manager in
+            !managersBefore.contains { $0 === manager }
+        })
+        #expect(reopened.workspaceGroups.map(\.name) == ["Empty"])
+        #expect(reopened.workspaceGroups.allSatisfy { $0.isPinned && $0.isEmpty })
+    }
 
     @Test(.exclusiveAppContext, .timeLimit(.minutes(2)))
     func appSavesTheGroupAndRecordsTheRest() async throws {

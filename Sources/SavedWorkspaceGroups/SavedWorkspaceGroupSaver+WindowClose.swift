@@ -6,12 +6,22 @@ extension SavedWorkspaceGroupSaver {
     /// - Parameter isLastWindow: Whether no other main window is open.
     func windowCloseReview(of manager: TabManager, isLastWindow: Bool) -> SavedWorkspaceGroupWindowClose {
         let groupIds = Set(manager.workspaceGroups.map(\.id).filter { isSaved($0, in: manager) })
-        let unsavable = isLastWindow ? [] : manager.tabs.filter { workspace in
-            workspace.groupId.map(groupIds.contains) == true && !workspace.canBeSavedWithGroup
-        }
+        let members = isLastWindow ? [] : manager.tabs.filter { $0.groupId.map(groupIds.contains) == true }
+        // The copies and Recently Closed both come from the capture.
+        let capturedIds = Set(manager.sessionSnapshotWorkspaceIds())
         return SavedWorkspaceGroupWindowClose(
-            unsavable: unsavable.map { ($0.id, $0.title) }, hasSavedGroups: !groupIds.isEmpty
+            unsavable: members.filter { capturedIds.contains($0.id) && !$0.canBeSavedWithGroup }
+                .map { ($0.id, $0.title) },
+            unrecoverable: members.filter { !capturedIds.contains($0.id) }.map { ($0.id, $0.title) },
+            hasSavedGroups: !groupIds.isEmpty
         )
+    }
+
+    /// Whether any window has a group that follows its copy.
+    var hasOpenSavedGroup: Bool {
+        host.liveManagers().contains { manager in
+            manager.workspaceGroups.contains { isSaved($0.id, in: manager) }
+        }
     }
 
     /// Writes the window's saved groups and passes on what belongs in Recently Closed:
