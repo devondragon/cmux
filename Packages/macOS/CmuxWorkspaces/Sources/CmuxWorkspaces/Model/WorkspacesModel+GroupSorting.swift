@@ -63,7 +63,7 @@ extension WorkspacesModel {
     func settleGroupOrder(groupId: UUID) -> [UUID] {
         guard let group = workspaceGroups.first(where: { $0.id == groupId }),
               group.keepsSortedByName else { return [] }
-        return arrangeMembers(of: groupId) { settledMembers($0, of: group) }
+        return arrangeMembers(of: group) { settledMembers($0, of: group) }
     }
 
     /// Sorts one group by name whether or not it has the option on.
@@ -75,7 +75,7 @@ extension WorkspacesModel {
             groupSortBaselines[groupId] = nil
             return settleGroupOrder(groupId: groupId)
         }
-        return arrangeMembers(of: groupId) { sortedByName($0, anchorId: group.anchorWorkspaceId) }
+        return arrangeMembers(of: group) { sortedByName($0, anchorId: group.anchorWorkspaceId) }
     }
 
     /// Whether the workspace is in a group that has the option on.
@@ -87,20 +87,21 @@ extension WorkspacesModel {
     /// Puts the group's members in the order that `arrange` returns, in the
     /// places the group has in `tabs` now.
     ///
-    /// Does nothing while other workspaces are between the members, which is so
-    /// only until a restored workspace is in its place. The normalization that
-    /// follows settles the order. Sorting before it could put the header into
-    /// the stray place, and the whole group would follow it there.
-    private func arrangeMembers(of groupId: UUID, _ arrange: ([Tab]) -> [Tab]) -> [UUID] {
-        let places = tabs.indices.filter { tabs[$0].groupId == groupId }
-        guard let first = places.first, let last = places.last,
-              last - first + 1 == places.count else { return [] }
-        let members = Array(tabs[first...last])
+    /// The places need not be next to each other: moving a tab to a new workspace
+    /// can leave that workspace between the members. It stays where it is.
+    ///
+    /// Does nothing while a member is above the header, as a workspace that is
+    /// being restored can be. Sorting would put the header into that place, and
+    /// the whole group would follow it there. The normalization at the end of the
+    /// restore settles the order instead.
+    private func arrangeMembers(of group: WorkspaceGroup, _ arrange: ([Tab]) -> [Tab]) -> [UUID] {
+        let members = tabs.filter { $0.groupId == group.id }
+        guard members.first?.id == group.anchorWorkspaceId else { return [] }
         let arranged = arrange(members)
         let movedIds = zip(members, arranged).filter { $0.0.id != $0.1.id }.map(\.1.id)
         guard !movedIds.isEmpty else { return [] }
         var next = arranged.makeIterator()
-        replaceTabs { $0.map { tab in tab.groupId == groupId ? next.next() ?? tab : tab } }
+        replaceTabs { $0.map { tab in tab.groupId == group.id ? next.next() ?? tab : tab } }
         return movedIds
     }
 
