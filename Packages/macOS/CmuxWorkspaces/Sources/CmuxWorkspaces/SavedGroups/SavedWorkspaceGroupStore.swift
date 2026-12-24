@@ -218,7 +218,7 @@ public actor SavedWorkspaceGroupStore<Snapshot: SavedWorkspaceGroupContents> {
                 id: id,
                 name: group.name,
                 workspaceCount: group.workspaceCount,
-                workspaces: [],
+                workspaces: group.snapshot.workspaceSummaries,
                 savedAt: group.savedAt,
                 isReadable: true,
                 revision: revision

@@ -66,6 +66,7 @@ final class SavedWorkspaceGroupPickerModel {
                 SavedWorkspaceGroupPickerRow(listing: $0, now: now, calendar: calendar, locale: locale)
             }
             revisions = listings.reduce(into: [:]) { $0[$1.id] = $1.revision }
+            expandedGroups.formIntersection(rows.map(\.id))
             loadError = nil
         } catch {
             guard reload == reloadCount else { return }

@@ -37,7 +37,7 @@ final class SavedWorkspaceGroupPickerWindowController: ReleasingWindowController
     override func makeWindow() -> NSWindow {
         let model = SavedWorkspaceGroupPickerModel(controller: controller, prompts: prompts)
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 660, height: 340),
+            contentRect: NSRect(x: 0, y: 0, width: 760, height: 340),
             styleMask: [.titled, .closable, .resizable],
             backing: .buffered,
             defer: false

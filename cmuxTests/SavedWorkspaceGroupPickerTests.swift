@@ -4,6 +4,7 @@ import CmuxFoundation
 import CmuxSettings
 import CmuxWorkspaces
 import Foundation
+import SwiftUI
 import Testing
 
 #if canImport(cmux_DEV)
@@ -93,6 +94,12 @@ private final class StubSavedWorkspaceGroupPickerHost: SavedWorkspaceGroupHostin
     }
 
     func activate(_ manager: TabManager) {}
+}
+
+/// A list selects what is clicked only in the key window, and a test app that
+/// is not in front has none.
+private final class KeyTestWindow: NSWindow {
+    override var isKeyWindow: Bool { true }
 }
 
 /// Answers dialogs without showing them.
@@ -706,14 +713,20 @@ final class SavedWorkspaceGroupPickerTests {
     @Test func onlyGroupsCanBeSelectedAndDeleted() async throws {
         let older = try await save("Older", daysAgo: 3, workspaces: 2)
         let newer = try await save("Newer", daysAgo: 1)
-        let picker = SavedWorkspaceGroupPickerWindowController(controller: controller, prompts: prompts)
-        await picker.show(target: nil).value
-        let window = try #require(picker.window)
+        let model = makeModel()
+        await model.reload()
+        let window = KeyTestWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 760, height: 340), styleMask: [.titled], backing: .buffered, defer: false
+        )
+        window.isReleasedWhenClosed = false
+        let content = NSHostingView(rootView: SavedWorkspaceGroupPickerRootView(
+            model: model, onCancel: {}, currentWindow: { .newWindow }
+        ))
+        window.contentView = content
+        window.orderFront(nil)
         defer { window.close() }
-        let model = try #require(picker.model)
-        #expect(await eventually { window.firstResponder is NSOutlineView })
-        let list = try #require(window.firstResponder as? NSOutlineView)
-        #expect(await eventually { list.numberOfRows == 2 })
+        #expect(await eventually { outline(in: content)?.numberOfRows == 2 })
+        let list = try #require(outline(in: content))
 
         // The triangle of a group that is not selected leaves the selection alone.
         let triangle = list.frameOfOutlineCell(atRow: 1)
@@ -1057,6 +1070,10 @@ final class SavedWorkspaceGroupPickerTests {
             characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: keyCode
         ))
         if !window.performKeyEquivalent(with: event) { window.sendEvent(event) }
+    }
+
+    private func outline(in view: NSView) -> NSOutlineView? {
+        view as? NSOutlineView ?? view.subviews.lazy.compactMap { self.outline(in: $0) }.first
     }
 
     /// Presses the mouse on a row, as the list handles it. The list waits for

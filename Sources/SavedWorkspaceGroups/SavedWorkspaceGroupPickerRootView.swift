@@ -13,6 +13,7 @@ struct SavedWorkspaceGroupPickerRootView: View {
             hasLoaded: model.hasLoaded,
             loadError: model.loadError,
             selection: $model.selection,
+            expandedGroups: $model.expandedGroups,
             canOpen: model.canOpen,
             canDelete: model.canDelete,
             onDelete: { Task { await model.deleteSelection() } },
@@ -20,5 +21,11 @@ struct SavedWorkspaceGroupPickerRootView: View {
             onOpenInCurrentWindow: { Task { await model.open(in: currentWindow()) } },
             onOpenInNewWindow: { Task { await model.open(in: .newWindow) } }
         )
+        .task {
+            // The dates say "today" and "yesterday".
+            for await _ in NotificationCenter.default.notifications(named: .NSCalendarDayChanged).map({ _ in () }) {
+                await model.reload()
+            }
+        }
     }
 }

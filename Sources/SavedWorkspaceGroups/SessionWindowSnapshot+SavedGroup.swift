@@ -7,7 +7,7 @@ extension SessionWindowSnapshot: SavedWorkspaceGroupContents {
     }
 
     var workspaceSummaries: [SavedWorkspaceSummary] {
-        []
+        tabManager.workspaces.map(\.savedGroupSummary)
     }
 }
 

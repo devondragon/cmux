@@ -8,12 +8,17 @@ struct SavedWorkspaceGroupPickerView: View {
     let hasLoaded: Bool
     let loadError: String?
     @Binding var selection: Set<UUID>
+    @Binding var expandedGroups: Set<UUID>
     let canOpen: Bool
     let canDelete: Bool
     let onDelete: () -> Void
     let onCancel: () -> Void
     let onOpenInCurrentWindow: () -> Void
     let onOpenInNewWindow: () -> Void
+
+    /// Marks the lines that are not groups. Without a tag of its own, a
+    /// workspace line has its group's, and double-clicking it opens the group.
+    private static let workspaceTag = UUID()
 
     @FocusState private var isListFocused: Bool
 
@@ -46,7 +51,7 @@ struct SavedWorkspaceGroupPickerView: View {
             .fixedSize(horizontal: false, vertical: true)
             .padding(16)
         }
-        .frame(minWidth: 600, minHeight: 300)
+        .frame(minWidth: 700, minHeight: 300)
     }
 
     @ViewBuilder
@@ -54,11 +59,26 @@ struct SavedWorkspaceGroupPickerView: View {
         if let loadError {
             message(loadError)
         } else if !rows.isEmpty {
-            List(rows, selection: $selection) { row in
-                SavedWorkspaceGroupPickerRowView(row: row)
+            List(selection: $selection) {
+                ForEach(rows) { row in
+                    if let workspaces = row.workspaces {
+                        DisclosureGroup(isExpanded: isExpanded(row.id)) {
+                            ForEach(workspaces) { workspace in
+                                SavedWorkspaceGroupPickerWorkspaceView(workspace: workspace)
+                                    .tag(Self.workspaceTag)
+                                    .selectionDisabled()
+                            }
+                        } label: {
+                            SavedWorkspaceGroupPickerRowView(row: row)
+                        }
+                    } else {
+                        SavedWorkspaceGroupPickerRowView(row: row)
+                    }
+                }
             }
             .contextMenu(forSelectionType: UUID.self) { _ in
             } primaryAction: { ids in
+                guard !ids.contains(Self.workspaceTag) else { return }
                 selection = ids
                 onOpenInNewWindow()
             }
@@ -71,6 +91,18 @@ struct SavedWorkspaceGroupPickerView: View {
             ))
         } else {
             Color.clear
+        }
+    }
+
+    private func isExpanded(_ id: UUID) -> Binding<Bool> {
+        Binding {
+            expandedGroups.contains(id)
+        } set: { isExpanded in
+            if isExpanded {
+                expandedGroups.insert(id)
+            } else {
+                expandedGroups.remove(id)
+            }
         }
     }
 
