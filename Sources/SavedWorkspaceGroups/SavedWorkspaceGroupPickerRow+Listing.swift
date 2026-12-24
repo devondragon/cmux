@@ -3,20 +3,23 @@ import Foundation
 
 extension SavedWorkspaceGroupPickerRow {
     /// Describes a saved group for the picker.
-    ///
-    /// The date is a weekday for the last 7 calendar days, today included, and
-    /// a month and day otherwise. A group closed a year ago or more also shows
-    /// the year, with a short month name so that the date fits its column.
     init(listing: SavedWorkspaceGroupListing, now: Date, calendar: Calendar, locale: Locale) {
         self.init(
             id: listing.id,
             name: listing.isReadable ? listing.name ?? "" : nil,
-            workspaceCount: listing.isReadable ? listing.workspaceCount : nil,
+            workspaces: listing.isReadable ? listing.workspaces.enumerated().map { index, workspace in
+                WorkspaceLine(
+                    id: index,
+                    name: workspace.name
+                        ?? String(localized: "workspace.displayName.fallback", defaultValue: "Workspace"),
+                    tabCount: workspace.tabCount
+                )
+            } : nil,
             closedText: Self.closedText(listing.savedAt, now: now, calendar: calendar, locale: locale)
         )
     }
 
-    private static func closedText(_ date: Date, now: Date, calendar: Calendar, locale: Locale) -> String? {
+    static func closedText(_ date: Date, now: Date, calendar: Calendar, locale: Locale) -> String? {
         // The store's value for a file without a modification date.
         guard date != .distantPast else { return nil }
         let style = Date.FormatStyle(locale: locale, calendar: calendar, timeZone: calendar.timeZone)

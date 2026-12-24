@@ -14,6 +14,8 @@ final class SavedWorkspaceGroupPickerModel {
     /// Whether groups are being opened or deleted.
     private(set) var isBusy = false
     var selection: Set<UUID> = []
+    /// The groups whose workspaces are listed.
+    var expandedGroups: Set<UUID> = []
 
     /// The window that hosts this model's dialogs.
     @ObservationIgnored weak var window: NSWindow?

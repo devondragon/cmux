@@ -209,30 +209,21 @@ final class SavedWorkspaceGroupPickerTests {
         #expect(model.selection == [older])
     }
 
-    @Test(arguments: [
-        (0, "Closed Tuesday"),
-        (6, "Closed Wednesday"),
-        (7, "Closed December 15"),
-        (40, "Closed November 12"),
-        (364, "Closed December 23"),
-        (365, "Closed Dec 22, 2025"),
-        (366, "Closed Dec 21, 2025"),
-        (-1, "Closed December 23"),
-    ])
-    func closedDate(daysAgo: Int, expected: String) async throws {
-        _ = try await save("Group", daysAgo: daysAgo)
+    @Test func groupsStartCollapsedAndStayExpandedThroughAReload() async throws {
+        let older = try await save("Older", daysAgo: 3)
+        let newer = try await save("Newer", daysAgo: 1)
         let model = makeModel()
         await model.reload()
-        #expect(model.rows.first?.closedText == expected)
-    }
+        #expect(model.expandedGroups.isEmpty)
+        model.expandedGroups = [older, newer]
 
-    /// Days are calendar days: 23:59 yesterday is one day ago at 00:01.
-    @Test func closedDateCountsCalendarDays() async throws {
-        let midnight = Self.now.addingTimeInterval(-Self.day / 2)
-        _ = try await save("Group", savedAt: midnight.addingTimeInterval(-6 * Self.day - 60))
-        let model = makeModel(now: midnight.addingTimeInterval(60))
+        try await store.delete(id: newer)
+        let newest = try await save("Newest", daysAgo: 0)
         await model.reload()
-        #expect(model.rows.first?.closedText == "Closed December 15")
+
+        #expect(model.rows.map(\.id) == [newest, older])
+        #expect(model.expandedGroups == [older])
+        #expect(model.selection == [newest])
     }
 
     // MARK: Opening
@@ -676,6 +667,134 @@ final class SavedWorkspaceGroupPickerTests {
         #expect(host.openedWindows.count == 1)
     }
 
+    @Test func groupsExpandFromTheKeyboardWithoutSelectingWorkspaces() async throws {
+        let older = try await save("Older", daysAgo: 3, workspaces: 3)
+        let damaged = try damagedFile(daysAgo: 2)
+        let newer = try await save("Newer", daysAgo: 1, workspaces: 2)
+        let picker = SavedWorkspaceGroupPickerWindowController(controller: controller, prompts: prompts)
+        await picker.show(target: nil).value
+        let window = try #require(picker.window)
+        defer { window.close() }
+        #expect(await eventually { window.firstResponder is NSOutlineView })
+        let list = try #require(window.firstResponder as? NSOutlineView)
+        let (left, right, down) = ("\u{F702}", "\u{F703}", "\u{F701}")
+        #expect(await eventually { list.numberOfRows == 3 && picker.model?.selection == [newer] })
+
+        try press(right, keyCode: 124, in: window)
+        #expect(await eventually { list.numberOfRows == 5 })
+        #expect(picker.model?.selection == [newer])
+
+        // Down skips the workspaces. A file that can't be read does not expand.
+        try press(down, keyCode: 125, in: window)
+        #expect(await eventually { picker.model?.selection == [damaged] })
+        try press(right, keyCode: 124, in: window)
+        try press(down, keyCode: 125, in: window)
+        #expect(await eventually { picker.model?.selection == [older] })
+        #expect(list.numberOfRows == 5)
+        try press(right, keyCode: 124, in: window)
+        #expect(await eventually { list.numberOfRows == 8 })
+
+        await picker.show(target: nil).value
+        #expect(picker.model?.expandedGroups == [newer, older])
+        #expect(list.numberOfRows == 8)
+
+        try press(left, keyCode: 123, in: window)
+        #expect(await eventually { list.numberOfRows == 5 })
+        #expect(picker.model?.selection == [older])
+    }
+
+    @Test func onlyGroupsCanBeSelectedAndDeleted() async throws {
+        let older = try await save("Older", daysAgo: 3, workspaces: 2)
+        let newer = try await save("Newer", daysAgo: 1)
+        let picker = SavedWorkspaceGroupPickerWindowController(controller: controller, prompts: prompts)
+        await picker.show(target: nil).value
+        let window = try #require(picker.window)
+        defer { window.close() }
+        let model = try #require(picker.model)
+        #expect(await eventually { window.firstResponder is NSOutlineView })
+        let list = try #require(window.firstResponder as? NSOutlineView)
+        #expect(await eventually { list.numberOfRows == 2 })
+
+        // The triangle of a group that is not selected leaves the selection alone.
+        let triangle = list.frameOfOutlineCell(atRow: 1)
+        try post(clicks: 1, at: NSPoint(x: triangle.midX, y: triangle.midY), of: list)
+        #expect(await eventually { list.numberOfRows == 4 })
+        #expect(model.expandedGroups == [older])
+        #expect(model.selection == [newer])
+
+        // The rows are now Newer, Older and Older's two workspaces.
+        try click(row: 1, of: list)
+        #expect(await eventually { model.selection == [older] })
+        try click(row: 2, of: list)
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(model.selection == [older])
+        #expect(list.selectedRowIndexes == [1])
+
+        list.selectAll(nil)
+        #expect(await eventually { model.selection == [newer, older] })
+        #expect(list.selectedRowIndexes == [0, 1])
+        await model.deleteSelection()
+        #expect(prompts.deletedRows.map { $0.map(\.id) } == [[newer, older]])
+        #expect(try await controller.listings().isEmpty)
+    }
+
+    @Test func returnOpensAnExpandedGroup() async throws {
+        _ = try await save("Older", daysAgo: 3)
+        let newer = try await save("Newer", daysAgo: 1, workspaces: 2)
+        let picker = SavedWorkspaceGroupPickerWindowController(controller: controller, prompts: prompts)
+        await picker.show(target: nil).value
+        let window = try #require(picker.window)
+        defer { window.close() }
+        #expect(await eventually { window.firstResponder is NSOutlineView })
+        let list = try #require(window.firstResponder as? NSOutlineView)
+        try press("\u{F703}", keyCode: 124, in: window)
+        #expect(await eventually { list.numberOfRows == 4 })
+
+        try press("\r", keyCode: 36, in: window)
+
+        #expect(await eventually { picker.window == nil })
+        #expect(host.openedWindows.map { $0.tabManager.workspaceGroups?.map(\.id) } == [[newer]])
+        #expect(host.openedWindows.first?.tabManager.workspaces.count == 2)
+    }
+
+    @Test func doubleClickingOpensAGroupButNotAWorkspace() async throws {
+        let older = try await save("Older", daysAgo: 3)
+        let newer = try await save("Newer", daysAgo: 1)
+        let picker = SavedWorkspaceGroupPickerWindowController(controller: controller, prompts: prompts)
+        await picker.show(target: nil).value
+        let window = try #require(picker.window)
+        defer { window.close() }
+        #expect(await eventually { window.firstResponder is NSOutlineView })
+        let list = try #require(window.firstResponder as? NSOutlineView)
+        picker.model?.expandedGroups = [newer]
+        #expect(await eventually { list.numberOfRows == 3 })
+
+        try doubleClick(row: 1, of: list)
+        // Long enough for a click on a group to open it, as the next one shows.
+        try await Task.sleep(for: .seconds(1))
+        #expect(host.openedWindows.isEmpty)
+        #expect(picker.model?.selection == [newer])
+
+        try doubleClick(row: 2, of: list)
+        #expect(await eventually { picker.window == nil })
+        #expect(host.openedWindows.map { $0.tabManager.workspaceGroups?.map(\.id) } == [[older]])
+    }
+
+    /// "Closed today" is wrong after midnight.
+    @Test func openPickerReloadsWhenTheDayChanges() async throws {
+        let older = try await save("Older", daysAgo: 3)
+        let picker = SavedWorkspaceGroupPickerWindowController(controller: controller, prompts: prompts)
+        await picker.show(target: nil).value
+        defer { picker.window?.close() }
+        #expect(picker.model?.rows.map(\.id) == [older])
+        let newer = try await save("Newer", daysAgo: 1)
+
+        #expect(await eventually {
+            NotificationCenter.default.post(name: .NSCalendarDayChanged, object: nil)
+            return picker.model?.rows.map(\.id) == [newer, older]
+        })
+    }
+
     @Test func currentWindowOpensANewWindowWhenThatWindowHasClosed() async throws {
         let id = try await save("Group", daysAgo: 1)
         let target = makeWindow(workspaces: 1)
@@ -938,6 +1057,39 @@ final class SavedWorkspaceGroupPickerTests {
             characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: keyCode
         ))
         if !window.performKeyEquivalent(with: event) { window.sendEvent(event) }
+    }
+
+    /// Presses the mouse on a row, as the list handles it. The list waits for
+    /// the release, so that has to be in the queue first.
+    private func click(row: Int, of list: NSTableView) throws {
+        let rect = list.rect(ofRow: row)
+        let point = NSPoint(x: rect.midX, y: rect.midY)
+        NSApp.postEvent(try mouseEvent(.leftMouseUp, at: point, of: list), atStart: false)
+        list.mouseDown(with: try mouseEvent(.leftMouseDown, at: point, of: list))
+    }
+
+    private func doubleClick(row: Int, of list: NSTableView) throws {
+        let rect = list.rect(ofRow: row)
+        try post(clicks: 2, at: NSPoint(x: rect.midX, y: rect.midY), of: list)
+    }
+
+    /// Sends clicks through the event queue, as the system does.
+    private func post(clicks: Int, at point: NSPoint, of list: NSTableView) throws {
+        for count in 1...clicks {
+            for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                NSApp.postEvent(try mouseEvent(type, at: point, of: list, count: count), atStart: false)
+            }
+        }
+    }
+
+    private func mouseEvent(
+        _ type: NSEvent.EventType, at point: NSPoint, of list: NSTableView, count: Int = 1
+    ) throws -> NSEvent {
+        try #require(NSEvent.mouseEvent(
+            with: type, location: list.convert(point, to: nil), modifierFlags: [],
+            timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: list.window?.windowNumber ?? 0, context: nil,
+            eventNumber: count, clickCount: count, pressure: type == .leftMouseDown ? 1 : 0
+        ))
     }
 
     private func eventually(_ condition: () -> Bool) async -> Bool {

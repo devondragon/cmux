@@ -5,6 +5,10 @@ extension SessionWindowSnapshot: SavedWorkspaceGroupContents {
     func describesGroup(_ id: UUID) -> Bool {
         tabManager.workspaceGroups?.map(\.id) == [id]
     }
+
+    var workspaceSummaries: [SavedWorkspaceSummary] {
+        []
+    }
 }
 
 extension SessionWindowSnapshot {
