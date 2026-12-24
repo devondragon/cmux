@@ -70,7 +70,7 @@ extension TabManager {
     }
 
     /// Adds one workspace at the end of the window without selecting it, or
-    /// returns `nil` if none of its tabs came back.
+    /// returns `nil` if none of its tabs came back. It is not in its group yet.
     private func restoreSavedGroupWorkspace(
         _ snapshot: SessionWorkspaceSnapshot,
         excludingStableIdentities: Set<UUID>,
@@ -97,8 +97,9 @@ extension TabManager {
         let panelIds = workspace.restoreSessionSnapshot(
             snapshot, excludingStableIdentities: excludingStableIdentities, deferBrowserPanels: true
         )
+        // Its name can still change here, and that would sort a group it is in.
+        workspace.groupId = nil
         guard snapshot.cameBack(withPanelIds: panelIds), !workspace.panels.isEmpty else {
-            workspace.groupId = nil
             closeWorkspace(workspace, recordHistory: false)
             return nil
         }
@@ -151,7 +152,8 @@ extension TabManager {
             customColor: group.customColor,
             iconSymbol: group.iconSymbol,
             externalID: group.externalID,
-            anchorWorkspaceProvenance: provenance
+            anchorWorkspaceProvenance: provenance,
+            keepsSortedByName: group.keepsSortedByName ?? false
         ))
     }
 }

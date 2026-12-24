@@ -208,6 +208,8 @@ struct SavedWorkspaceGroupOpenOperation {
         let failed = zip(manager.tabs, window.panelIdsByWorkspace).compactMap { workspace, panelIds in
             savedByStableId[workspace.stableId]?.cameBack(withPanelIds: panelIds) == false ? workspace : nil
         }
+        // A sorted group is sorted again, as in a window that groups are added to.
+        manager.workspaces.sortKeptWorkspaceGroupsOnNextNormalization()
         guard !failed.isEmpty else {
             // Pinned groups go first, as in a window that groups are added to.
             manager.workspaces.normalizeWorkspaceGroupContiguity()

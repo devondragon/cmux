@@ -47,4 +47,8 @@ struct SidebarWorkspaceGroupRowSnapshot {
     let bottomDropIndicatorVisible: Bool
     let shouldCollectWorkspaceDropTargets: Bool
     let notificationBadgeColorHex: String?
+    /// Fork: whether "Keep Sorted by Name" is on.
+    var keepsSortedByName = false
+    /// Fork: whether the group has two workspaces besides its header to sort.
+    var canSortWorkspaces = false
 }

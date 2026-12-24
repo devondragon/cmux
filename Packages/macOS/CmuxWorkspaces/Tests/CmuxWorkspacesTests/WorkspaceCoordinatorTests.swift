@@ -9,6 +9,8 @@ final class CoordinatorStubTab: WorkspaceTabRepresenting {
     var groupId: UUID?
     var isPinned: Bool
     var currentDirectory: String
+    var title = "Workspace"
+    var customTitle: String?
 
     init(
         groupId: UUID? = nil,

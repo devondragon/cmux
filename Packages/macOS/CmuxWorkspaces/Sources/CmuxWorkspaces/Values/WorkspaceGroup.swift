@@ -39,6 +39,8 @@ public struct WorkspaceGroup: Identifiable, Equatable, Sendable {
     /// Provenance of the current anchor, used to gate explicit cleanup of an
     /// anchor-only generated workspace.
     public var anchorWorkspaceProvenance: WorkspaceGroupAnchorProvenance
+    /// Fork: whether the group's members stay sorted by name.
+    public var keepsSortedByName: Bool
     /// Whether the current anchor is still the cmux-created anchor.
     public var isGeneratedAnchor: Bool {
         anchorWorkspaceProvenance == .generated && liveAnchorWorkspaceId != nil
@@ -70,7 +72,8 @@ public struct WorkspaceGroup: Identifiable, Equatable, Sendable {
         customColor: String?,
         iconSymbol: String?,
         externalID: String? = nil,
-        anchorWorkspaceProvenance: WorkspaceGroupAnchorProvenance = .unknown
+        anchorWorkspaceProvenance: WorkspaceGroupAnchorProvenance = .unknown,
+        keepsSortedByName: Bool = false
     ) {
         self.id = id
         self.name = name
@@ -81,6 +84,7 @@ public struct WorkspaceGroup: Identifiable, Equatable, Sendable {
         self.iconSymbol = iconSymbol
         self.externalID = externalID
         self.anchorWorkspaceProvenance = anchorWorkspaceProvenance
+        self.keepsSortedByName = keepsSortedByName
     }
 
     /// Creates a group with an explicit live or empty anchor state.
@@ -93,7 +97,8 @@ public struct WorkspaceGroup: Identifiable, Equatable, Sendable {
         customColor: String?,
         iconSymbol: String?,
         externalID: String? = nil,
-        anchorWorkspaceProvenance: WorkspaceGroupAnchorProvenance = .unknown
+        anchorWorkspaceProvenance: WorkspaceGroupAnchorProvenance = .unknown,
+        keepsSortedByName: Bool = false
     ) {
         self.id = id
         self.name = name
@@ -104,5 +109,6 @@ public struct WorkspaceGroup: Identifiable, Equatable, Sendable {
         self.iconSymbol = iconSymbol
         self.externalID = externalID
         self.anchorWorkspaceProvenance = anchorWorkspaceProvenance
+        self.keepsSortedByName = keepsSortedByName
     }
 }

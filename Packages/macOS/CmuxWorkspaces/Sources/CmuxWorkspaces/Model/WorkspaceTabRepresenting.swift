@@ -21,4 +21,9 @@ public protocol WorkspaceTabRepresenting: AnyObject, Identifiable where ID == UU
     /// The workspace's current working directory (group creation inherits
     /// the anchor's / first child's cwd from this).
     var currentDirectory: String { get }
+    /// Fork: the name shown in the sidebar.
+    var title: String { get }
+    /// Fork: the name a person, a script or an agent gave the workspace, or
+    /// `nil` when ``title`` comes from the running program.
+    var customTitle: String? { get }
 }

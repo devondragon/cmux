@@ -45,7 +45,9 @@ struct SidebarWorkspaceGroupHeaderView: View, Equatable {
             lhs.isBeingDragged == rhs.isBeingDragged &&
             lhs.topDropIndicatorVisible == rhs.topDropIndicatorVisible &&
             lhs.bottomDropIndicatorVisible == rhs.bottomDropIndicatorVisible &&
-            lhs.notificationBadgeColorHex == rhs.notificationBadgeColorHex
+            lhs.notificationBadgeColorHex == rhs.notificationBadgeColorHex &&
+            lhs.keepsSortedByName == rhs.keepsSortedByName && // Fork
+            lhs.canSortWorkspaces == rhs.canSortWorkspaces // Fork
     }
 
     let groupId: UUID
@@ -92,6 +94,10 @@ struct SidebarWorkspaceGroupHeaderView: View, Equatable {
     let actions: SidebarGroupHeaderRowActions
     let onContextMenuAppear: () -> Void
     let onContextMenuDisappear: () -> Void
+    /// Fork: whether "Keep Sorted by Name" is on.
+    var keepsSortedByName = false
+    /// Fork: whether the group has two workspaces besides its header to sort.
+    var canSortWorkspaces = false
 
     @State private var contextMenuVisible = false
     @Environment(\.colorScheme) private var colorScheme
@@ -378,6 +384,14 @@ struct SidebarWorkspaceGroupHeaderView: View, Equatable {
                         defaultValue: "Pin Group"
                     ),
                 action: actions.onTogglePinned
+            )
+            Divider()
+            // Fork: sorting by name.
+            SidebarWorkspaceGroupSortMenuItems(
+                canSort: canSortWorkspaces,
+                keepsSorted: keepsSortedByName,
+                onSort: actions.onSortByName,
+                onToggleKeepsSorted: actions.onToggleKeepsSortedByName
             )
             Divider()
             Button(

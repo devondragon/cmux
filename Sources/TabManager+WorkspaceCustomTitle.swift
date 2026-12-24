@@ -31,7 +31,7 @@ extension TabManager {
         catalog: SurfaceCatalog? = nil
     ) -> Bool {
         let catalog = catalog ?? SurfaceCatalog.shared
-        guard let index = tabs.firstIndex(where: { $0.id == tabId }) else { return false }
+        guard var index = tabs.firstIndex(where: { $0.id == tabId }) else { return false }
         let previousCustomTitle = tabs[index].customTitle
         let previousSource = tabs[index].effectiveCustomTitleSource
         if propagateToCloud, source != .remote,
@@ -41,6 +41,8 @@ extension TabManager {
         let previousDisplayTitle = resolvedWorkspaceDisplayTitle(for: tabs[index])
             .trimmingCharacters(in: .whitespacesAndNewlines)
         let applied = tabs[index].setCustomTitle(title, source: source)
+        // Fork: the new name can move the workspace in a sorted group.
+        index = tabs.firstIndex(where: { $0.id == tabId }) ?? index
         if applied {
             recordWorkspaceCustomTitle(tabs[index], source: source)
         }

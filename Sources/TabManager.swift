@@ -5201,7 +5201,11 @@ class TabManager: ObservableObject {
             closeWorkspace(workspace, recordHistory: false)
             return false
         }
+        // Fork: a new name sorts the group, which has to wait until the workspace is in its place.
+        let restoredGroupId = workspace.groupId
+        workspace.groupId = nil
         reconcileWorkspaceCustomization(afterRestoring: entry.snapshot, to: workspace)
+        workspace.groupId = restoredGroupId
         // The snapshot may carry a groupId for a group that no longer exists
         // in this TabManager (e.g. the group was dissolved between close and
         // reopen). Drop those stale references so the restored workspace
@@ -6616,6 +6620,7 @@ extension TabManager {
             hasher.combine(group.iconSymbol ?? "")
             hasher.combine(group.externalID ?? "")
             hasher.combine(group.anchorWorkspaceProvenance.rawValue)
+            hasher.combine(group.keepsSortedByName) // Fork
         }
         for workspace in tabs.prefix(SessionPersistencePolicy.maxWorkspacesPerWindow) {
             hasher.combine(workspace.id)
@@ -6941,7 +6946,8 @@ extension TabManager {
                         customColor: group.customColor,
                         iconSymbol: group.iconSymbol,
                         externalID: group.externalID,
-                        anchorWorkspaceProvenance: group.anchorWorkspaceProvenance.rawValue
+                        anchorWorkspaceProvenance: group.anchorWorkspaceProvenance.rawValue,
+                        keepsSortedByName: group.keepsSortedByName ? true : nil // Fork
                     )
                 }
             return snapshots.isEmpty ? nil : snapshots
@@ -7195,7 +7201,8 @@ extension TabManager {
                         externalID: groupSnapshot.externalID,
                         anchorWorkspaceProvenance: WorkspaceGroupAnchorProvenance(
                             rawValue: groupSnapshot.anchorWorkspaceProvenance ?? ""
-                        ) ?? .unknown
+                        ) ?? .unknown,
+                        keepsSortedByName: groupSnapshot.keepsSortedByName ?? false // Fork
                     )
                 }
                 // Resolve anchor: prefer the restore-stable index, then the
@@ -7227,7 +7234,8 @@ extension TabManager {
                     // Fork: ungrouping can remove a generated anchor, so its
                     // replacement, one of the user's workspaces, is not one.
                     anchorWorkspaceProvenance: savedAnchorId == nil && savedProvenance == .generated
-                        ? .user : savedProvenance
+                        ? .user : savedProvenance,
+                    keepsSortedByName: groupSnapshot.keepsSortedByName ?? false // Fork
                 )
             }
         }()
@@ -7238,6 +7246,7 @@ extension TabManager {
             workspace.groupId = nil
         }
         workspaceGroups = restoredGroups
+        workspaces.acceptRestoredWorkspaceGroupOrder() // Fork: sorted groups
         selectedTabId = newSelectedId
         let existingIds = Set(newTabs.map(\.id))
         pruneBackgroundWorkspaceLoads(existingIds: existingIds)

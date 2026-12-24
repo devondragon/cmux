@@ -56,6 +56,8 @@ private final class RenamePropagationStubTab: WorkspaceTabRepresenting {
     var groupId: UUID?
     var isPinned = false
     let currentDirectory = "/tmp"
+    var title = "Workspace"
+    var customTitle: String?
 }
 
 @MainActor

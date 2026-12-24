@@ -29,16 +29,30 @@ public final class WorkspaceReorderCoordinator<Tab: WorkspaceTabRepresenting> {
         moveTabsToTop([tabId])
     }
 
+    /// Fork: moves one workspace to the top of its pin tier because of activity
+    /// in it, not because someone asked for it. In a group that keeps itself
+    /// sorted, only the group moves.
+    public func moveTabToTopForActivity(_ tabId: UUID) {
+        moveTabsToTop([tabId], keepingSortedGroups: true)
+    }
+
     /// Moves the given workspaces to the top of their pin tiers, preserving
     /// their relative order (group members hoist behind their anchors).
-    public func moveTabsToTop(_ tabIds: Set<UUID>) {
+    ///
+    /// Fork: with `keepingSortedGroups`, members of a group that keeps itself
+    /// sorted stay where they are and only the group moves.
+    public func moveTabsToTop(_ tabIds: Set<UUID>, keepingSortedGroups: Bool = false) {
         guard !tabIds.isEmpty else { return }
+        model.beginManualReorder() // Fork: sorted groups
+        defer { model.endManualReorder() }
         let selectedTabs = model.tabs.filter { tabIds.contains($0.id) }
         guard !selectedTabs.isEmpty else { return }
         let previousOrder = model.tabs.map(\.id)
 
         if !model.workspaceGroups.isEmpty {
-            model.moveWorkspaceGroupMembersAfterAnchors(workspaceIds: selectedTabs.map(\.id))
+            model.moveWorkspaceGroupMembersAfterAnchors(workspaceIds: selectedTabs.map(\.id).filter {
+                !keepingSortedGroups || !model.isInGroupKeptSorted($0)
+            })
             let topLevelIds = model.sidebarTopLevelWorkspaceIdsIncludingEmptyGroups()
             let selectedTopLevelIds = model.topLevelWorkspaceIds(for: selectedTabs)
             let selectedTopLevelIdSet = Set(selectedTopLevelIds)
@@ -79,7 +93,8 @@ public final class WorkspaceReorderCoordinator<Tab: WorkspaceTabRepresenting> {
             // A group member is on top only when it also leads its group's
             // unpinned members, the slot moveTabToTopForNotification promotes
             // it to (after the anchor and any pinned members).
-            guard let groupId = tab.groupId,
+            // Fork: it stays in its place in a group that keeps itself sorted.
+            guard !model.isInGroupKeptSorted(tabId), let groupId = tab.groupId,
                   let group = model.workspaceGroups.first(where: { $0.id == groupId }),
                   tab.id != group.anchorWorkspaceId else { return true }
             let firstMember = model.tabs.first { $0.groupId == groupId && $0.id != group.anchorWorkspaceId && !$0.isPinned }
@@ -98,7 +113,9 @@ public final class WorkspaceReorderCoordinator<Tab: WorkspaceTabRepresenting> {
             guard let topLevelId = model.topLevelWorkspaceIds(for: [tab]).first else { return }
             let pinnedTopLevelIds = model.sidebarTopLevelPinnedWorkspaceIdsIncludingEmptyGroups()
             guard !pinnedTopLevelIds.contains(topLevelId) else { return }
-            model.moveWorkspaceGroupMembersAfterAnchors(workspaceIds: [tabId])
+            if !model.isInGroupKeptSorted(tabId) { // Fork: sorted groups
+                model.moveWorkspaceGroupMembersAfterAnchors(workspaceIds: [tabId])
+            }
             var desiredTopLevelIds = model.sidebarTopLevelWorkspaceIdsIncludingEmptyGroups()
             guard let fromIndex = desiredTopLevelIds.firstIndex(of: topLevelId) else { return }
             let pinnedCount = desiredTopLevelIds.reduce(into: 0) { count, id in
@@ -141,6 +158,8 @@ public final class WorkspaceReorderCoordinator<Tab: WorkspaceTabRepresenting> {
         isDragOperation: Bool = false,
         explicitGroupId: UUID? = nil
     ) -> Bool {
+        model.beginManualReorder() // Fork: sorted groups
+        defer { model.endManualReorder() }
         if let explicitGroupId,
            !model.workspaceGroups.contains(where: { $0.id == explicitGroupId }) {
             return false
@@ -374,6 +393,8 @@ public final class WorkspaceReorderCoordinator<Tab: WorkspaceTabRepresenting> {
         usesTopLevelRows: Bool = false,
         explicitGroupId: UUID? = nil
     ) -> Bool {
+        model.beginManualReorder() // Fork: sorted groups
+        defer { model.endManualReorder() }
         let requestedIds = Set(tabIds)
         var movingTabs = model.tabs.filter { requestedIds.contains($0.id) }
         guard !movingTabs.isEmpty else { return false }
@@ -819,6 +840,8 @@ public final class WorkspaceReorderCoordinator<Tab: WorkspaceTabRepresenting> {
             .map(\.workspaceId)
         guard !movedWorkspaceIds.isEmpty else { return result }
 
+        model.beginManualReorder() // Fork: sorted groups
+        defer { model.endManualReorder() }
         applyWorkspaceBatchReorder(orderedWorkspaceIds: orderedWorkspaceIds)
         host?.workspaceOrderDidChange(movedWorkspaceIds: movedWorkspaceIds)
         return result

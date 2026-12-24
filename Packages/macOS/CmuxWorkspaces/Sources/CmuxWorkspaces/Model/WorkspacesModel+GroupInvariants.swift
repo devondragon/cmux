@@ -73,7 +73,8 @@ extension WorkspacesModel {
             if let groupId = tab.groupId,
                let group = groupsById[groupId],
                emittedGroupIds.insert(groupId).inserted {
-                let members = anchorFirst(groupedByGroupId[groupId] ?? [], anchorId: group.anchorWorkspaceId)
+                // Fork: also applies "Keep Sorted by Name".
+                let members = settledMembers(groupedByGroupId[groupId] ?? [], of: group)
                 for member in members where emittedWorkspaceIds.insert(member.id).inserted {
                     reordered.append(member)
                 }

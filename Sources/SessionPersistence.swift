@@ -1923,6 +1923,8 @@ struct SessionWorkspaceGroupSnapshot: Codable, Sendable, Equatable {
     var externalID: String? = nil
     /// Raw ``WorkspaceGroupAnchorProvenance`` value; absent in older snapshots.
     var anchorWorkspaceProvenance: String? = nil
+    /// Fork: `true` when the group keeps its workspaces sorted by name, otherwise absent.
+    var keepsSortedByName: Bool? = nil
 }
 
 extension SessionWorkspaceSnapshot {

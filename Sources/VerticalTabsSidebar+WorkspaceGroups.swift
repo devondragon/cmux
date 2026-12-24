@@ -137,7 +137,9 @@ extension VerticalTabsSidebar {
             bottomDropIndicatorVisible: bottomDropIndicatorVisible,
             colorSchemeIsDark: renderContext.environment.colorScheme == .dark,
             notificationBadgeColorHex: settings.notificationBadgeColorHex,
-            accentColor: settings.accentColor
+            accentColor: settings.accentColor,
+            keepsSortedByName: group.keepsSortedByName, // Fork
+            canSortWorkspaces: nonAnchorMemberIds.count > 1 // Fork
         )
         let actions = makeWorkspaceGroupHeaderActions(
             groupId: group.id,
@@ -328,7 +330,9 @@ extension VerticalTabsSidebar {
             topDropIndicatorVisible: topDropIndicatorVisible,
             bottomDropIndicatorVisible: bottomDropIndicatorVisible,
             shouldCollectWorkspaceDropTargets: shouldCollectWorkspaceDropTargets,
-            notificationBadgeColorHex: settings.notificationBadgeColorHex
+            notificationBadgeColorHex: settings.notificationBadgeColorHex,
+            keepsSortedByName: group.keepsSortedByName, // Fork
+            canSortWorkspaces: nonAnchorMemberIds.count > 1 // Fork
         )
     }
 
@@ -385,7 +389,9 @@ extension VerticalTabsSidebar {
             notificationBadgeColorHex: snapshot.notificationBadgeColorHex,
             actions: actions,
             onContextMenuAppear: {},
-            onContextMenuDisappear: {}
+            onContextMenuDisappear: {},
+            keepsSortedByName: snapshot.keepsSortedByName, // Fork
+            canSortWorkspaces: snapshot.canSortWorkspaces // Fork
         )
 
         return SidebarWorkspaceGroupRowView(
@@ -582,7 +588,37 @@ extension VerticalTabsSidebar {
             }
         )
         actions.notificationState = resolveNotificationState
+        // Fork: sorting by name.
+        actions.onSortByName = { [weak tabManager] in
+            guard let tabManager else { return }
+            Self.keepingShiftClickAnchor(at: lastSidebarSelectionIndex, in: tabManager) {
+                tabManager.workspaceGrouping.sortWorkspaceGroupByName(groupId: groupId)
+            }
+        }
+        actions.onToggleKeepsSortedByName = { [weak tabManager] in
+            guard let tabManager,
+                  let group = tabManager.workspaceGroups.first(where: { $0.id == groupId }) else { return }
+            Self.keepingShiftClickAnchor(at: lastSidebarSelectionIndex, in: tabManager) {
+                tabManager.workspaceGrouping.setWorkspaceGroupKeepsSortedByName(
+                    groupId: groupId, keepsSorted: !group.keepsSortedByName
+                )
+            }
+        }
         return actions
+    }
+
+    /// Fork: runs a sort and lets the next Shift-click start from the same
+    /// workspace as before. The sidebar remembers only that workspace's position.
+    @MainActor
+    private static func keepingShiftClickAnchor(
+        at index: Binding<Int?>, in tabManager: TabManager, _ sort: () -> Void
+    ) {
+        let workspaceId = SidebarWorkspaceSelectionSyncPolicy().anchorWorkspaceId(
+            existingAnchorIndex: index.wrappedValue, liveWorkspaceIds: tabManager.tabs.map(\.id)
+        )
+        sort()
+        guard let workspaceId else { return }
+        index.wrappedValue = tabManager.tabs.firstIndex { $0.id == workspaceId }
     }
 
     /// Applies one shared group-header selection action to the live anchor.

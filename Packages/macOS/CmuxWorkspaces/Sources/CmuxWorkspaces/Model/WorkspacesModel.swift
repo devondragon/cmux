@@ -73,6 +73,13 @@ public final class WorkspacesModel<Tab: WorkspaceTabRepresenting>: Observable {
         }
     }
 
+    /// Fork: what each group with "Keep Sorted by Name" looked like when its order
+    /// was last settled, by group id. Views don't read it, so it isn't tracked.
+    var groupSortBaselines: [UUID: WorkspaceGroupSortBaseline] = [:]
+    /// Fork: member order of those groups at the start of a reorder by hand.
+    var manualReorderStartOrders: [UUID: [UUID]] = [:]
+    var manualReorderDepth = 0
+
     private let observation = WorkspacesModelObservation()
 
     private var storedTabs: [Tab] = [] {
@@ -81,6 +88,7 @@ public final class WorkspacesModel<Tab: WorkspaceTabRepresenting>: Observable {
                 newValue.map { ($0.id, $0) },
                 uniquingKeysWith: { first, _ in first }
             )
+            forgetSortBaselines(ofWorkspacesNotIn: tabsById) // Fork: sorted groups
             host?.workspaceTabsWillChange(to: newValue)
         }
     }
@@ -91,6 +99,7 @@ public final class WorkspacesModel<Tab: WorkspaceTabRepresenting>: Observable {
                 newValue.map { ($0.anchorWorkspaceId, $0.name) },
                 uniquingKeysWith: { first, _ in first }
             )
+            forgetSortBaselines(ofGroupsNotKeptSortedIn: newValue) // Fork: sorted groups
             host?.workspaceGroupsWillChange(to: newValue)
         }
     }
