@@ -167,14 +167,17 @@ extension SavedSidebarGroup {
 private extension SessionTerminalPanelSnapshot {
     /// Takes the agent, or another command to resume, from the terminal's
     /// earlier copy if the capture found none.
+    ///
+    /// A managed binding names an agent session too. Taking the copy's agent
+    /// beside it would give one terminal two sessions.
     mutating func keepAgentIfMissing(from saved: SessionTerminalPanelSnapshot) {
         let savedHasAgent = saved.agent != nil || saved.resumeBinding != nil
             || saved.managedAgentResumeBinding != nil || saved.claudeBackgroundViewer != nil
-        guard agent == nil, resumeBinding == nil, savedHasAgent else { return }
+        guard agent == nil, resumeBinding == nil, managedAgentResumeBinding == nil, savedHasAgent else { return }
         agent = saved.agent
         hibernation = saved.hibernation
         resumeBinding = saved.resumeBinding
-        managedAgentResumeBinding = managedAgentResumeBinding ?? saved.managedAgentResumeBinding
+        managedAgentResumeBinding = saved.managedAgentResumeBinding
         // Read from the running process, so one that was found is current.
         claudeBackgroundViewer = claudeBackgroundViewer ?? saved.claudeBackgroundViewer
         wasAgentRunning = saved.wasAgentRunning

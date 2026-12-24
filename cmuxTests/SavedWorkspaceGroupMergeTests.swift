@@ -421,7 +421,9 @@ import Testing
 
         let terminal = try #require(merged?.snapshot.tabManager.workspaces[0].panels[0].terminal)
         #expect(terminal.managedAgentResumeBinding == binding)
-        #expect(terminal.agent?.sessionId == "saved-session")
+        // The copy's agent is another session, and one terminal resumes only one.
+        #expect(terminal.agent == nil)
+        #expect(terminal.resumeBinding == nil)
     }
 
     @Test func staleCaptureWithAnAgentIsSavedAsItIs() throws {
