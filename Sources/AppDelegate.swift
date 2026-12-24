@@ -1338,6 +1338,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     private(set) lazy var savedWorkspaceGroupCloseFlow = SavedWorkspaceGroupCloseFlow(
         controller: savedWorkspaceGroupController, prompts: SavedWorkspaceGroupDialogs()
     )
+    /// Fork: the messages of saving a group without closing it.
+    private(set) lazy var savedWorkspaceGroupSaveFlow = SavedWorkspaceGroupSaveFlow(
+        controller: savedWorkspaceGroupController, prompts: SavedWorkspaceGroupDialogs()
+    )
     /// Fork: the Open Saved Workspace Group window.
     private(set) lazy var savedWorkspaceGroupPicker = SavedWorkspaceGroupPickerWindowController(
         controller: savedWorkspaceGroupController, prompts: SavedWorkspaceGroupDialogs()

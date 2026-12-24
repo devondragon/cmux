@@ -60,7 +60,7 @@ final class SavedWorkspaceGroupController {
         let capture = saver.capture(of: group, in: manager, resumeIndexes: resumeIndexes)
         // It has scrollback, so nothing is written only if that would empty the copy.
         guard let written = try await saver.queue.save(capture).value.get() else {
-            throw SavedWorkspaceGroupError.nothingToSave
+            throw SavedWorkspaceGroupError.groupIsEmpty
         }
         if let index = manager.workspaceGroups.firstIndex(where: { $0.id == groupId }) {
             manager.workspaceGroups[index].ignoresSavedCopy = false

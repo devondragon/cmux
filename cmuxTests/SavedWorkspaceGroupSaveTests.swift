@@ -43,6 +43,31 @@ final class SavedWorkspaceGroupSaveTests {
         case emptyOverACopy
     }
 
+    enum Failure: CaseIterable, Sendable {
+        case notFound, onlyRemote, emptyOverACopy, tooManyWorkspaces, tooManyTabs, damagedCopy, newerCopy, writeFails
+
+        var text: String {
+            switch self {
+            case .notFound:
+                "This group is no longer in the window."
+            case .onlyRemote:
+                "None of this group's workspaces can be saved."
+            case .emptyOverACopy:
+                "This group has no open workspaces, so its earlier saved copy was kept."
+            case .tooManyWorkspaces:
+                "A saved group can't have more than 128 workspaces, and this one would. Move some workspaces out of the group, then try again."
+            case .tooManyTabs:
+                "A workspace in a saved group can't have more than 512 tabs, and one in this group does. Close some of its tabs or move them to another workspace, then try again."
+            case .damagedCopy, .newerCopy:
+                "An earlier saved copy of this group can't be read. Choose File > Open Saved Workspace Group, delete the copy that can't be read, then try again."
+            case .writeFails:
+                "Check that your disk isn't full, then try again.\n\n"
+            }
+        }
+    }
+
+    private static let busyText = "The group is being saved, opened or closed right now. Try again in a moment."
+
     private let folder = FileManager.default.temporaryDirectory
         .appendingPathComponent("cmux-saved-group-save-\(UUID().uuidString)", isDirectory: true)
     private let host = StubSavedWorkspaceGroupHost()
@@ -69,6 +94,10 @@ final class SavedWorkspaceGroupSaveTests {
         let busyPanel = try #require(b.focusedPanelId)
         b.updatePanelShellActivityState(panelId: busyPanel, state: .commandRunning)
         b.setAgentLifecycle(key: "codex", panelId: busyPanel, lifecycle: .running)
+        manager.setWorkspaceGroupColor(groupId: id, hex: "#112233")
+        manager.setWorkspaceGroupIcon(groupId: id, symbol: "star.fill")
+        manager.setWorkspaceGroupPinned(groupId: id, isPinned: true)
+        manager.workspaceGroups[0].keepsSortedByName = true
         let (tabs, groups, selected) = (manager.tabs.map(\.id), manager.workspaceGroups, manager.selectedTabId)
         let panels = manager.tabs.map { $0.savedGroupPanelIds }
 
@@ -80,6 +109,11 @@ final class SavedWorkspaceGroupSaveTests {
         let saved = try await store.load(id: id)
         #expect(saved.name == "Group")
         #expect(saved.workspaceCount == 2)
+        let group = try #require(saved.snapshot.tabManager.workspaceGroups?.first)
+        #expect(group.customColor == "#112233")
+        #expect(group.iconSymbol == "star.fill")
+        #expect(group.isPinned == true)
+        #expect(group.keepsSortedByName == true)
         #expect(!saved.closedItsWindow)
         #expect(saved.snapshot.frame == nil)
         #expect(saved.savedAt.timeIntervalSinceNow > -60)
@@ -122,7 +156,7 @@ final class SavedWorkspaceGroupSaveTests {
 
         let error = await saveError(id, in: manager)
 
-        #expect(error.map { "\($0)" } == "nothingToSave")
+        #expect(error.map { "\($0)" } == (kind == .emptyOverACopy ? "groupIsEmpty" : "nothingToSave"))
         #expect(bytes(id) == before)
         #expect(manager.workspaceGroups.map(\.ignoresSavedCopy) == [kind == .emptyOverACopy])
         #expect(!controller.isSaved(groupId: id, in: manager))
@@ -221,6 +255,36 @@ final class SavedWorkspaceGroupSaveTests {
         // The next attempt works.
         _ = try await controller.save(groupId: id, in: manager)
         #expect(try await savedNames(id) == ["Renamed"])
+    }
+
+    @Test(arguments: ["damaged", #"{"formatVersion": 99}"#], [false, true])
+    func copyThatCannotBeReadIsNotReplaced(contents: String, ignoresCopy: Bool) async throws {
+        let (manager, id) = try makeGroup(["A"])
+        try writeCopy(contents, of: id)
+        manager.workspaceGroups[0].ignoresSavedCopy = ignoresCopy
+
+        guard case .storage(let error) = await saveError(id, in: manager) else {
+            Issue.record("Expected a storage error")
+            return
+        }
+
+        #expect(error == (contents == "damaged" ? .unreadable(id) : .newerFormat(id)))
+        #expect(bytes(id) == Data(contents.utf8))
+        #expect(manager.workspaceGroups.map(\.ignoresSavedCopy) == [ignoresCopy])
+    }
+
+    @Test(arguments: [false, true])
+    func copyThatWasDeletedOnDiskIsWrittenAgain(ignoresCopy: Bool) async throws {
+        let (manager, id) = try makeGroup(["A"])
+        try await saveCopy(of: id, in: manager)
+        manager.workspaceGroups[0].ignoresSavedCopy = ignoresCopy
+        try FileManager.default.removeItem(at: file(id))
+
+        let result = try await controller.save(groupId: id, in: manager)
+
+        #expect(result.savedWorkspaceCount == 1)
+        #expect(try await savedNames(id) == ["A"])
+        #expect(controller.isSaved(groupId: id, in: manager))
     }
 
     /// The menus do not offer this, but the CLI does.
@@ -443,19 +507,105 @@ final class SavedWorkspaceGroupSaveTests {
         #expect(controller.isSaved(groupId: id, in: manager))
     }
 
-    @Test func successNeedsNoMessageAndAFailureDoes() async throws {
+    @Test func successNeedsNoMessage() async throws {
         let (manager, id) = try makeGroup(["A"])
-        let prompts = MessageRecorder()
-        let flow = SavedWorkspaceGroupSaveFlow(controller: controller, prompts: prompts)
 
-        await flow.run(groupId: id, in: manager, window: nil)
-        #expect(prompts.messages.isEmpty)
+        #expect(await messages(saving: id, in: manager).isEmpty)
+        #expect(controller.isSaved(groupId: id, in: manager))
+    }
 
-        makeRemote(try workspace("A", in: manager))
-        await flow.run(groupId: id, in: manager, window: nil)
-        #expect(prompts.messages == [
-            SavedWorkspaceGroupMessage(closeError: SavedWorkspaceGroupError.nothingToSave),
+    /// Nothing closes here, so no text may say that something did or did not.
+    @Test(arguments: Failure.allCases)
+    func failureSaysWhatHappened(_ failure: Failure) async throws {
+        let (manager, groupId) = try makeGroup(["A"])
+        var id = groupId
+        let member = try workspace("A", in: manager)
+        let extra = (0..<512).map { _ in UUID() }
+        defer { for panelId in extra { member.panels[panelId] = nil } }
+        switch failure {
+        case .notFound:
+            id = UUID()
+        case .onlyRemote:
+            makeRemote(member)
+        case .emptyOverACopy:
+            try await saveCopy(of: id, in: manager)
+            manager.workspaceGroups[0].ignoresSavedCopy = true
+            try closeLastWorkspace(of: id, in: manager)
+        case .tooManyWorkspaces:
+            try await saveCopy(of: id, in: manager, neverOpened: (1...128).map { "\($0)" })
+        case .tooManyTabs:
+            let panel = try #require(member.panels.values.first)
+            for panelId in extra { member.panels[panelId] = panel }
+        case .damagedCopy:
+            try writeCopy("damaged", of: id)
+        case .newerCopy:
+            try writeCopy(#"{"formatVersion": 99}"#, of: id)
+        case .writeFails:
+            host.failingSave = 1
+        }
+
+        let messages = await messages(saving: id, in: manager)
+
+        #expect(messages.map(\.title) == ["The group wasn't saved"])
+        let text = try #require(messages.first?.text)
+        #expect(!text.contains("closed"))
+        if failure == .writeFails {
+            // The system's reason comes last.
+            #expect(text.hasPrefix(failure.text) && text.count > failure.text.count)
+        } else {
+            #expect(text == failure.text)
+        }
+    }
+
+    @Test func closeAndSaveDuringASaveSaysWhyNothingHappens() async throws {
+        let (manager, id) = try makeGroup(["A"])
+        let (saves, closes) = (MessageRecorder(), MessageRecorder())
+        let save = SavedWorkspaceGroupSaveFlow(controller: controller, prompts: saves)
+        let close = SavedWorkspaceGroupCloseFlow(controller: controller, prompts: closes)
+        host.whileSaving = {
+            await close.run(groupId: id, in: manager, window: nil)
+            // A second click on the command that runs.
+            await save.run(groupId: id, in: manager, window: nil)
+        }
+
+        await save.run(groupId: id, in: manager, window: nil)
+        await host.saveInterruption?.value
+
+        #expect(closes.messages == [
+            SavedWorkspaceGroupMessage(title: "The group didn't close", text: Self.busyText),
         ])
+        #expect(saves.messages.isEmpty)
+        #expect(controller.isSaved(groupId: id, in: manager))
+        // The first save let go of the group.
+        makeRemote(try workspace("A", in: manager))
+        await save.run(groupId: id, in: manager, window: nil)
+        #expect(saves.messages.count == 1)
+    }
+
+    @Test func saveDuringACloseAndSaveSaysWhyNothingHappens() async throws {
+        let (manager, id) = try makeGroup(["A"])
+        let (saves, closes) = (MessageRecorder(), MessageRecorder())
+        let save = SavedWorkspaceGroupSaveFlow(controller: controller, prompts: saves)
+        let close = SavedWorkspaceGroupCloseFlow(controller: controller, prompts: closes)
+        host.whileSaving = {
+            await save.run(groupId: id, in: manager, window: nil)
+            await close.run(groupId: id, in: manager, window: nil)
+        }
+
+        await close.run(groupId: id, in: manager, window: nil)
+        await host.saveInterruption?.value
+
+        #expect(saves.messages == [
+            SavedWorkspaceGroupMessage(title: "The group wasn't saved", text: Self.busyText),
+        ])
+        #expect(closes.messages.isEmpty)
+        #expect(manager.workspaceGroups.isEmpty)
+    }
+
+    @Test func openAndDeleteSayThatTheGroupIsBusy() {
+        let error = SavedWorkspaceGroupError.alreadyInProgress
+        #expect(SavedWorkspaceGroupMessage(openError: error).text == Self.busyText)
+        #expect(SavedWorkspaceGroupMessage(deleteError: error).text == Self.busyText)
     }
 
     // MARK: Entries
@@ -731,7 +881,22 @@ final class SavedWorkspaceGroupSaveTests {
         try await store.load(id: id).snapshot.tabManager.workspaces.first?.panels.first?.terminal
     }
 
-    private func bytes(_ id: UUID) -> Data? {
-        try? Data(contentsOf: folder.appendingPathComponent("\(id.uuidString).json"))
+    private func file(_ id: UUID) -> URL { folder.appendingPathComponent("\(id.uuidString).json") }
+
+    private func bytes(_ id: UUID) -> Data? { try? Data(contentsOf: file(id)) }
+
+    /// Puts a file with these contents where the group's copy belongs.
+    private func writeCopy(_ contents: String, of id: UUID) throws {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data(contents.utf8).write(to: file(id))
+        controller.saver.didWriteCopy(of: id)
+    }
+
+    /// Saves the group as the menus do.
+    private func messages(saving id: UUID, in manager: TabManager) async -> [SavedWorkspaceGroupMessage] {
+        let prompts = MessageRecorder()
+        await SavedWorkspaceGroupSaveFlow(controller: controller, prompts: prompts)
+            .run(groupId: id, in: manager, window: nil)
+        return prompts.messages
     }
 }

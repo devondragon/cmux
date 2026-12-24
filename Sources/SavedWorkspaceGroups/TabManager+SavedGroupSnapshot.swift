@@ -26,34 +26,41 @@ extension TabManager {
                 surfaceResumeBindingIndex: resumeIndexes.surfaceResumeBindingIndex
             )
         } + keptWorkspaces
+        return SessionTabManagerSnapshot(
+            selectedWorkspaceIndex: members.firstIndex { $0.id == selectedTabId },
+            workspaces: workspaces,
+            workspaceGroups: [savedGroupDetails(of: group, savedWith: workspaces)]
+        )
+    }
+
+    /// Captures the group itself: its name, look, settings and header.
+    ///
+    /// - Parameter workspaces: The workspaces that are saved with the group.
+    func savedGroupDetails(
+        of group: WorkspaceGroup, savedWith workspaces: [SessionWorkspaceSnapshot]
+    ) -> SessionWorkspaceGroupSnapshot {
         // An open header that cannot be saved can still be in the earlier copy.
         let anchor = tabs.first { $0.id == group.liveAnchorWorkspaceId }
         let anchorIndex = anchor.flatMap { anchor in workspaces.firstIndex { $0.stableId == anchor.stableId } }
         // Opening gives the group another anchor then, which is the user's own workspace.
         let losesAnchor = anchorIndex == nil && !workspaces.isEmpty
-        return SessionTabManagerSnapshot(
-            selectedWorkspaceIndex: members.firstIndex { $0.id == selectedTabId },
-            workspaces: workspaces,
-            workspaceGroups: [
-                SessionWorkspaceGroupSnapshot(
-                    id: group.id,
-                    name: group.name,
-                    isCollapsed: group.isCollapsed,
-                    // A kept workspace can have another id than the open one.
-                    anchorWorkspaceId: losesAnchor
-                        ? nil : anchorIndex.flatMap { workspaces[$0].workspaceId } ?? group.anchorWorkspaceId,
-                    anchorMemberIndex: anchorIndex,
-                    anchorIsEmpty: workspaces.isEmpty ? true : nil,
-                    isPinned: group.isPinned,
-                    customColor: group.customColor,
-                    iconSymbol: group.iconSymbol,
-                    externalID: group.externalID,
-                    anchorWorkspaceProvenance: losesAnchor
-                        ? WorkspaceGroupAnchorProvenance.user.rawValue
-                        : group.anchorWorkspaceProvenance.rawValue,
-                    keepsSortedByName: group.keepsSortedByName ? true : nil
-                ),
-            ]
+        return SessionWorkspaceGroupSnapshot(
+            id: group.id,
+            name: group.name,
+            isCollapsed: group.isCollapsed,
+            // A kept workspace can have another id than the open one.
+            anchorWorkspaceId: losesAnchor
+                ? nil : anchorIndex.flatMap { workspaces[$0].workspaceId } ?? group.anchorWorkspaceId,
+            anchorMemberIndex: anchorIndex,
+            anchorIsEmpty: workspaces.isEmpty ? true : nil,
+            isPinned: group.isPinned,
+            customColor: group.customColor,
+            iconSymbol: group.iconSymbol,
+            externalID: group.externalID,
+            anchorWorkspaceProvenance: losesAnchor
+                ? WorkspaceGroupAnchorProvenance.user.rawValue
+                : group.anchorWorkspaceProvenance.rawValue,
+            keepsSortedByName: group.keepsSortedByName ? true : nil
         )
     }
 }

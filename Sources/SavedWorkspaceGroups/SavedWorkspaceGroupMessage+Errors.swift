@@ -2,17 +2,68 @@ import CmuxWorkspaces
 import Foundation
 
 extension SavedWorkspaceGroupMessage {
-    /// Explains why a group did not close, or returns `nil` when there is nothing to tell the user.
+    /// Explains why Save Group saved nothing.
+    init(saveError error: any Error) {
+        title = String(localized: "savedWorkspaceGroups.save.error.title", defaultValue: "The group wasn't saved")
+        switch error as? SavedWorkspaceGroupError {
+        case .alreadyInProgress:
+            text = Self.inProgressText
+        case .groupNotFound:
+            text = String(
+                localized: "savedWorkspaceGroups.save.error.notFound",
+                defaultValue: "This group is no longer in the window."
+            )
+        case .nothingToSave:
+            text = String(
+                localized: "savedWorkspaceGroups.save.error.nothingToSave",
+                defaultValue: "None of this group's workspaces can be saved."
+            )
+        case .groupIsEmpty:
+            text = String(
+                localized: "savedWorkspaceGroups.save.error.empty",
+                defaultValue: "This group has no open workspaces, so its earlier saved copy was kept."
+            )
+        case .tooManyWorkspaces(let limit):
+            let limit = limit.formatted()
+            text = String(
+                localized: "savedWorkspaceGroups.save.error.tooMany",
+                defaultValue: "A saved group can't have more than \(limit) workspaces, and this one would. Move some workspaces out of the group, then try again."
+            )
+        case .tooManyTabs(let limit):
+            let limit = limit.formatted()
+            text = String(
+                localized: "savedWorkspaceGroups.save.error.tooManyTabs",
+                defaultValue: "A workspace in a saved group can't have more than \(limit) tabs, and one in this group does. Close some of its tabs or move them to another workspace, then try again."
+            )
+        case .storage(.unreadable), .storage(.newerFormat):
+            text = String(
+                localized: "savedWorkspaceGroups.save.error.earlierCopy",
+                defaultValue: "An earlier saved copy of this group can't be read. Choose File > Open Saved Workspace Group, delete the copy that can't be read, then try again."
+            )
+        // Saving throws neither of the first two.
+        case .needsConfirmation, .changedWhileSaving,
+             .storage(.notFound), .storage(.changed), .storage(.writeFailed), .storage(.listFailed), nil:
+            let reason = Self.reason(for: error)
+            text = String(
+                localized: "savedWorkspaceGroups.save.error.write",
+                defaultValue: "Check that your disk isn't full, then try again.\n\n\(reason)"
+            )
+        }
+    }
+
+    /// Explains why a group did not close, or returns `nil` when the caller has to ask first.
     init?(closeError error: any Error) {
         switch error as? SavedWorkspaceGroupError {
-        case .alreadyInProgress, .needsConfirmation:
+        case .needsConfirmation:
             return nil
+        case .alreadyInProgress:
+            text = Self.inProgressText
         case .groupNotFound:
             text = String(
                 localized: "savedWorkspaceGroups.close.error.notFound",
                 defaultValue: "This group is no longer in the window. Nothing was closed."
             )
-        case .nothingToSave:
+        case .nothingToSave, .groupIsEmpty:
             text = String(
                 localized: "savedWorkspaceGroups.close.error.nothingToSave",
                 defaultValue: "None of this group's workspaces can be saved, so nothing was closed. To close the group without saving it, right-click it in the sidebar and choose Delete Group."
@@ -110,10 +161,11 @@ extension SavedWorkspaceGroupMessage {
         )
     }
 
-    private static var inProgressText: String {
+    /// Also the socket's text.
+    static var inProgressText: String {
         String(
-            localized: "savedWorkspaceGroups.error.inProgress",
-            defaultValue: "The group is being closed or opened right now. Try again in a moment."
+            localized: "savedWorkspaceGroups.error.busy",
+            defaultValue: "The group is being saved, opened or closed right now. Try again in a moment."
         )
     }
 

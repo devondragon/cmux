@@ -218,9 +218,8 @@ final class SavedWorkspaceGroupSaver {
             keeping: [],
             resumeIndexes: resumeIndexes
         )
-        var details = window.tabManager.workspaceGroups?.first
-            ?? SessionWorkspaceGroupSnapshot(id: group.id, name: group.name, isCollapsed: group.isCollapsed)
-        // The snapshot drops this with a header that cannot be saved, but the copy can still have that one.
+        var details = manager.savedGroupDetails(of: group, savedWith: window.tabManager.workspaces)
+        // The details drop this with a header that cannot be saved, but the copy can still have that one.
         details.anchorWorkspaceProvenance = group.anchorWorkspaceProvenance.rawValue
         return capture(
             of: details, in: window, owner: manager,

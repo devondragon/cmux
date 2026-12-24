@@ -37,7 +37,7 @@ extension SavedWorkspaceGroupSocketHandler {
                 ),
                 data: nil
             )
-        case .nothingToSave:
+        case .nothingToSave, .groupIsEmpty:
             return .err(
                 code: "nothing_to_save",
                 message: String(
@@ -150,10 +150,7 @@ extension SavedWorkspaceGroupSocketHandler {
     private var inProgress: ControlCallResult {
         .err(
             code: "in_progress",
-            message: String(
-                localized: "savedWorkspaceGroups.error.inProgress",
-                defaultValue: "The group is being closed or opened right now. Try again in a moment."
-            ),
+            message: SavedWorkspaceGroupMessage.inProgressText,
             data: nil
         )
     }

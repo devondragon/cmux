@@ -14,10 +14,7 @@ extension AppDelegate {
     /// Saves an open group without closing it, and says which workspaces cannot be saved.
     func saveWorkspaceGroup(groupId: UUID, in manager: TabManager) {
         let window = windowId(for: manager).flatMap { windowForMainWindowId($0) }
-        let flow = SavedWorkspaceGroupSaveFlow(
-            controller: savedWorkspaceGroupController, prompts: SavedWorkspaceGroupDialogs()
-        )
-        Task { await flow.run(groupId: groupId, in: manager, window: window) }
+        Task { await savedWorkspaceGroupSaveFlow.run(groupId: groupId, in: manager, window: window) }
     }
 
     /// Whether ``saveSelectedWorkspaceGroup(preferredWindow:)`` has a group to save.
