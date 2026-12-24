@@ -36,14 +36,14 @@ final class SavedWorkspaceGroupPickerModel {
         controller: SavedWorkspaceGroupController,
         prompts: any SavedWorkspaceGroupPrompting,
         now: @escaping () -> Date = { Date() },
-        calendar: Calendar = .current,
-        locale: Locale = .current
+        calendar: @escaping () -> Calendar = { .current },
+        locale: @escaping () -> Locale = { .current }
     ) {
         self.controller = controller
         self.prompts = prompts
         self.now = now
-        self.calendar = calendar
-        self.locale = locale
+        self.calendar = calendar()
+        self.locale = locale()
     }
 
     var canOpen: Bool {

@@ -48,6 +48,43 @@ import Testing
         #expect(row.workspaces?.map(\.name) == [expected ?? "Workspace", "API"])
     }
 
+    /// The app cleans terminal titles, but shows page titles and renamed tabs as they are.
+    @Test(arguments: [
+        (.browser, nil, "\u{2068}Inbox\u{2069} - Mail", nil, "\u{2068}Inbox\u{2069} - Mail"),
+        (.browser, nil, Self.longTitle, nil, Self.longTitle),
+        (.terminal, Self.longTitle, "zsh", nil, Self.longTitle),
+        (.terminal, nil, Self.longTitle, nil, String(Self.longTitle.prefix(255)) + "…"),
+        // The saved workspace title can't be shown, but the tab's can.
+        (.browser, nil, "Docs", "\u{2068}Old", "Docs"),
+        (.terminal, "Build", "zsh", "\u{1b}[31m", "Build"),
+        (.terminal, nil, "zsh", "\u{1b}[31m", "zsh"),
+        (.terminal, nil, "\u{1b}[31m", nil, "Workspace"),
+    ] as [(PanelType, String?, String, String?, String)])
+    func workspaceNameFollowsTheFocusedTab(
+        type: PanelType, renamed: String?, title: String, process: String?, expected: String
+    ) async throws {
+        let (_, row) = try await list { group in
+            var workspace = group.snapshot.tabManager.workspaces[1]
+            workspace.customTitle = nil
+            workspace.processTitle = process ?? renamed ?? title
+            workspace.focusedPanelId = workspace.panels[2].id
+            workspace.panels[2].type = type
+            workspace.panels[2].customTitle = renamed
+            workspace.panels[2].title = renamed ?? title
+            group.snapshot.tabManager.workspaces[1] = workspace
+        }
+
+        #expect(row.workspaces?.last?.name == expected)
+    }
+
+    /// Without the string catalog this would say "1 tabs".
+    @MainActor
+    @Test(arguments: [(1, "1 tab"), (5, "5 tabs")])
+    func tabCountHasPluralForms(count: Int, expected: String) {
+        let view = SavedWorkspaceGroupPickerWorkspaceView(workspace: .init(id: 0, name: "Docs", tabCount: count))
+        #expect(view.tabCountText == expected)
+    }
+
     @Test func countIsTheNumberOfListedWorkspaces() async throws {
         let (_, row) = try await list { $0.workspaceCount = 7 }
         #expect(row.workspaceCount == 2)
@@ -156,6 +193,8 @@ import Testing
     }
 
     // MARK: Fixtures
+
+    private static let longTitle = String(repeating: "Page ", count: 60) + "end"
 
     private func closedText(
         _ saved: String, now: String, zone: String = "GMT", locale: Locale = Locale(identifier: "en_US")

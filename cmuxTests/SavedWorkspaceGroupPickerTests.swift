@@ -216,6 +216,32 @@ final class SavedWorkspaceGroupPickerTests {
         #expect(model.selection == [older])
     }
 
+    @Test func everyReloadReadsTheDateTimeZoneAndLocale() async throws {
+        let savedAt = Date(timeIntervalSince1970: 1_797_972_300) // December 22, 2026, 20:45 GMT
+        _ = try await save("Group", savedAt: savedAt)
+        var now = savedAt.addingTimeInterval(60)
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .gmt
+        var locale = Locale(identifier: "en_US")
+        let model = SavedWorkspaceGroupPickerModel(
+            controller: controller, prompts: prompts, now: { now }, calendar: { calendar }, locale: { locale }
+        )
+        func closedText() async -> String? {
+            await model.reload()
+            return model.rows.first?.closedText?.replacingOccurrences(of: "\u{202F}", with: " ")
+        }
+        #expect(await closedText() == "Closed today at 8:45 PM")
+
+        now = savedAt.addingTimeInterval(24 * 60 * 60)
+        #expect(await closedText() == "Closed yesterday at 8:45 PM")
+
+        calendar.timeZone = try #require(TimeZone(identifier: "America/New_York"))
+        #expect(await closedText() == "Closed yesterday at 3:45 PM")
+
+        locale = Locale(identifier: "en_GB")
+        #expect(await closedText() == "Closed yesterday at 15:45")
+    }
+
     @Test func groupsStartCollapsedAndStayExpandedThroughAReload() async throws {
         let older = try await save("Older", daysAgo: 3)
         let newer = try await save("Newer", daysAgo: 1)
@@ -793,8 +819,11 @@ final class SavedWorkspaceGroupPickerTests {
         #expect(host.openedWindows.map { $0.tabManager.workspaceGroups?.map(\.id) } == [[older]])
     }
 
-    /// "Closed today" is wrong after midnight.
-    @Test func openPickerReloadsWhenTheDayChanges() async throws {
+    /// The closing times depend on the day, the time zone and the 12 or 24 hour setting.
+    @Test(arguments: [
+        .NSCalendarDayChanged, .NSSystemTimeZoneDidChange, NSLocale.currentLocaleDidChangeNotification,
+    ] as [Notification.Name])
+    func openPickerReloadsWhenItsTimesChange(notification: Notification.Name) async throws {
         let older = try await save("Older", daysAgo: 3)
         let picker = SavedWorkspaceGroupPickerWindowController(controller: controller, prompts: prompts)
         await picker.show(target: nil).value
@@ -803,7 +832,7 @@ final class SavedWorkspaceGroupPickerTests {
         let newer = try await save("Newer", daysAgo: 1)
 
         #expect(await eventually {
-            NotificationCenter.default.post(name: .NSCalendarDayChanged, object: nil)
+            NotificationCenter.default.post(name: notification, object: nil)
             return picker.model?.rows.map(\.id) == [newer, older]
         })
     }
@@ -925,7 +954,7 @@ final class SavedWorkspaceGroupPickerTests {
         calendar.timeZone = .gmt
         return SavedWorkspaceGroupPickerModel(
             controller: controller, prompts: prompts,
-            now: { now }, calendar: calendar, locale: Locale(identifier: "en_US")
+            now: { now }, calendar: { calendar }, locale: { Locale(identifier: "en_US") }
         )
     }
 
