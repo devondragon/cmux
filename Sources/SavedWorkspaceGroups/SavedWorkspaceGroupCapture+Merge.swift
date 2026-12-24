@@ -77,11 +77,21 @@ extension SavedWorkspaceGroupCapture {
             uniquingKeysWith: { first, _ in first }
         )
         return workspaces.map { workspace in
-            guard let saved = workspace.stableId.flatMap({ earlierById[$0] }) else { return workspace }
+            guard let stableId = workspace.stableId, let saved = earlierById[stableId] else { return workspace }
+            // Pane and Dock tabs can share ids, and so can tabs of two workspaces.
+            func isRunning(_ panelId: UUID, isInDock: Bool) -> Bool {
+                !tabsNotRunning.contains(
+                    SavedWorkspaceGroupTab(workspaceStableId: stableId, isInDock: isInDock, panelId: panelId)
+                )
+            }
             var filled = workspace
-            filled.panels = terminals(in: workspace.panels, fillingGapsFrom: saved.panels)
+            filled.panels = terminals(in: workspace.panels, fillingGapsFrom: saved.panels) {
+                isRunning($0, isInDock: false)
+            }
             if let dock = workspace.dock, let savedDock = saved.dock {
-                filled.dock?.panels = terminals(in: dock.panels, fillingGapsFrom: savedDock.panels)
+                filled.dock?.panels = terminals(in: dock.panels, fillingGapsFrom: savedDock.panels) {
+                    isRunning($0, isInDock: true)
+                }
             }
             return filled
         }
@@ -90,7 +100,9 @@ extension SavedWorkspaceGroupCapture {
     /// Fills the terminals of one workspace, or of its Dock. A tab can get a new
     /// id when its group opens, but it keeps its stable id.
     private func terminals(
-        in panels: [SessionPanelSnapshot], fillingGapsFrom savedPanels: [SessionPanelSnapshot]
+        in panels: [SessionPanelSnapshot],
+        fillingGapsFrom savedPanels: [SessionPanelSnapshot],
+        isRunning: (UUID) -> Bool
     ) -> [SessionPanelSnapshot] {
         let savedByStableId = Dictionary(
             savedPanels.compactMap { panel in panel.stableSurfaceId.map { ($0, panel) } },
@@ -105,7 +117,7 @@ extension SavedWorkspaceGroupCapture {
             terminal.scrollback = hasScrollback
                 ? terminal.scrollback ?? saved.scrollback
                 : saved.scrollback ?? terminal.scrollback
-            if !hasFreshAgents { terminal.keepAgentIfMissing(from: saved) }
+            if !hasFreshAgents || !isRunning(panel.id) { terminal.keepAgentIfMissing(from: saved) }
             var filled = panel
             filled.terminal = terminal
             return filled

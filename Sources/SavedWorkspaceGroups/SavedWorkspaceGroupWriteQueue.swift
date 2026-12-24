@@ -5,7 +5,8 @@ import os
 /// Changes the copies of saved groups in the background, in order for each group.
 ///
 /// Work for one group runs in the order it was added, so an older save never
-/// lands after a newer one. Different groups do not wait for each other.
+/// lands after a newer one. There is no order between groups, but they share
+/// one store, which works on one file at a time. A slow write also delays the others.
 @MainActor
 final class SavedWorkspaceGroupWriteQueue {
     /// What a save wrote, or `nil` if there was nothing to write.

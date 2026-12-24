@@ -14,8 +14,9 @@ extension SavedWorkspaceGroupCapture {
     func digest() -> Data? {
         var contents = self
         contents.capturedAt = .distantPast
-        // A set is encoded in no fixed order, so its ids are added sorted.
+        // Sets are encoded in no fixed order, so their values are added sorted.
         contents.departedStableIds = []
+        contents.tabsNotRunning = []
         let encoded = try? SessionSnapshotCodingStack().run {
             let encoder = JSONEncoder()
             encoder.outputFormatting = .sortedKeys
@@ -24,8 +25,10 @@ extension SavedWorkspaceGroupCapture {
         guard let encoded else { return nil }
         var hash = SHA256()
         hash.update(data: encoded)
-        for id in departedStableIds.map(\.uuidString).sorted() {
-            hash.update(data: Data(id.utf8))
+        let departed = departedStableIds.map { "departed \($0)" }
+        let notRunning = tabsNotRunning.map { "not running \($0.workspaceStableId) \($0.isInDock) \($0.panelId)" }
+        for line in departed.sorted() + notRunning.sorted() {
+            hash.update(data: Data(line.utf8))
         }
         return Data(hash.finalize())
     }

@@ -492,6 +492,69 @@ import Testing
         #expect(terminal.resumeBinding == nil)
     }
 
+    /// A tab gets a process only when it is shown, so finding no command in it proves nothing.
+    @Test(arguments: ["tmux", "ssh"], [false, true])
+    func commandOfATabThatIsNotRunningIsKept(kind: String, inDock: Bool) throws {
+        let saved = SessionTerminalPanelSnapshot(resumeBinding: detectedBinding(kind))
+        var earlier = workspace("A", terminals: [inDock ? SessionTerminalPanelSnapshot() : saved])
+        if inDock { earlier.dock = dock([panel(saved)]) }
+        var now = earlier
+        now.customDescription = "changed"
+        now.panels[0].terminal = SessionTerminalPanelSnapshot()
+        now.dock?.panels[0].terminal = SessionTerminalPanelSnapshot()
+        let tab = try self.tab(in: now, isInDock: inDock)
+
+        let kept = try #require(try capture([now], notRunning: [tab]).merged(into: copy([earlier])))
+        let running = try #require(try capture([now]).merged(into: copy([earlier])))
+
+        #expect(resumeBinding(in: kept, isInDock: inDock) == saved.resumeBinding)
+        #expect(resumeBinding(in: running, isInDock: inDock) == nil)
+    }
+
+    /// All four tabs have the same id, so only the workspace and the Dock tell them apart.
+    @Test(arguments: [0, 1], [false, true])
+    func onlyTheTabThatIsNotRunningKeepsItsCommand(index: Int, inDock: Bool) throws {
+        let docked = panel(SessionTerminalPanelSnapshot(resumeBinding: detectedBinding("tmux")))
+        let earlier = ["A", "B"].map { name in
+            var workspace = workspace(name)
+            workspace.panels = [docked]
+            workspace.dock = dock([docked])
+            return workspace
+        }
+        let now = earlier.map { workspace in
+            var workspace = workspace
+            workspace.panels[0].terminal = SessionTerminalPanelSnapshot()
+            workspace.dock?.panels[0].terminal = SessionTerminalPanelSnapshot()
+            return workspace
+        }
+        let tab = try self.tab(in: now[index], isInDock: inDock)
+
+        let merged = try #require(try capture(now, notRunning: [tab]).merged(into: copy(earlier)))
+
+        for (other, isInDock) in [(0, false), (0, true), (1, false), (1, true)] {
+            let isKept = resumeBinding(in: merged, at: other, isInDock: isInDock) != nil
+            #expect(isKept == (other == index && isInDock == inDock))
+        }
+    }
+
+    /// Without this, a tab that starts would look like the capture before it, and
+    /// an unordered set would make every capture look new.
+    @Test func digestHasTheTabsThatAreNotRunningInAFixedOrder() throws {
+        let a = workspace("A")
+        let tabs = (0..<64).map { number in
+            SavedWorkspaceGroupTab(workspaceStableId: UUID(), isInDock: number.isMultiple(of: 2), panelId: UUID())
+        }
+        var reordered = Set<SavedWorkspaceGroupTab>(minimumCapacity: 1024)
+        tabs.reversed().forEach { reordered.insert($0) }
+        try #require(Array(Set(tabs)) != Array(reordered))
+
+        let digest = try #require(capture([a], notRunning: Set(tabs)).digest())
+
+        #expect(capture([a], notRunning: reordered).digest() == digest)
+        #expect(capture([a], notRunning: Set(tabs.dropLast())).digest() != digest)
+        #expect(capture([a]).digest() != digest)
+    }
+
     // MARK: Limits
 
     @Test func pastALimitThrows() throws {
@@ -628,6 +691,27 @@ import Testing
         )
     }
 
+    private func detectedBinding(_ kind: String) -> SurfaceResumeBindingSnapshot {
+        SurfaceResumeBindingSnapshot(
+            kind: kind, command: "true", source: "process-detected", autoResume: true, updatedAt: 1
+        )
+    }
+
+    /// The first tab of a workspace, or of its Dock.
+    private func tab(in workspace: SessionWorkspaceSnapshot, isInDock: Bool) throws -> SavedWorkspaceGroupTab {
+        let panels = isInDock ? workspace.dock?.panels : workspace.panels
+        return try SavedWorkspaceGroupTab(
+            workspaceStableId: #require(workspace.stableId), isInDock: isInDock, panelId: #require(panels?.first).id
+        )
+    }
+
+    private func resumeBinding(
+        in copy: SavedSidebarGroup, at index: Int = 0, isInDock: Bool
+    ) -> SurfaceResumeBindingSnapshot? {
+        let workspace = copy.snapshot.tabManager.workspaces[index]
+        return (isInDock ? workspace.dock?.panels : workspace.panels)?.first?.terminal?.resumeBinding
+    }
+
     /// A terminal with every value that describes an agent.
     private func agentTerminal() -> SessionTerminalPanelSnapshot {
         SessionTerminalPanelSnapshot(
@@ -682,7 +766,8 @@ import Testing
         _ workspaces: [SessionWorkspaceSnapshot],
         departed: [SessionWorkspaceSnapshot] = [],
         hasScrollback: Bool = false,
-        hasFreshAgents: Bool = true
+        hasFreshAgents: Bool = true,
+        notRunning: Set<SavedWorkspaceGroupTab> = []
     ) -> SavedWorkspaceGroupCapture {
         SavedWorkspaceGroupCapture(
             group: group(anchor: workspaces.first, at: workspaces.isEmpty ? nil : 0),
@@ -693,6 +778,7 @@ import Testing
             closesWindow: false,
             hasScrollback: hasScrollback,
             hasFreshAgents: hasFreshAgents,
+            tabsNotRunning: notRunning,
             replacesCopy: false,
             exceedsTabLimit: false,
             capturedAt: capturedAt

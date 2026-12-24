@@ -285,6 +285,71 @@ final class SavedWorkspaceGroupAutosaveTests {
         #expect(saved.last?.panels.compactMap(\.terminal?.agent?.sessionId) == ["saved-session"])
     }
 
+    /// No scan can find a command in a terminal that has not started.
+    @Test(arguments: ["tmux", "ssh"], [false, true])
+    func commandOfATabThatWasNeverShownStays(kind: String, inDock: Bool) async throws {
+        let (manager, id, terminal) = try await restoreTab(resuming: kind, inDock: inDock)
+        let saver = makeSaver()
+
+        for number in 1...5 {
+            try #require(manager.tabs.first { $0.groupId == id }).setCustomTitle("\(number)")
+            await capture(with: saver, session: session(resumeBindings: .empty))
+            #expect(try await names(id) == ["\(number)"])
+            #expect(try await resumeCommand(id, inDock: inDock) == "true")
+        }
+
+        #expect(!terminal.surface.hasLiveSurface)
+    }
+
+    /// The terminal has only an idle shell, as it has after the command ended.
+    @Test(.timeLimit(.minutes(1)), arguments: ["tmux", "ssh"], [false, true])
+    func commandLeavesOnceItsTerminalRunsWithoutIt(kind: String, inDock: Bool) async throws {
+        let (manager, id, terminal) = try await restoreTab(resuming: kind, inDock: inDock)
+        defer { manager.tabs.forEach { $0.teardownAllPanels() } }
+        let saver = makeSaver()
+        for _ in 1...4 { await capture(with: saver, session: session(resumeBindings: .empty)) }
+        #expect(try await resumeCommand(id, inDock: inDock) == "true")
+
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 640, height: 400), styleMask: [.titled], backing: .buffered,
+            defer: false
+        )
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        terminal.hostedView.frame = window.contentLayoutRect
+        window.contentView?.addSubview(terminal.hostedView)
+        await AppKitTestEventPump().startSurface(terminal.surface)
+        try #require(terminal.surface.hasLiveSurface)
+        for _ in 1...4 { await capture(with: saver, session: session(resumeBindings: .empty)) }
+
+        #expect(try await resumeCommand(id, inDock: inDock) == nil)
+    }
+
+    /// A window that is only kept for recovery can hold an old state of the same group.
+    @Test func sessionWindowOfNoOpenWindowIsNotSaved() async throws {
+        let (manager, id) = try await makeSavedGroup(["A"])
+        let saver = makeSaver()
+        var session = session()
+        var old = session.windows[0]
+        old.windowId = UUID()
+        old.tabManager.workspaces[1].customTitle = "Old"
+        session.windows.insert(old, at: 0)
+        session.windows[1].tabManager.workspaces[1].customTitle = "Current"
+
+        await capture(with: saver, session: session)
+
+        #expect(try await names(id) == ["Current"])
+
+        session.windows.removeLast()
+        old.tabManager.workspaces[1].customTitle = "Older"
+        old.windowId = nil
+        session.windows = [old]
+        await capture(with: saver, session: session)
+
+        #expect(try await names(id) == ["Current"])
+        #expect(saver.isSaved(id, in: manager))
+    }
+
     // MARK: Earlier versions
 
     @Test(arguments: [true, false])
@@ -325,18 +390,22 @@ final class SavedWorkspaceGroupAutosaveTests {
         #expect(try await names(id) == ["A", "Renamed"])
     }
 
-    @Test func reopenedWindowIgnoresOnlyTheCopiesThatExist() async throws {
+    /// An unsaved group that is open can be saved later, and only the open one may follow that copy.
+    @Test(arguments: [false, true])
+    func reopenedWindowIgnoresCopiesAndOpenGroups(isStillOpen: Bool) async throws {
         let (manager, id) = try await makeSavedGroup(["A"])
         let other = try addWorkspaces(["C"], to: manager)
         let unsaved = try #require(manager.createWorkspaceGroup(name: "Unsaved", childWorkspaceIds: other.map(\.id)))
+        let closed = session().windows[0]
+        if !isStillOpen { host.openManagers = [] }
         let saver = makeSaver()
 
-        let window = saver.preparingToReopenClosedWindow(session().windows[0])
+        let window = saver.preparingToReopenClosedWindow(closed)
 
         let flags = Dictionary(uniqueKeysWithValues: (window.tabManager.workspaceGroups ?? []).map {
             ($0.id, $0.ignoresSavedCopy)
         })
-        #expect(flags == [id: true, unsaved: nil])
+        #expect(flags == [id: true, unsaved: isStillOpen ? true : nil])
     }
 
     @Test func ignoringTheCopyOutlivesARelaunch() async throws {
@@ -539,7 +608,11 @@ final class SavedWorkspaceGroupAutosaveTests {
         })
         #expect(!saver.isSaved(id, in: restored))
         #expect(saver.isSaved(id, in: manager))
-        #expect(saver.presence.departed(from: id, openNow: []).isSuperset(of: members.map(\.stableId)))
+        // Only the end of the restore notes these. They are new, because the first window has the saved ones.
+        let restoredIds = Set(restored.tabs.filter { $0.groupId == id }.map(\.stableId))
+        #expect(restoredIds.count == 2)
+        #expect(restoredIds.isDisjoint(with: members.map(\.stableId)))
+        #expect(saver.presence.departed(from: id, openNow: []).isSuperset(of: restoredIds))
 
         // Recently Closed.
         let recordId = UUID()
@@ -554,7 +627,6 @@ final class SavedWorkspaceGroupAutosaveTests {
         #expect(reopened.workspaceGroups.first { $0.id == id }?.ignoresSavedCopy == true)
 
         // The autosave.
-        members[0].setCustomTitle("Renamed")
         let writes = AsyncStream.makeStream(of: UUID.self)
         let didWrite = saver.queue.didWrite
         saver.queue.didWrite = {
@@ -562,8 +634,18 @@ final class SavedWorkspaceGroupAutosaveTests {
             writes.continuation.yield($0)
         }
         defer { saver.queue.didWrite = didWrite }
-        app.sessionAutosaveCoordinator.run(source: "test")
+        // It writes nothing after an incomplete search for running agents, so it
+        // tries again, as the app does. The new name keeps it from being skipped as unchanged.
+        let autosaves = Task {
+            for attempt in 1... {
+                members[0].setCustomTitle("Renamed \(attempt)")
+                app.sessionAutosaveCoordinator.run(source: "test")
+                try await ContinuousClock().sleep(for: .seconds(1))
+            }
+        }
+        defer { autosaves.cancel() }
         for await written in writes.stream where written == id { break }
+        autosaves.cancel()
         #expect(await saver.queue.delete(id, revision: nil).value == nil)
     }
 
@@ -593,6 +675,7 @@ final class SavedWorkspaceGroupAutosaveTests {
             workspaceCustomizationStore: WorkspaceCustomizationStore(defaults: defaults),
             closeTabWarningDefaults: defaults
         )
+        manager.windowId = UUID()
         host.openManagers.append(manager)
         return manager
     }
@@ -634,13 +717,63 @@ final class SavedWorkspaceGroupAutosaveTests {
         try await store.save(copy)
     }
 
-    private func session() -> AppSessionSnapshot {
+    /// Restores a saved group with one tab that had this command, as a launch does.
+    ///
+    /// The command does not resume by itself. Otherwise the tab would start after
+    /// a moment without being shown, and type the command into a real shell.
+    private func restoreTab(
+        resuming kind: String, inDock: Bool
+    ) async throws -> (TabManager, UUID, TerminalPanel) {
+        let source = makeWindow()
+        let member = try #require(try addWorkspaces(["A"], to: source).first)
+        if inDock {
+            let dock = member.requiredDockSplitForTesting
+            let pane = try #require(dock.bonsplitController.allPaneIds.first)
+            _ = try #require(dock.newSurface(kind: .terminal, inPane: pane))
+        }
+        let id = try #require(source.createWorkspaceGroup(name: "Group", childWorkspaceIds: [member.id]))
+        try await saveCopy(of: id, in: source)
+        try await changeCopy(id) { copy in
+            let binding = SurfaceResumeBindingSnapshot(
+                kind: kind, command: "true", source: "process-detected", autoResume: false, updatedAt: 1
+            )
+            if inDock {
+                copy.snapshot.tabManager.workspaces[0].dock?.panels[0].terminal?.resumeBinding = binding
+            } else {
+                copy.snapshot.tabManager.workspaces[0].panels[0].terminal?.resumeBinding = binding
+            }
+        }
+        #expect(try await resumeCommand(id, inDock: inDock) == "true")
+        host.openManagers = []
+        source.tabs.forEach { $0.teardownAllPanels() }
+
+        let manager = makeWindow()
+        manager.restoreSessionSnapshot(try await store.load(id: id).snapshot.tabManager)
+        let restored = try #require(manager.tabs.first { $0.groupId == id })
+        let panels = inDock ? restored._dockSplit?.panels : restored.panels
+        let terminal = try #require(panels?.values.first as? TerminalPanel)
+        try #require(!terminal.surface.hasLiveSurface)
+        let bindings = inDock
+            ? restored._dockSplit?.surfaceResumeBindingsByPanelId : restored.surfaceResumeBindingsByPanelId
+        try #require(bindings?[terminal.id]?.command == "true")
+        return (manager, id, terminal)
+    }
+
+    private func resumeCommand(_ id: UUID, inDock: Bool) async throws -> String? {
+        let workspace = try #require(try await store.load(id: id).snapshot.tabManager.workspaces.first)
+        return (inDock ? workspace.dock?.panels : workspace.panels)?.first?.terminal?.resumeBinding?.command
+    }
+
+    private func session(resumeBindings: SurfaceResumeBindingIndex? = nil) -> AppSessionSnapshot {
         AppSessionSnapshot(
             version: SessionSnapshotSchema.currentVersion,
             createdAt: 1,
             windows: host.openManagers.map { manager in
                 var window = host.windowShell(for: manager, keepingFrame: true)
-                window.tabManager = manager.sessionSnapshot(includeScrollback: false)
+                window.windowId = manager.windowId
+                window.tabManager = manager.sessionSnapshot(
+                    includeScrollback: false, surfaceResumeBindingIndex: resumeBindings
+                )
                 return window
             }
         )
@@ -650,9 +783,10 @@ final class SavedWorkspaceGroupAutosaveTests {
     private func capture(
         with saver: SavedWorkspaceGroupSaver,
         source: SavedWorkspaceGroupCaptureSource? = .automatic,
-        hasFreshAgents: Bool = true
+        hasFreshAgents: Bool = true,
+        session: AppSessionSnapshot? = nil
     ) async {
-        saver.sessionWasCaptured(session(), source: source, hasFreshAgents: hasFreshAgents)
+        saver.sessionWasCaptured(session ?? self.session(), source: source, hasFreshAgents: hasFreshAgents)
         await finish(saver)
     }
 
@@ -673,6 +807,7 @@ final class SavedWorkspaceGroupAutosaveTests {
             closesWindow: false,
             hasScrollback: false,
             hasFreshAgents: true,
+            tabsNotRunning: [],
             replacesCopy: false,
             exceedsTabLimit: false,
             capturedAt: Date(timeIntervalSince1970: 1)

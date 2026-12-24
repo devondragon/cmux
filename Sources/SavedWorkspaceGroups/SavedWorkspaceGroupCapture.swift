@@ -23,6 +23,10 @@ struct SavedWorkspaceGroupCapture: Encodable, Sendable {
     var hasScrollback: Bool
     /// Whether running agents were searched for just before the capture.
     var hasFreshAgents: Bool
+    /// The tabs whose terminal is not running. A restored tab starts when its
+    /// turn comes or when it is shown, so until then, finding no agent or other
+    /// command in it does not mean that one ended.
+    var tabsNotRunning: Set<SavedWorkspaceGroupTab>
     /// Save Group on a group that ignores its copy: nothing of the copy is kept.
     /// If nothing was captured, a copy that has workspaces stays as it is.
     var replacesCopy: Bool

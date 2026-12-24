@@ -79,20 +79,21 @@ final class SavedWorkspaceGroupSaver {
     /// Call it right before the windows of the previous launch open.
     func preparingToRestorePreviousLaunch(_ session: AppSessionSnapshot) -> AppSessionSnapshot {
         noteOpenGroups()
-        let ids = Set(host.liveManagers().flatMap(\.workspaceGroups).map(\.id))
-            .union(presence.writtenSinceLaunch)
-            .union(queue.pendingIds)
+        let ids = openIds.union(presence.writtenSinceLaunch).union(queue.pendingIds)
         var prepared = session
         prepared.windows = session.windows.map { $0.ignoringSavedCopies(of: ids) }
         return prepared
     }
 
     /// Flags every group that has a copy, because the entry in Recently Closed
-    /// can be older than the copy.
+    /// can be older than the copy. Also flags groups that are open: once such a
+    /// group is saved, only the version that is open now follows the copy.
     func preparingToReopenClosedWindow(_ window: SessionWindowSnapshot) -> SessionWindowSnapshot {
         noteOpenGroups()
-        return window.ignoringSavedCopies(of: presence.savedIds.union(queue.pendingIds))
+        return window.ignoringSavedCopies(of: presence.savedIds.union(openIds).union(queue.pendingIds))
     }
+
+    private var openIds: Set<UUID> { Set(host.liveManagers().flatMap(\.workspaceGroups).map(\.id)) }
 
     // MARK: Captures
 
@@ -104,14 +105,17 @@ final class SavedWorkspaceGroupSaver {
         let managers = host.liveManagers()
         let capturedAt = Date()
         var takenIds: Set<UUID> = []
-        return session.windows.flatMap { window in
-            (window.tabManager.workspaceGroups ?? []).compactMap { group in
-                let owners = managers.filter { isSaved(group.id, in: $0) }
+        return session.windows.flatMap { window -> [SavedWorkspaceGroupCapture] in
+            // The session can also have a window that is only kept for recovery,
+            // with an old state of a group that is open in another one.
+            guard let windowId = window.windowId,
+                  let owner = managers.first(where: { $0.windowId == windowId }) else { return [] }
+            return (window.tabManager.workspaceGroups ?? []).compactMap { group in
                 // If two windows have the group, the first one is saved.
-                guard group.ignoresSavedCopy != true, !owners.isEmpty,
+                guard group.ignoresSavedCopy != true, isSaved(group.id, in: owner),
                       !groupsInProgress.contains(group.id), takenIds.insert(group.id).inserted else { return nil }
                 return capture(
-                    of: group, in: window, owners: owners, openIn: managers,
+                    of: group, in: window, owner: owner, openIn: managers,
                     source: source, hasFreshAgents: hasFreshAgents, capturedAt: capturedAt
                 )
             }
@@ -121,14 +125,14 @@ final class SavedWorkspaceGroupSaver {
     private func capture(
         of group: SessionWorkspaceGroupSnapshot,
         in window: SessionWindowSnapshot,
-        owners: [TabManager],
+        owner: TabManager,
         openIn managers: [TabManager],
         source: SavedWorkspaceGroupCaptureSource,
         hasFreshAgents: Bool,
         capturedAt: Date
     ) -> SavedWorkspaceGroupCapture {
         let savableById = Dictionary(
-            members(of: group.id, in: owners).filter(\.canBeSavedWithGroup).map { ($0.id, $0) },
+            members(of: group.id, in: [owner]).filter(\.canBeSavedWithGroup).map { ($0.id, $0) },
             uniquingKeysWith: { first, _ in first }
         )
         var savedWorkspaces: [Workspace] = []
@@ -159,12 +163,24 @@ final class SavedWorkspaceGroupSaver {
             closesWindow: source == .quit,
             hasScrollback: source == .quit,
             hasFreshAgents: hasFreshAgents,
+            tabsNotRunning: Set(savedWorkspaces.flatMap(tabsNotRunning)),
             replacesCopy: false,
             exceedsTabLimit: savedWorkspaces.contains {
                 $0.panels.count > tabLimit || ($0._dockSplit?.panels.count ?? 0) > tabLimit
             },
             capturedAt: capturedAt
         )
+    }
+
+    private func tabsNotRunning(in workspace: Workspace) -> [SavedWorkspaceGroupTab] {
+        [(false, workspace.panels), (true, workspace._dockSplit?.panels ?? [:])].flatMap { isInDock, panels in
+            panels.compactMap { id, panel in
+                guard let terminal = panel as? TerminalPanel, !terminal.surface.hasLiveSurface else { return nil }
+                return SavedWorkspaceGroupTab(
+                    workspaceStableId: workspace.stableId, isInDock: isInDock, panelId: id
+                )
+            }
+        }
     }
 
     private func members(of groupId: UUID, in managers: [TabManager]) -> [Workspace] {
