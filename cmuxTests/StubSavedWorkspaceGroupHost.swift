@@ -40,6 +40,7 @@ final class StubSavedWorkspaceGroupHost: SavedWorkspaceGroupHosting {
     func closeWindow(owning manager: TabManager) -> Bool {
         guard windowCloseSucceeds else { return false }
         manager.finalizeAllWorkspacesForWindowClose()
+        openManagers.removeAll { $0 === manager }
         return true
     }
 

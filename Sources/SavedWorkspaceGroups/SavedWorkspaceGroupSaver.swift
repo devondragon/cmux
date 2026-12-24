@@ -12,6 +12,8 @@ final class SavedWorkspaceGroupSaver {
     /// Groups that another action is opening, closing or deleting. Set by the
     /// controller. They are not saved meanwhile, and their closing date is not set.
     var groupsInProgress: Set<UUID> = []
+    /// Whether saved workspaces are being put in place right now.
+    private var isPuttingWorkspacesInPlace = false
     // The host owns the controller, which owns this, so it must not be retained.
     private unowned let host: any SavedWorkspaceGroupHosting
 
@@ -35,7 +37,10 @@ final class SavedWorkspaceGroupSaver {
     /// A workspace that came back without its tabs gets a new stable id first.
     /// Noted under its saved id, it would count as departed once it has the new
     /// one, and its saved contents would leave the copy.
+    ///
+    /// Does nothing inside ``whilePuttingWorkspacesInPlace(_:)``.
     func noteOpenGroups() {
+        guard !isPuttingWorkspacesInPlace else { return }
         let managers = host.liveManagers()
         for workspace in managers.flatMap(\.tabs) where workspace.cameBackWithoutTabs {
             workspace.takeFreshStableId()
@@ -52,6 +57,45 @@ final class SavedWorkspaceGroupSaver {
         )
         for id in ended.subtracting(groupsInProgress) {
             queue.markClosed(id, at: Date())
+        }
+    }
+
+    /// Runs `work`, which opens saved workspaces, without noting what is open meanwhile.
+    ///
+    /// A new window saves the session as it registers. A workspace that failed
+    /// to open is still in its group then, under its saved id. Noting it would
+    /// give it a new id, so nothing could tell that it failed, or record it as
+    /// seen, so the next save would drop its saved contents.
+    func whilePuttingWorkspacesInPlace<Value>(_ work: () throws -> Value) rethrows -> Value {
+        isPuttingWorkspacesInPlace = true
+        defer { isPuttingWorkspacesInPlace = false }
+        return try work()
+    }
+
+    /// The workspaces that were seen in an open group and are not in it any
+    /// more, in any window. Call ``noteOpenGroups()`` first if the group can
+    /// have ended since the last call.
+    func departedStableIds(from groupId: UUID) -> Set<UUID> {
+        presence.departed(
+            from: groupId, openNow: Set(members(of: groupId, in: host.liveManagers()).map(\.stableId))
+        )
+    }
+
+    /// Notes that a group's copy was written without the ``queue``.
+    func didWriteCopy(of groupId: UUID) { presence.didWrite(groupId) }
+
+    /// Notes that a group's copy was deleted without the ``queue``.
+    func didDeleteCopy(of groupId: UUID) { presence.didDelete(groupId) }
+
+    /// Makes every open version of a group ignore the copy, except the one in `manager`.
+    ///
+    /// Call it when that version was saved because the user asked for it. An
+    /// automatic save of another version would replace what was just saved.
+    func ignoreCopy(of groupId: UUID, except manager: TabManager) {
+        for other in host.liveManagers() where other !== manager {
+            for index in other.workspaceGroups.indices where other.workspaceGroups[index].id == groupId {
+                other.workspaceGroups[index].ignoresSavedCopy = true
+            }
         }
     }
 
@@ -115,7 +159,7 @@ final class SavedWorkspaceGroupSaver {
                 guard group.ignoresSavedCopy != true, isSaved(group.id, in: owner),
                       !groupsInProgress.contains(group.id), takenIds.insert(group.id).inserted else { return nil }
                 return capture(
-                    of: group, in: window, owner: owner, openIn: managers,
+                    of: group, in: window, owner: owner,
                     source: source, hasFreshAgents: hasFreshAgents, capturedAt: capturedAt
                 )
             }
@@ -126,7 +170,6 @@ final class SavedWorkspaceGroupSaver {
         of group: SessionWorkspaceGroupSnapshot,
         in window: SessionWindowSnapshot,
         owner: TabManager,
-        openIn managers: [TabManager],
         source: SavedWorkspaceGroupCaptureSource,
         hasFreshAgents: Bool,
         capturedAt: Date
@@ -152,9 +195,7 @@ final class SavedWorkspaceGroupSaver {
             group: group,
             workspaces: workspaces,
             // From the windows, because the capture can lack a workspace that is open.
-            departedStableIds: presence.departed(
-                from: group.id, openNow: Set(members(of: group.id, in: managers).map(\.stableId))
-            ),
+            departedStableIds: departedStableIds(from: group.id),
             shell: shell,
             selectedStableId: selectedIndex.flatMap { index in
                 window.tabManager.workspaces.indices.contains(index)

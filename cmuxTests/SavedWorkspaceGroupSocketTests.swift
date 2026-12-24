@@ -388,11 +388,11 @@ final class SavedWorkspaceGroupSocketTests {
 
         #expect(result == [
             "group_id": .string(groupId.uuidString), "opened": .bool(true),
-            "still_saved": .bool(false), "open_outside_group": .bool(false), "missing_workspaces": .array([]),
+            "still_saved": .bool(true), "open_outside_group": .bool(false), "missing_workspaces": .array([]),
         ])
         #expect(host.openedWindowActivations == [activate])
         #expect(manager.tabs.count == 1)
-        #expect(try await store.list().isEmpty)
+        #expect(try await store.list().map(\.id) == [groupId])
     }
 
     @Test func openInAWindowWithoutFocusKeepsItsSelection() async throws {
@@ -455,10 +455,8 @@ final class SavedWorkspaceGroupSocketTests {
     @Test func anUngroupedGroupDoesNotOpenAndStaysSaved() async throws {
         let manager = makeWindow(workspaces: 1)
         let groupId = try await save("Tribe", workspaces: 2)
-        let copy = try await store.load(id: groupId)
         _ = try ok(await handler.run(.open(savedGroup: "Tribe", destination: .window(manager), activate: false)))
         manager.ungroupWorkspaceGroup(groupId: groupId)
-        try await store.save(copy)
 
         let result = try ok(await handler.run(
             .open(savedGroup: "Tribe", destination: .window(manager), activate: false)
@@ -501,11 +499,13 @@ final class SavedWorkspaceGroupSocketTests {
         ))
 
         #expect(result["opened"] == .bool(true))
-        #expect(result["still_saved"] == .bool(false))
+        #expect(result["still_saved"] == .bool(true))
         #expect(result["open_outside_group"] == .bool(false))
         #expect(result["missing_workspaces"] == .array([.string("Broken")]))
         #expect(manager.tabs.count == 2)
-        #expect(try await store.load(id: groupId).snapshot.tabManager.workspaces.map(\.customTitle) == ["Broken"])
+        let saved = try await store.load(id: groupId).snapshot.tabManager.workspaces
+        #expect(saved.map(\.stableId) == copy.snapshot.tabManager.workspaces.map(\.stableId))
+        #expect(saved.last?.customTitle == "Broken")
     }
 
     @Test func anUnreadableGroupCannotOpenButCanBeDeleted() async throws {

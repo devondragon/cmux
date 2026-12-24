@@ -106,7 +106,6 @@ extension CMUXCLI {
         if isJSON { print(jsonString(formatIDs(response, mode: idFormat))) }
 
         let opened = response["opened"] as? Bool == true
-        let name = CLITerminalText.printable(savedGroup)
         let missing = (response["missing_workspaces"] as? [String] ?? []).map { "  \(CLITerminalText.printable($0))" }
         var notes: [String] = []
         if !missing.isEmpty {
@@ -128,12 +127,6 @@ extension CMUXCLI {
                 ))
             failure.terminalDetails = Self.terminalDetails(notes)
             throw failure
-        }
-        if response["still_saved"] as? Bool == true {
-            notes.append(String(
-                localized: "savedWorkspaceGroups.open.stillListed",
-                defaultValue: "\"\(name)\" is open, but it is still in the saved list. Opening it again adds nothing twice."
-            ))
         }
         guard !isJSON else { return }
         let id = CLITerminalText.printable(response["group_id"] as? String ?? savedGroup)

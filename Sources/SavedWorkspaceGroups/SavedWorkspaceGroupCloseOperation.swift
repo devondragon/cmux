@@ -14,6 +14,8 @@ struct SavedWorkspaceGroupCloseOperation {
     let callerPanelId: UUID?
     let store: SavedWorkspaceGroupStore<SessionWindowSnapshot>
     let host: any SavedWorkspaceGroupHosting
+    /// Knows which workspaces left the group since it opened, and is told what this writes.
+    let saver: SavedWorkspaceGroupSaver
 
     /// Saves and closes the group.
     ///
@@ -38,6 +40,8 @@ struct SavedWorkspaceGroupCloseOperation {
                 // than an agent that just resumed.
                 let resumeIndexes = await host.loadResumeIndexes()
                 let agentIndex = resumeIndexes.restorableAgentIndex
+                // A workspace can have joined since the last round.
+                saver.noteOpenGroups()
                 // Nothing suspends between reading the state and building the copy.
                 let state = try currentState(
                     resumeIndexes: resumeIndexes, closableIds: closableIds, windowMayClose: windowMayClose
@@ -49,6 +53,7 @@ struct SavedWorkspaceGroupCloseOperation {
                 let savedContents = try copy.snapshot.tabManager.workspaces
                     .prefix(savedMembers(of: state).count).savedGroupContents()
                 try await SavedWorkspaceGroupError.wrappingStoreErrors { try await store.save(copy) }
+                saver.didWriteCopy(of: groupId)
                 hasSaved = true
                 savesLeft -= 1
 
@@ -58,15 +63,16 @@ struct SavedWorkspaceGroupCloseOperation {
                 ) == state, try savedMembers(of: state).map({
                     $0.savedGroupComparisonSnapshot(resumeIndexes: resumeIndexes)
                 }).savedGroupContents() == savedContents else { continue }
-                let openStableIds = Set(manager.savedGroupMembers(of: state.confirmation).map(\.stableId))
-                // The copy can also hold workspaces of an earlier copy, which are not open.
+                let savedStableIds = Set(savedMembers(of: state).map(\.stableId))
+                // The rest of the copy is from an earlier one, so its agents did not stop now.
                 func stoppedAgents(stillOpen: Set<UUID> = []) -> [SavedWorkspaceGroupStoppedAgent] {
                     let closed = copy.snapshot.tabManager.workspaces.filter { workspace in
-                        workspace.stableId.map { openStableIds.contains($0) && !stillOpen.contains($0) } ?? false
+                        workspace.stableId.map { savedStableIds.contains($0) && !stillOpen.contains($0) } ?? false
                     }
                     return SavedWorkspaceGroupStoppedAgent.agents(in: closed, agentIndex: agentIndex)
                 }
                 guard state.closesWindow else {
+                    saver.ignoreCopy(of: groupId, except: manager)
                     let closedCount = manager.workspaceGrouping.deleteWorkspaceGroup(
                         confirmed: state.confirmation, recordHistory: false
                     )
@@ -76,6 +82,7 @@ struct SavedWorkspaceGroupCloseOperation {
                     )
                 }
                 if host.closeWindow(owning: manager) {
+                    saver.ignoreCopy(of: groupId, except: manager)
                     return SavedWorkspaceGroupCloseResult(
                         groupId: groupId, closedWorkspaceCount: state.windowWorkspaceIds.count, closedWindow: true,
                         stoppedAgents: stoppedAgents()
@@ -158,11 +165,18 @@ struct SavedWorkspaceGroupCloseOperation {
         addingTo earlierCopy: SavedSidebarGroup?,
         resumeIndexes: ProcessDetectedResumeIndexes
     ) throws -> SavedSidebarGroup {
-        let members = manager.savedGroupMembers(of: state.confirmation)
         let savedMembers = savedMembers(of: state)
-        let openStableIds = Set(members.map(\.stableId))
-        let keptWorkspaces = (earlierCopy?.snapshot.tabManager.workspaces ?? []).filter { workspace in
-            workspace.stableId.map { !openStableIds.contains($0) } ?? true
+        var keptWorkspaces: [SessionWorkspaceSnapshot] = []
+        if let earlierCopy {
+            if !state.group.ignoresSavedCopy {
+                keptWorkspaces = earlierCopy.workspacesToKeep(
+                    capturedStableIds: Set(savedMembers.map(\.stableId)),
+                    departedStableIds: saver.departedStableIds(from: groupId)
+                )
+            } else if savedMembers.isEmpty, !earlierCopy.snapshot.tabManager.workspaces.isEmpty {
+                // This version replaces the copy, but a save without workspaces never empties one.
+                return earlierCopy
+            }
         }
         let workspaceCount = savedMembers.count + keptWorkspaces.count
         let limit = SessionPersistencePolicy.maxWorkspacesPerWindow
@@ -175,6 +189,11 @@ struct SavedWorkspaceGroupCloseOperation {
         snapshot.tabManager = manager.savedGroupSnapshot(
             of: state.group, members: savedMembers, keeping: keptWorkspaces, resumeIndexes: resumeIndexes
         )
+        if savedMembers.isEmpty, !keptWorkspaces.isEmpty,
+           let earlierGroup = earlierCopy?.snapshot.tabManager.workspaceGroups?.first {
+            // The open group is empty, so only the earlier copy knows the header.
+            snapshot.tabManager.workspaceGroups?[0].takeHeader(of: earlierGroup, from: keptWorkspaces)
+        }
         return SavedSidebarGroup(
             id: groupId,
             name: state.group.name,
@@ -204,7 +223,10 @@ struct SavedWorkspaceGroupCloseOperation {
                 try await store.save(earlierCopy)
             } else {
                 try await store.delete(id: groupId)
+                saver.didDeleteCopy(of: groupId)
             }
+        } catch SavedWorkspaceGroupStoreError.notFound {
+            saver.didDeleteCopy(of: groupId)
         } catch {
             // The newer copy stays, which only repeats what is still open.
             Self.logger.error(

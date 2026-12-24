@@ -904,7 +904,7 @@ final class SavedWorkspaceGroupCloseTests {
         #expect(try await store.load(id: groupId).snapshot.tabManager.workspaces.map(\.stableId) == [anchor.stableId])
     }
 
-    @Test func workspaceThatMovesAwayKeepsItsEarlierSavedCopy() async throws {
+    @Test func workspaceThatMovesAwayLeavesTheCopy() async throws {
         let manager = makeTabManager(workspaces: 3)
         let other = makeTabManager(workspaces: 1)
         let members = Array(manager.tabs[1...2])
@@ -921,9 +921,7 @@ final class SavedWorkspaceGroupCloseTests {
         _ = try await controller.close(groupId: groupId, in: manager, approval: .none)
 
         let saved = try await store.load(id: groupId).snapshot.tabManager.workspaces
-        #expect(saved.count == 2)
-        #expect(saved.last?.stableId == moving.stableId)
-        #expect(saved.last?.customTitle == "Earlier copy")
+        #expect(saved.map(\.stableId) == members.filter { $0 !== moving }.map(\.stableId))
         #expect(other.tabs.contains { $0 === moving })
     }
 
@@ -1094,6 +1092,171 @@ final class SavedWorkspaceGroupCloseTests {
         }
     }
 
+    // MARK: Which earlier workspaces stay in the copy
+
+    @Test func closeAndSaveDropsClosedWorkspaces() async throws {
+        let (manager, groupId) = try await openSavedGroup(["A", "B"])
+        manager.closeWorkspace(try workspace("B", in: manager), recordHistory: false)
+
+        _ = try await controller.close(groupId: groupId, in: manager, approval: .none)
+
+        #expect(try await savedNames(groupId) == ["A"])
+    }
+
+    @Test func closeAndSaveKeepsWhatNeverOpened() async throws {
+        let (manager, groupId) = try await openSavedGroup(["A", "C"], neverOpened: ["B"])
+        manager.closeWorkspace(try workspace("C", in: manager), recordHistory: false)
+
+        _ = try await controller.close(groupId: groupId, in: manager, approval: .none)
+
+        #expect(try await savedNames(groupId) == ["A", "B"])
+    }
+
+    /// The workspace closes after the first round has saved it.
+    @Test func workspaceClosedDuringTheSaveLeavesTheCopy() async throws {
+        let (manager, groupId) = try await openSavedGroup(["A", "B"])
+        let closing = try workspace("B", in: manager)
+        host.whileSaving = { manager.closeWorkspace(closing, recordHistory: false) }
+
+        let result = try await controller.close(groupId: groupId, in: manager, approval: .none)
+
+        #expect(result.closedWorkspaceCount == 1)
+        #expect(try await savedNames(groupId) == ["A"])
+    }
+
+    @Test func closeAndSaveReplacesAnEarlierVersion() async throws {
+        let (manager, groupId) = try await openSavedGroup(["A"], neverOpened: ["B"], ignoresCopy: true)
+
+        _ = try await controller.close(groupId: groupId, in: manager, approval: .none)
+
+        #expect(try await savedNames(groupId) == ["A"])
+        #expect(try await store.load(id: groupId).name == "Group")
+    }
+
+    /// The last workspace of a pinned group closed. A copy never becomes empty through that.
+    @Test(arguments: [false, true])
+    func emptyGroupKeepsTheWorkspacesOfItsCopy(ignoresCopy: Bool) async throws {
+        let (manager, groupId) = try await openSavedGroup(["A"], ignoresCopy: ignoresCopy)
+        manager.setWorkspaceGroupPinned(groupId: groupId, isPinned: true)
+        manager.closeWorkspace(try workspace("A", in: manager), recordHistory: false)
+        #expect(manager.workspaceGroups.first?.isEmpty == true)
+        var copy = try await store.load(id: groupId)
+        let header = copy.snapshot.tabManager.workspaces[0].workspaceId
+        copy.snapshot.tabManager.workspaceGroups?[0].anchorWorkspaceId = header
+        copy.snapshot.tabManager.workspaceGroups?[0].anchorMemberIndex = 0
+        copy.snapshot.tabManager.workspaceGroups?[0].anchorWorkspaceProvenance = "generated"
+        try await store.save(copy)
+
+        _ = try await controller.close(groupId: groupId, in: manager, approval: .none)
+
+        let saved = try await store.load(id: groupId)
+        #expect(saved.workspaceCount == 1)
+        #expect(saved.snapshot.tabManager.workspaces.map(\.customTitle) == ["A"])
+        #expect(manager.workspaceGroups.isEmpty)
+        // An empty group has no header of its own.
+        let group = try #require(saved.snapshot.tabManager.workspaceGroups?.first)
+        #expect(group.anchorWorkspaceId == header)
+        #expect(group.anchorMemberIndex == 0)
+        #expect(group.anchorWorkspaceProvenance == "generated")
+        // An earlier version has no say in what the copy is called.
+        #expect(saved.name == (ignoresCopy ? "Earlier" : "Group"))
+    }
+
+    /// It is open, so it did not leave the group.
+    @Test func workspaceThatCannotBeSavedKeepsItsEarlierContents() async throws {
+        let (manager, groupId) = try await openSavedGroup(["A", "B"])
+        makeRemote(try workspace("B", in: manager))
+
+        _ = try await controller.close(groupId: groupId, in: manager, approval: .force)
+
+        #expect(try await savedNames(groupId) == ["A", "B"])
+    }
+
+    @Test(arguments: [false, true])
+    func failedCloseRestoresTheExactCopy(ignoresCopy: Bool) async throws {
+        let (manager, groupId) = try await openSavedGroup(["A"], neverOpened: ["B"], ignoresCopy: ignoresCopy)
+        let member = try workspace("A", in: manager)
+        let file = folder.appendingPathComponent("\(groupId.uuidString).json")
+        // The keys of a saved file have no fixed order.
+        func contents() throws -> NSDictionary? {
+            try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? NSDictionary
+        }
+        let earlier = try #require(try contents())
+        let pane = try #require(member.bonsplitController.allPaneIds.first)
+        host.whileSaving = { _ = member.newTerminalSurface(inPane: pane, focus: false) }
+        host.failingSave = 2
+
+        guard case .storage(.writeFailed) = await closeError(groupId, in: manager) else {
+            Issue.record("Expected writeFailed")
+            return
+        }
+        #expect(controller.saver.presence.writtenSinceLaunch == [groupId])
+        #expect(try contents() == earlier)
+        #expect(manager.workspaceGroups.map(\.ignoresSavedCopy) == [ignoresCopy])
+        #expect(controller.saver.presence.savedIds == [groupId])
+    }
+
+    /// Automatic saves only cover groups that are known to have a copy.
+    @Test func theSaverLearnsWhatClosingWroteAndTookBack() async throws {
+        let manager = makeTabManager(workspaces: 3)
+        let groupId = try makeGroup(in: manager, [manager.tabs[1]])
+        let member = manager.tabs[1]
+        host.whileSaving = { [self] in _ = try? startWork(in: member) }
+        guard case .needsConfirmation = await closeError(groupId, in: manager) else {
+            Issue.record("Expected a confirmation")
+            return
+        }
+        #expect(savedFileNames().isEmpty)
+        #expect(controller.saver.presence.savedIds.isEmpty)
+        #expect(controller.saver.presence.writtenSinceLaunch.isEmpty)
+
+        _ = try await controller.close(groupId: groupId, in: manager, approval: .force)
+        #expect(controller.saver.presence.savedIds == [groupId])
+        #expect(controller.saver.presence.writtenSinceLaunch == [groupId])
+
+        let current = try #require(try await controller.listings().first?.revision)
+        try await saveEarlierCopy(groupId, [])
+        do {
+            try await controller.delete(id: groupId, revision: current)
+            Issue.record("Expected an error")
+        } catch SavedWorkspaceGroupError.storage(let error) {
+            #expect(error == .changed(groupId))
+        }
+        #expect(controller.saver.presence.savedIds == [groupId])
+        try await controller.delete(id: groupId)
+        #expect(controller.saver.presence.savedIds.isEmpty)
+    }
+
+    /// The close itself already sets the date.
+    @Test func closingSetsNoSecondClosingDate() async throws {
+        let (manager, groupId) = try await openSavedGroup(["A"])
+        // Knows about the copy from the start, as after a launch.
+        let controller = SavedWorkspaceGroupController(store: store, host: host)
+        controller.saver.noteOpenGroups()
+
+        _ = try await controller.close(groupId: groupId, in: manager, approval: .none)
+
+        #expect(controller.saver.queue.pendingIds.isEmpty)
+        controller.saver.noteOpenGroups()
+        #expect(controller.saver.queue.pendingIds.isEmpty)
+    }
+
+    /// Otherwise the other version's next automatic save would replace what was just saved.
+    @Test func otherOpenVersionsIgnoreTheCopyThatClosingWrote() async throws {
+        let (manager, groupId) = try await openSavedGroup(["A"], ignoresCopy: true)
+        let other = makeTabManager(workspaces: 2)
+        other.workspaceGroups = [WorkspaceGroup(
+            id: groupId, name: "Other", isCollapsed: false, isPinned: false,
+            anchor: .workspace(other.tabs[1].id), customColor: nil, iconSymbol: nil
+        )]
+        other.tabs[1].groupId = groupId
+
+        _ = try await controller.close(groupId: groupId, in: manager, approval: .none)
+
+        #expect(try await savedNames(groupId) == ["A"])
+        #expect(other.workspaceGroups.map(\.ignoresSavedCopy) == [true])
+    }
+
     // MARK: The app's side
 
     @Test func folderIsNamedAfterTheBundleId() {
@@ -1212,6 +1375,7 @@ final class SavedWorkspaceGroupCloseTests {
             }
         }
         managers.append(manager)
+        host.openManagers.append(manager)
         return manager
     }
 
@@ -1226,6 +1390,38 @@ final class SavedWorkspaceGroupCloseTests {
         manager.closeWorkspace(only, recordHistory: false)
         #expect(manager.workspaceGroups.first { $0.id == groupId }?.isEmpty == true)
         return groupId
+    }
+
+    /// Makes an open group that has a copy, in a window with one more workspace.
+    ///
+    /// - Parameters:
+    ///   - names: The members. They were seen open, and are in the copy.
+    ///   - neverOpened: Workspaces that are only in the copy, after the members.
+    private func openSavedGroup(
+        _ names: [String], neverOpened: [String] = [], ignoresCopy: Bool = false
+    ) async throws -> (manager: TabManager, id: UUID) {
+        let manager = makeTabManager(workspaces: names.count + 1)
+        let members = Array(manager.tabs.dropFirst())
+        for (member, name) in zip(members, names) { member.setCustomTitle(name) }
+        let groupId = try makeGroup(in: manager, members)
+        let waiting = neverOpened.map { name in
+            var workspace = members[0].sessionSnapshot(includeScrollback: false)
+            workspace.stableId = UUID()
+            workspace.customTitle = name
+            return workspace
+        }
+        try await saveEarlierCopy(groupId, members.map { $0.sessionSnapshot(includeScrollback: false) } + waiting)
+        if ignoresCopy { manager.workspaceGroups[0].ignoresSavedCopy = true }
+        controller.saver.noteOpenGroups()
+        return (manager, groupId)
+    }
+
+    private func workspace(_ name: String, in manager: TabManager) throws -> Workspace {
+        try #require(manager.tabs.first { $0.customTitle == name })
+    }
+
+    private func savedNames(_ groupId: UUID) async throws -> [String?] {
+        try await store.load(id: groupId).snapshot.tabManager.workspaces.map(\.customTitle)
     }
 
     /// Makes the workspace's focused tab busy and returns its id.

@@ -141,17 +141,24 @@ extension SavedWorkspaceGroupCapture {
         let headerSource = workspaces.isEmpty
             ? earlier?.snapshot.tabManager.workspaceGroups?.first ?? group
             : group
-        let anchorIndex = headerSource.anchorWorkspaceId.flatMap { id in
-            allWorkspaces.firstIndex { $0.workspaceId == id }
-        }
-        details.anchorMemberIndex = anchorIndex
-        details.anchorIsEmpty = nil
-        // Without the header, opening picks another one, which is the user's own workspace.
-        details.anchorWorkspaceId = anchorIndex == nil ? nil : headerSource.anchorWorkspaceId
-        details.anchorWorkspaceProvenance = anchorIndex == nil
-            ? WorkspaceGroupAnchorProvenance.user.rawValue
-            : headerSource.anchorWorkspaceProvenance
+        details.takeHeader(of: headerSource, from: allWorkspaces)
         return details
+    }
+}
+
+extension SessionWorkspaceGroupSnapshot {
+    /// Uses another snapshot's header, if it is one of these workspaces.
+    ///
+    /// - Parameter workspaces: The workspaces that are saved with this group.
+    mutating func takeHeader(of source: SessionWorkspaceGroupSnapshot, from workspaces: [SessionWorkspaceSnapshot]) {
+        let index = source.anchorWorkspaceId.flatMap { id in workspaces.firstIndex { $0.workspaceId == id } }
+        anchorMemberIndex = index
+        anchorIsEmpty = nil
+        // Without the header, opening picks another one, which is the user's own workspace.
+        anchorWorkspaceId = index == nil ? nil : source.anchorWorkspaceId
+        anchorWorkspaceProvenance = index == nil
+            ? WorkspaceGroupAnchorProvenance.user.rawValue
+            : source.anchorWorkspaceProvenance
     }
 }
 

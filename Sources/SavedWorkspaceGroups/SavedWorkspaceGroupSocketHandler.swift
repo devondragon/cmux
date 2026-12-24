@@ -62,12 +62,11 @@ struct SavedWorkspaceGroupSocketHandler {
         await withSavedGroup(savedGroup) { id in
             do {
                 let result = try await controller.open(ids: [id], destination: destination, activate: activate)
-                let opened = result.openedGroupIds.contains(id)
                 return .ok(.object([
                     "group_id": .string(id.uuidString),
-                    "opened": .bool(opened),
-                    // A group that did not open keeps its whole copy. One that did can keep it too.
-                    "still_saved": .bool(!opened || result.keptGroupIds.contains(id)),
+                    "opened": .bool(result.openedGroupIds.contains(id)),
+                    // Opening never removes the copy. Scripts may still read this field.
+                    "still_saved": .bool(true),
                     "open_outside_group": .bool(result.openOutsideGroupIds.contains(id)),
                     "missing_workspaces": .array(result.missingWorkspaceTitles.map(JSONValue.string)),
                 ]))

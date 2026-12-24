@@ -18,8 +18,6 @@ final class SavedWorkspaceGroupController {
     @ObservationIgnored private let processExit: SavedWorkspaceGroupProcessExit
     /// The processes of agents that closing a group stopped, by group. They may still be exiting.
     @ObservationIgnored private var stoppedProcesses: [UUID: Set<AgentPIDProcessIdentity>] = [:]
-    /// Open groups whose saved copy may hold the only scrollback on disk.
-    @ObservationIgnored private var groupsNeedingCopy: Set<UUID> = []
 
     init(
         store: SavedWorkspaceGroupStore<SessionWindowSnapshot>,
@@ -37,6 +35,8 @@ final class SavedWorkspaceGroupController {
     /// Saves the group, then closes its workspaces, and its window if nothing else is in it.
     ///
     /// Nothing closes unless the saved copy is on disk and matches what is open.
+    /// Workspaces of an earlier copy stay in it, unless they were open in the
+    /// group and left it, or the group ignores that copy.
     ///
     /// - Parameters:
     ///   - approval: What the caller accepted. Pass `.none` first: if closing would
@@ -52,21 +52,20 @@ final class SavedWorkspaceGroupController {
         callerPanelId: UUID? = nil
     ) async throws -> SavedWorkspaceGroupCloseResult {
         // Closing suspends, so a second request can arrive meanwhile.
-        guard saver.groupsInProgress.insert(groupId).inserted else {
-            throw SavedWorkspaceGroupError.alreadyInProgress
-        }
-        defer { saver.groupsInProgress.remove(groupId) }
+        try begin([groupId])
+        defer { finish([groupId]) }
+        // Automatic saves skip the group from here on. One that was on its way comes first.
+        await saver.queue.wait(for: [groupId])
         let host = host
         let result = try await SavedWorkspaceGroupCloseOperation(
             groupId: groupId, manager: manager, approval: approval, callerPanelId: callerPanelId,
-            store: store, host: host
+            store: store, host: host, saver: saver
         ).run()
         // A claim lasts a minute. Without this, reopening the group sooner
         // leaves a shell where the agent was.
         for agent in result.stoppedAgents {
             resumeLaunchGuard.releaseResumeLaunch(kind: agent.kind, sessionId: agent.sessionId)
         }
-        groupsNeedingCopy.remove(groupId)
         stoppedProcesses[groupId] = result.stoppedAgents.reduce(into: []) { $0.formUnion($1.processes) }
         // If this write fails, the next launch brings the group back and it
         // still has its saved copy, which opening handles.
@@ -76,20 +75,20 @@ final class SavedWorkspaceGroupController {
 
     /// Opens saved groups, in the order given.
     ///
-    /// A group that is already open stays in its window, and only its missing
-    /// workspaces are added there. A saved copy is removed once the group and
-    /// its workspaces are open and in the app session on disk; workspaces that
-    /// did not open stay in the copy.
+    /// The saved copies stay as they are, and follow the open groups from then on.
+    ///
+    /// A group that is already open stays in its window. Workspaces that never
+    /// opened are added there, but not those that the user closed since, unless
+    /// the group is empty. A group that ignores its copy is only selected.
     ///
     /// If the group was ungrouped and all of its workspaces are still open, one
-    /// of them is selected and the copy stays as it is.
+    /// of them is selected.
     ///
     /// - Parameters:
     ///   - destination: Where groups that are not open yet go.
     ///   - activate: Whether to select what opened and bring its window forward.
     ///     When `false`, the selection in existing windows does not change.
-    /// - Throws: ``SavedWorkspaceGroupError``. Nothing has opened then, and the
-    ///   saved copies are unchanged.
+    /// - Throws: ``SavedWorkspaceGroupError``. Nothing has opened then.
     func open(
         ids: [UUID],
         destination: SavedWorkspaceGroupDestination,
@@ -99,32 +98,29 @@ final class SavedWorkspaceGroupController {
         let groupIds = ids.filter { seen.insert($0).inserted }
         guard !groupIds.isEmpty else {
             return SavedWorkspaceGroupOpenResult(
-                openedGroupIds: [], missingWorkspaceTitles: [], keptGroupIds: [], openOutsideGroupIds: []
+                openedGroupIds: [], missingWorkspaceTitles: [], openOutsideGroupIds: []
             )
         }
-        guard saver.groupsInProgress.isDisjoint(with: groupIds) else {
-            throw SavedWorkspaceGroupError.alreadyInProgress
-        }
-        saver.groupsInProgress.formUnion(groupIds)
-        defer { saver.groupsInProgress.subtract(groupIds) }
+        try begin(Set(groupIds))
+        defer { finish(Set(groupIds)) }
+        // The copy must have what an automatic save is still writing.
+        await saver.queue.wait(for: Set(groupIds))
         let host = host
         // An agent can't resume here while its old process is still exiting.
         await processExit.wait(for: groupIds.reduce(into: []) { processes, id in
             processes.formUnion(stoppedProcesses.removeValue(forKey: id) ?? [])
         })
-        let result = try await SavedWorkspaceGroupOpenOperation(
+        return try await SavedWorkspaceGroupOpenOperation(
             groupIds: groupIds,
             destination: destination,
             activate: activate,
             preparation: SavedWorkspaceGroupOpenPreparation(
                 autoResumesAgents: AgentSessionAutoResumeSettings.isEnabled(), now: Date()
             ),
-            groupsNeedingCopy: groupsNeedingCopy,
             store: store,
+            saver: saver,
             host: host
         ).run()
-        groupsNeedingCopy.formUnion(result.groupsNeedingCopy)
-        return result
     }
 
     /// Lists the saved groups, newest first.
@@ -144,10 +140,24 @@ final class SavedWorkspaceGroupController {
     /// - Parameter revision: The version the user agreed to delete, or `nil` for whatever is saved.
     /// - Throws: ``SavedWorkspaceGroupError``.
     func delete(id: UUID, revision: SavedWorkspaceGroupRevision? = nil) async throws {
-        guard saver.groupsInProgress.insert(id).inserted else {
-            throw SavedWorkspaceGroupError.alreadyInProgress
-        }
-        defer { saver.groupsInProgress.remove(id) }
-        try await SavedWorkspaceGroupError.wrappingStoreErrors { try await store.delete(id: id, revision: revision) }
+        try begin([id])
+        defer { finish([id]) }
+        if let error = await saver.queue.delete(id, revision: revision).value { throw error }
+    }
+
+    // MARK: Groups in progress
+
+    /// Marks the groups as in progress, or throws if one of them already is.
+    private func begin(_ groupIds: Set<UUID>) throws(SavedWorkspaceGroupError) {
+        // First, so that a group that ended before this still gets its closing date.
+        saver.noteOpenGroups()
+        guard saver.groupsInProgress.isDisjoint(with: groupIds) else { throw .alreadyInProgress }
+        saver.groupsInProgress.formUnion(groupIds)
+    }
+
+    private func finish(_ groupIds: Set<UUID>) {
+        // While they still count as in progress, so that a group that this ended gets no second date.
+        saver.noteOpenGroups()
+        saver.groupsInProgress.subtract(groupIds)
     }
 }

@@ -5,9 +5,9 @@ import Foundation
 ///
 /// Until the app next quits normally, scrollback restored into a terminal exists
 /// only in memory: the session file is written without it, and the periodic
-/// checkpoints skip a terminal that has printed nothing new. A saved group is
-/// removed once it is open, so its scrollback goes into the same checkpoint files
-/// first. The next launch reads them if this one ends in a crash.
+/// checkpoints skip a terminal that has printed nothing new. So when a saved
+/// group opens, its scrollback goes into the same checkpoint files. The next
+/// launch reads them if this one ends in a crash.
 struct SavedWorkspaceGroupScrollbackCheckpoint: Sendable {
     let store: SessionScrollbackCheckpointStore
     /// The queue that every other checkpoint write uses.

@@ -325,18 +325,18 @@ struct CLISavedWorkspaceGroupTests {
         #expect(run.output.contains("API"))
     }
 
-    @Test func openSaysWhenTheGroupStaysInTheSavedList() async throws {
-        let run = try await run(["open", "Tribe"], result: Self.opened(stillSaved: true))
+    /// Every open group stays saved, so there is nothing to say about it.
+    @Test func openDoesNotMentionThatTheGroupStaysSaved() async throws {
+        let run = try await run(["open", "Tribe"], result: Self.opened())
 
         #expect(run.status == 0)
-        #expect(run.output.contains("OK"))
-        #expect(run.output.contains("still in the saved list"))
+        #expect(run.output == "OK opened \(Self.groupId)\n")
     }
 
     @Test(arguments: [[], ["--json"]])
     func openFailsWhenTheWorkspacesAreOpenOnTheirOwn(flags: [String]) async throws {
         let run = try await run(
-            ["open", "Tribe"] + flags, result: Self.opened(false, stillSaved: true, openOutsideGroup: true)
+            ["open", "Tribe"] + flags, result: Self.opened(false, openOutsideGroup: true)
         )
 
         #expect(run.status != 0)
@@ -346,7 +346,7 @@ struct CLISavedWorkspaceGroupTests {
     }
 
     @Test func openFailsWhenNoWorkspaceOpened() async throws {
-        let run = try await run(["open", "Tribe"], result: Self.opened(false, stillSaved: true, missing: ["Docs"]))
+        let run = try await run(["open", "Tribe"], result: Self.opened(false, missing: ["Docs"]))
 
         #expect(run.status != 0)
         #expect(run.output.isEmpty)
@@ -357,7 +357,7 @@ struct CLISavedWorkspaceGroupTests {
 
     /// An empty saved group has no workspaces that could be open somewhere else.
     @Test func openDoesNotInventAReason() async throws {
-        let run = try await run(["open", "Tribe"], result: Self.opened(false, stillSaved: true))
+        let run = try await run(["open", "Tribe"], result: Self.opened(false))
 
         #expect(run.status != 0)
         #expect(run.output.isEmpty)
@@ -415,11 +415,11 @@ struct CLISavedWorkspaceGroupTests {
     }
 
     private static func opened(
-        _ opened: Bool = true, stillSaved: Bool = false, missing: [String] = [], openOutsideGroup: Bool = false
+        _ opened: Bool = true, missing: [String] = [], openOutsideGroup: Bool = false
     ) -> String {
         let titles = missing.map { "\"\($0)\"" }.joined(separator: ",")
         return """
-        {"group_id":"\(groupId)","opened":\(opened),"still_saved":\(stillSaved),
+        {"group_id":"\(groupId)","opened":\(opened),"still_saved":true,
          "open_outside_group":\(openOutsideGroup),"missing_workspaces":[\(titles)]}
         """
     }
