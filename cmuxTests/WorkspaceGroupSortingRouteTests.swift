@@ -244,6 +244,35 @@ struct WorkspaceGroupSortingRouteTests {
         return entry
     }
 
+    // MARK: A group with another workspace in between
+
+    /// Moving a tab out of a member puts the new workspace below that member
+    /// and outside the group.
+    @Test func aTabMovedToANewWorkspaceDoesNotStopSorting() throws {
+        manager.workspaceGrouping.setWorkspaceGroupKeepsSortedByName(groupId: groupId, keepsSorted: false)
+        #expect(manager.reorderWorkspace(tabId: try workspace("e").id, before: try workspace("a").id))
+        #expect(memberTitles == ["Header", "e", "a", "c"])
+        let source = try workspace("e")
+        manager.selectWorkspace(source)
+        let pane = try #require(source.bonsplitController.allPaneIds.first)
+        let moved = try #require(source.newTerminalSurface(inPane: pane, focus: false))
+        source.setPanelCustomTitle(panelId: moved.id, title: "New")
+        let app = AppDelegate.shared ?? AppDelegate()
+        let windowId = UUID()
+        app.registerMainWindowContextForTesting(windowId: windowId, tabManager: manager)
+        defer { app.unregisterMainWindowContextForTesting(windowId: windowId) }
+        _ = try #require(app.moveSurfaceToNewWorkspace(panelId: moved.id, focus: false, focusWindow: false))
+        #expect(manager.tabs.map(\.title) == ["Above", "Header", "e", "New", "a", "c", "Below"])
+
+        manager.workspaceGrouping.sortWorkspaceGroupByName(groupId: groupId)
+        #expect(manager.tabs.map(\.title) == ["Above", "Header", "a", "New", "c", "e", "Below"])
+
+        manager.workspaceGrouping.setWorkspaceGroupKeepsSortedByName(groupId: groupId, keepsSorted: true)
+        manager.setCustomTitle(tabId: try workspace("a").id, title: "z")
+        #expect(manager.tabs.map(\.title) == ["Above", "Header", "c", "New", "e", "z", "Below"])
+        #expect(keepsSorted)
+    }
+
     // MARK: Pins and the header
 
     @Test func pinsAndANewHeaderSortAgain() throws {

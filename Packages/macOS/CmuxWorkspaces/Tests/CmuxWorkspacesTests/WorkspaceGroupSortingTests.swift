@@ -72,9 +72,38 @@ struct WorkspaceGroupSortingTests {
 
     // MARK: Order
 
-    /// While a workspace is being restored, its group is split. Sorting then
-    /// would put the header into the stray slot and take the group along.
-    @Test func aNameChangeWaitsUntilASplitGroupIsWhole() {
+    /// Moving a tab to a new workspace can leave that workspace, which is in no
+    /// group, between the members until something else normalizes the order.
+    private func openWithAStray(keepsSorted: Bool = false) {
+        open([workspace("c"), workspace("a"), workspace("b")], keepsSorted: keepsSorted)
+        let index = model.tabs.firstIndex { $0.id == header.id }! + 2
+        model.tabs.insert(workspace("Stray"), at: index)
+    }
+
+    @Test func sortsAroundAStrayWorkspace() {
+        openWithAStray()
+        groups.sortWorkspaceGroupByName(groupId: groupId)
+        #expect(titles == ["Above", "Header", "a", "Stray", "b", "c", "Below"])
+        #expect(host.orderChanges.count == 1)
+    }
+
+    @Test func turningTheOptionOnSortsAroundAStrayWorkspace() {
+        openWithAStray()
+        groups.setWorkspaceGroupKeepsSortedByName(groupId: groupId, keepsSorted: true)
+        #expect(titles == ["Above", "Header", "a", "Stray", "b", "c", "Below"])
+        #expect(keepsSorted == true)
+    }
+
+    @Test func aNameChangeSortsAroundAStrayWorkspace() {
+        openWithAStray(keepsSorted: true)
+        setCustomName("z", of: tab("a"))
+        #expect(titles == ["Above", "Header", "b", "Stray", "c", "z", "Below"])
+        #expect(keepsSorted == true)
+    }
+
+    /// A workspace that is being restored can be above its group's header.
+    /// Sorting then would put the header there and take the group along.
+    @Test func aNameChangeWaitsWhileAMemberIsAboveTheHeader() {
         open([workspace("a"), workspace("c")], keepsSorted: true)
         let joining = workspace("zsh")
         joining.groupId = groupId
