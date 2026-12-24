@@ -2,8 +2,11 @@ import AppKit
 
 /// Confirmation dialog for destructive group deletion.
 @MainActor
-// Fork: `deletesSavedCopy` says that the group's saved copy is deleted too.
-func confirmDeleteWorkspaceGroup(groupName: String, memberCount: Int, deletesSavedCopy: Bool = false) -> Bool {
+// Fork: `deletesSavedCopy` says that the group's saved copy is deleted too. `run` shows the finished dialog.
+func confirmDeleteWorkspaceGroup(
+    groupName: String, memberCount: Int, deletesSavedCopy: Bool = false,
+    run: @MainActor (NSAlert) -> NSApplication.ModalResponse = { $0.runCmuxModal() }
+) -> Bool {
     let title = String(
         localized: "dialog.deleteGroup.title",
         defaultValue: "Delete this group?"
@@ -54,6 +57,6 @@ func confirmDeleteWorkspaceGroup(groupName: String, memberCount: Int, deletesSav
     if let cancelButton = alert.buttons.dropFirst().first {
         cancelButton.keyEquivalent = "\u{1b}"
     }
-    if deletesSavedCopy { alert.warnThatSavedCopyIsDeleted() } // Fork
-    return alert.runCmuxModal() == .alertFirstButtonReturn
+    if deletesSavedCopy { alert.warnThatSavedCopyIsDeleted() } // Fork: see above.
+    return run(alert) == .alertFirstButtonReturn
 }

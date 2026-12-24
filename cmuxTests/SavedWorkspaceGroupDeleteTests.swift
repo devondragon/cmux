@@ -398,6 +398,30 @@ final class SavedWorkspaceGroupDeleteTests {
         #expect(alert.window.initialFirstResponder === alert.buttons[1])
     }
 
+    /// The dialog as Delete Group shows it. Without a copy it is the one from before.
+    @Test(arguments: [false, true], [NSApplication.ModalResponse.alertFirstButtonReturn, .alertSecondButtonReturn])
+    func shownDialogProtectsOnlyACopy(deletesSavedCopy: Bool, answer: NSApplication.ModalResponse) throws {
+        var shown: NSAlert?
+        let confirmed = confirmDeleteWorkspaceGroup(
+            groupName: "Tribe", memberCount: 1, deletesSavedCopy: deletesSavedCopy
+        ) {
+            shown = $0
+            return answer
+        }
+
+        let alert = try #require(shown)
+        #expect(confirmed == (answer == .alertFirstButtonReturn))
+        #expect(alert.messageText == "Delete this group?")
+        let question = "Delete the group \u{201C}Tribe\u{201D} and close its workspace?"
+        #expect(alert.informativeText == (
+            deletesSavedCopy ? question + "\n\nIts saved copy is deleted too. You can't undo that." : question
+        ))
+        #expect(alert.buttons.map(\.title) == ["Delete", "Cancel"])
+        #expect(alert.buttons.map(\.keyEquivalent) == [deletesSavedCopy ? "" : "\r", "\u{1b}"])
+        #expect((alert.window.defaultButtonCell == nil) == deletesSavedCopy)
+        #expect(alert.window.initialFirstResponder === alert.buttons[deletesSavedCopy ? 1 : 0])
+    }
+
     /// A group with only a header that is not saved closes without a question, so this needs no dialog.
     @Test(.timeLimit(.minutes(2)), arguments: [true, false])
     func headerMenuDeletesTheGroup(usesAppKitList: Bool) async throws {
