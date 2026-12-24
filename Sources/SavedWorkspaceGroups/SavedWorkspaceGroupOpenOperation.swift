@@ -14,16 +14,27 @@ struct SavedWorkspaceGroupOpenOperation {
     /// Knows which workspaces the user closed since their group opened.
     let saver: SavedWorkspaceGroupSaver
     let host: any SavedWorkspaceGroupHosting
+    /// Waits for what must be done before the copies are read.
+    var waitForEarlierWork: @MainActor () async -> Void = {}
 
     /// Opens the groups.
     ///
     /// - Throws: ``SavedWorkspaceGroupError``. Nothing has opened then.
     func run() async throws -> SavedWorkspaceGroupOpenResult {
         var copies: [SavedSidebarGroup] = []
-        for id in groupIds {
-            copies.append(try await SavedWorkspaceGroupError.wrappingStoreErrors { try await store.load(id: id) })
-        }
-        let preparedWorkspaces = await prepareWorkspaces(of: copies)
+        var preparedWorkspaces: [[SessionWorkspaceSnapshot]] = []
+        var workNumbers: [Int?] = []
+        // The window of an open group can close meanwhile. That writes its copy
+        // again, and an earlier version must not open and then replace it.
+        repeat {
+            workNumbers = saver.queue.lastWorkNumbers(for: groupIds)
+            await waitForEarlierWork()
+            copies = []
+            for id in groupIds {
+                copies.append(try await SavedWorkspaceGroupError.wrappingStoreErrors { try await store.load(id: id) })
+            }
+            preparedWorkspaces = await prepareWorkspaces(of: copies)
+        } while saver.queue.lastWorkNumbers(for: groupIds) != workNumbers
 
         // Nothing suspends between reading what is open and opening the rest.
         // A group can have ended since this open began. What was closed in it then no longer counts.

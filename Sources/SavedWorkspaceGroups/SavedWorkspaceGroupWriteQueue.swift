@@ -28,6 +28,8 @@ final class SavedWorkspaceGroupWriteQueue {
     /// The newest work of each group that has any.
     private var newestWork: [UUID: Work] = [:]
     private var workCount = 0
+    /// The number of the last work that was added for each group, also if it is done.
+    private var lastWorkNumbers: [UUID: Int] = [:]
     private var lastApplied: [UUID: SavedWorkspaceGroupAppliedCapture] = [:]
     /// The last failure of each group since its last success, so the same one
     /// is not logged again on every autosave.
@@ -42,10 +44,16 @@ final class SavedWorkspaceGroupWriteQueue {
 
     /// Merges a capture into the group's copy and writes it if something changed.
     ///
-    /// - Parameter onlyIfSaved: Whether a group that has no copy when the work
-    ///   runs stays without one. Pass `true` for a save that nobody asked for.
+    /// - Parameters:
+    ///   - onlyIfSaved: Whether a group that has no copy when the work runs stays
+    ///     without one. Pass `true` for a save that nobody asked for.
+    ///   - whenFinished: Runs before anyone who waits for this group goes on.
     @discardableResult
-    func save(_ capture: SavedWorkspaceGroupCapture, onlyIfSaved: Bool = false) -> Task<Outcome, Never> {
+    func save(
+        _ capture: SavedWorkspaceGroupCapture,
+        onlyIfSaved: Bool = false,
+        whenFinished: @escaping @MainActor (Outcome) -> Void = { _ in }
+    ) -> Task<Outcome, Never> {
         let id = capture.group.id
         return add(for: id) { [self] in
             let update = SavedWorkspaceGroupUpdate(
@@ -61,6 +69,7 @@ final class SavedWorkspaceGroupWriteQueue {
             case .failure(let error):
                 log(error, action: "saved", id: id)
             }
+            whenFinished(finished.outcome)
             return finished.outcome
         }
     }
@@ -111,6 +120,9 @@ final class SavedWorkspaceGroupWriteQueue {
         }
     }
 
+    /// A number for each group that changes when work is added for it. `nil` if there never was any.
+    func lastWorkNumbers(for ids: [UUID]) -> [Int?] { ids.map { lastWorkNumbers[$0] } }
+
     /// Waits until nothing is left to do for these groups.
     func wait(for ids: Set<UUID>) async {
         for id in ids {
@@ -149,6 +161,7 @@ final class SavedWorkspaceGroupWriteQueue {
         let earlier = newestWork[id]?.task
         workCount += 1
         let number = workCount
+        lastWorkNumbers[id] = number
         let task = Task {
             await earlier?.value
             return await work()

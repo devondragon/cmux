@@ -22,15 +22,23 @@ final class SavedWorkspaceGroupSaver {
     /// copy or loses it, so the menus can observe it.
     private(set) var savedIds: Set<UUID>
     /// Groups that another action is opening, closing or deleting. Set by the
-    /// controller. They are not saved meanwhile. One that ends meanwhile gets its
-    /// closing date in ``finishProgress(of:closedAndSaved:)``.
+    /// controller. They get no automatic saves meanwhile. If their window closes,
+    /// they are still saved, except those in ``groupsBeingClosed``. One that ends
+    /// meanwhile gets its closing date in ``finishProgress(of:closedAndSaved:)``.
     @ObservationIgnored var groupsInProgress: Set<UUID> = []
+    /// The groups in progress that Close and Save is closing. Set by the controller.
+    @ObservationIgnored var groupsBeingClosed: Set<UUID> = []
+    /// Called with the agents that stopped because a window closed, for each of
+    /// its groups that was saved. Set by the controller.
+    @ObservationIgnored var didStopAgents: @MainActor ([SavedWorkspaceGroupStoppedAgent], UUID) -> Void = { _, _ in }
+    /// The closed windows whose groups are still being written.
+    @ObservationIgnored var closingWindows: [UUID: SavedWorkspaceGroupClosingWindow] = [:]
     /// The groups in progress that ended since their action began.
     @ObservationIgnored private var endedInProgress: Set<UUID> = []
     /// Whether saved workspaces are being put in place right now.
     @ObservationIgnored private var isPuttingWorkspacesInPlace = false
     // The host owns the controller, which owns this, so it must not be retained.
-    @ObservationIgnored private unowned let host: any SavedWorkspaceGroupHosting
+    @ObservationIgnored unowned let host: any SavedWorkspaceGroupHosting
 
     init(store: SavedWorkspaceGroupStore<SessionWindowSnapshot>, host: any SavedWorkspaceGroupHosting) {
         self.host = host
@@ -228,7 +236,8 @@ final class SavedWorkspaceGroupSaver {
         )
     }
 
-    private func capture(
+    /// Takes a group out of a window that was just captured.
+    func capture(
         of group: SessionWorkspaceGroupSnapshot,
         in window: SessionWindowSnapshot,
         owner: TabManager,

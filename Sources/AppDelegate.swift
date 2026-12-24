@@ -2311,13 +2311,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
                     includeScrollback: true,
                     removeWhenEmpty: false,
                     restorableAgentIndex: indexesForQuit.restorableAgentIndex,
-                    surfaceResumeBindingIndex: indexesForQuit.surfaceResumeBindingIndex
+                    surfaceResumeBindingIndex: indexesForQuit.surfaceResumeBindingIndex,
+                    savedGroups: .quit // Fork
                 )
                 ClosedItemHistoryStore.shared.flushPendingSaves()
                 self.terminateCleanupPhase = .agentTermination
                 if savedForQuit {
                     await self.terminateAgentProcessesBeforeQuit(index: indexesForQuit.restorableAgentIndex)
                 }
+                // Fork: still in the `agentTermination` phase, in which the watchdog does not cancel this.
+                await self.finishSavedGroupsBeforeExit()
                 guard !Task.isCancelled else { return }
                 await CloudNotificationSyncHub.shared.persistenceStore.drain()
                 self.terminationWatchdog.arm()
@@ -2593,6 +2596,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         if needsTerminationSnapshotBackstop {
             _ = saveSessionSnapshotIncludingProcessDetectedIndexes(includeScrollback: true, removeWhenEmpty: false)
         }
+        savedWorkspaceGroupController.saver.recordUnfinishedWindowCloses() // Fork: not every way to quit waits for them.
         ClosedItemHistoryStore.shared.flushPendingSaves()
         terminationWatchdog.arm()
         sentryStopMemoryContextRefresh()
@@ -4638,9 +4642,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
                     includeScrollback: true,
                     removeWhenEmpty: false,
                     restorableAgentIndex: resumeIndexes.restorableAgentIndex,
-                    surfaceResumeBindingIndex: resumeIndexes.surfaceResumeBindingIndex
+                    surfaceResumeBindingIndex: resumeIndexes.surfaceResumeBindingIndex,
+                    savedGroups: .quit // Fork
                 )
                 ClosedItemHistoryStore.shared.flushPendingSaves()
+                await self.finishSavedGroupsBeforeExit() // Fork
             }
         }
         lifecycleSnapshotObservers.append(powerOffObserver)
@@ -6800,10 +6806,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         }
     }
 
-    private func confirmCloseMainWindow(
+    func confirmCloseMainWindow( // Fork: also asked for windows with saved groups.
         _ window: NSWindow,
         warningDefaults: UserDefaults,
-        dontAskAgain: CloseWarningKinds
+        dontAskAgain: CloseWarningKinds,
+        savedGroupsWarning: String? = nil // Fork
     ) -> Bool {
 #if DEBUG
         if let debugCloseMainWindowConfirmationHandler {
@@ -6822,6 +6829,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             localized: "dialog.closeWindow.message",
             defaultValue: "This will close the current window and all of its workspaces."
         )
+        if let savedGroupsWarning { // Fork: a long list scrolls.
+            CmuxAlertContent(
+                flattenedText: alert.informativeText + "\n\n" + savedGroupsWarning,
+                separatingScrollableDetails: savedGroupsWarning
+            ).apply(to: alert, presentingWindow: window)
+        }
         alert.addButton(withTitle: String(localized: "common.close", defaultValue: "Close"))
         alert.addButton(withTitle: String(localized: "common.cancel", defaultValue: "Cancel"))
 
@@ -6869,14 +6882,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             warningDefaults = .standard
             shouldConfirm = CloseTabWarningStore(defaults: warningDefaults).warnsBeforeClosingWindow
         }
-        guard shouldConfirm else {
+        // Fork: always named, also with the warnings turned off, so there is no checkbox either.
+        let savedGroupsWarning = savedGroupWindowClose(of: window)?.warning
+        if savedGroupsWarning != nil { dontAskAgain = [] }
+        guard shouldConfirm || savedGroupsWarning != nil else {
             window.performClose(nil)
             return true
         }
         guard confirmCloseMainWindow(
             window,
             warningDefaults: warningDefaults,
-            dontAskAgain: dontAskAgain
+            dontAskAgain: dontAskAgain,
+            savedGroupsWarning: savedGroupsWarning // Fork
         ) else { return true }
         performPreconfirmedMainWindowClose(window)
         return true
@@ -19106,10 +19123,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         _ candidateWindow: NSWindow,
         onCancel: (() -> Void)?
     ) -> Bool {
-        let closeAlreadyConfirmed = isMainWindowClosePreconfirmed(candidateWindow)
+        var closeAlreadyConfirmed = isMainWindowClosePreconfirmed(candidateWindow)
 #if DEBUG
         mainWindowShouldCloseObserverForTesting?(candidateWindow, closeAlreadyConfirmed)
 #endif
+        // Fork: a window with a saved group asks, unless the user already answered for this close.
+        if !closeAlreadyConfirmed, let accepted = confirmClosingSavedGroups(
+            in: candidateWindow, windowIdsWithoutHistory: closedWindowHistorySuppressedWindowIds
+        ) {
+            guard accepted else {
+                onCancel?()
+                return false
+            }
+            closeAlreadyConfirmed = true
+        }
         // XCTest has no UI for the warn-before-quit dialog and would either block
         // on runModal or have NSApp.terminate kill the test process.
         if isRunningUnderXCTest(ProcessInfo.processInfo.environment) { return true }
@@ -19424,9 +19451,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
 
     private func recordClosedWindowHistoryIfNeeded(for route: MainWindowRouteSnapshot) {
         let shouldSuppressClosedWindowHistory = closedWindowHistorySuppressedWindowIds.remove(route.windowId) != nil
-        guard !shouldSuppressClosedWindowHistory,
-              !isTerminatingApp,
-              !isApplyingSessionRestore else {
+        guard !isTerminatingApp, !isApplyingSessionRestore else { return }
+        guard !shouldSuppressClosedWindowHistory else {
+            savedWorkspaceGroupController.saver.windowWillCloseWithoutHistory(manager: route.tabManager) // Fork
             return
         }
         let restorableAgentIndex = SharedLiveAgentIndex.shared.currentIndexSchedulingRefresh()
@@ -19438,14 +19465,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         ).snapshot else {
             return
         }
-        guard !snapshot.tabManager.workspaces.isEmpty else {
-            return
-        }
-        ClosedItemHistoryStore.shared.push(.window(ClosedWindowHistoryEntry(
-            windowId: route.windowId,
-            snapshot: snapshot,
-            workspaceIds: snapshot.tabManager.workspaces.compactMap(\.workspaceId)
-        )))
+        // Fork: saved groups go to their copies, and only the rest to Recently Closed.
+        recordClosedWindow(
+            snapshot, windowId: route.windowId, tabManager: route.tabManager, agentIndex: restorableAgentIndex
+        )
     }
 
     private func recordClosedWindowHistoryIfNeeded(for context: MainWindowContext) {
@@ -19464,9 +19487,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         sidebarSnapshot: SessionSidebarSnapshot
     ) {
         let shouldSuppressClosedWindowHistory = closedWindowHistorySuppressedWindowIds.remove(windowId) != nil
-        guard !shouldSuppressClosedWindowHistory,
-              !isTerminatingApp,
-              !isApplyingSessionRestore else {
+        guard !isTerminatingApp, !isApplyingSessionRestore else { return }
+        guard !shouldSuppressClosedWindowHistory else {
+            savedWorkspaceGroupController.saver.windowWillCloseWithoutHistory(manager: tabManager) // Fork
             return
         }
         let restorableAgentIndex = SharedLiveAgentIndex.shared.currentIndexSchedulingRefresh()
@@ -19481,12 +19504,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         ).snapshot else {
             return
         }
-        guard !snapshot.tabManager.workspaces.isEmpty else { return }
-        ClosedItemHistoryStore.shared.push(.window(ClosedWindowHistoryEntry(
-            windowId: windowId,
-            snapshot: snapshot,
-            workspaceIds: snapshot.tabManager.workspaces.compactMap(\.workspaceId)
-        )))
+        // Fork: saved groups go to their copies, and only the rest to Recently Closed.
+        recordClosedWindow(snapshot, windowId: windowId, tabManager: tabManager, agentIndex: restorableAgentIndex)
     }
 
 #if DEBUG
@@ -19552,7 +19571,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
                         vetoed = true
                         return
                     }
-                    exactWindow.performClose(nil)
+                    // Fork: the request above asked already, so this must not ask again.
+                    withPreconfirmedMainWindowClose(onCancelled == nil ? nil : exactWindow) {
+                        exactWindow.performClose(nil)
+                    }
                 }
                 if vetoed { return }
                 if !recordHistory,

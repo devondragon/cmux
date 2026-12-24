@@ -30,6 +30,7 @@ final class SavedWorkspaceGroupController {
         saver = SavedWorkspaceGroupSaver(store: store, host: host)
         self.resumeLaunchGuard = resumeLaunchGuard
         self.processExit = processExit
+        saver.didStopAgents = { [weak self] in self?.agentsStopped($0, in: $1) }
     }
 
     /// Saves an open group with scrollback. Nothing closes or stops, and automatic saves follow it from then on.
@@ -92,8 +93,12 @@ final class SavedWorkspaceGroupController {
     ) async throws -> SavedWorkspaceGroupCloseResult {
         // Closing suspends, so a second request can arrive meanwhile.
         try begin([groupId])
+        saver.groupsBeingClosed.insert(groupId)
         var isClosed = false
-        defer { saver.finishProgress(of: [groupId], closedAndSaved: isClosed) }
+        defer {
+            saver.groupsBeingClosed.remove(groupId)
+            saver.finishProgress(of: [groupId], closedAndSaved: isClosed)
+        }
         // Automatic saves skip the group from here on. One that was on its way comes first.
         await saver.queue.wait(for: [groupId])
         let host = host
@@ -102,12 +107,7 @@ final class SavedWorkspaceGroupController {
             store: store, host: host, saver: saver
         ).run()
         isClosed = true
-        // A claim lasts a minute. Without this, reopening the group sooner
-        // leaves a shell where the agent was.
-        for agent in result.stoppedAgents {
-            resumeLaunchGuard.releaseResumeLaunch(kind: agent.kind, sessionId: agent.sessionId)
-        }
-        stoppedProcesses[groupId] = result.stoppedAgents.reduce(into: []) { $0.formUnion($1.processes) }
+        agentsStopped(result.stoppedAgents, in: groupId)
         // If this write fails, the next launch brings the group back and it
         // still has its saved copy, which opening handles.
         _ = await host.persistSession(keepingScrollbackOf: [])
@@ -145,13 +145,7 @@ final class SavedWorkspaceGroupController {
         }
         try begin(Set(groupIds))
         defer { saver.finishProgress(of: Set(groupIds), closedAndSaved: false) }
-        // The copy must have what an automatic save is still writing.
-        await saver.queue.wait(for: Set(groupIds))
         let host = host
-        // An agent can't resume here while its old process is still exiting.
-        await processExit.wait(for: groupIds.reduce(into: []) { processes, id in
-            processes.formUnion(stoppedProcesses.removeValue(forKey: id) ?? [])
-        })
         return try await SavedWorkspaceGroupOpenOperation(
             groupIds: groupIds,
             destination: destination,
@@ -161,7 +155,15 @@ final class SavedWorkspaceGroupController {
             ),
             store: store,
             saver: saver,
-            host: host
+            host: host,
+            waitForEarlierWork: { [self] in
+                // The copy must have what is still being written.
+                await saver.queue.wait(for: Set(groupIds))
+                // An agent can't resume here while its old process is still exiting.
+                await processExit.wait(for: groupIds.reduce(into: []) { processes, id in
+                    processes.formUnion(stoppedProcesses.removeValue(forKey: id) ?? [])
+                })
+            }
         ).run()
     }
 
@@ -188,6 +190,16 @@ final class SavedWorkspaceGroupController {
         try begin([id])
         defer { saver.finishProgress(of: [id], closedAndSaved: false) }
         if let error = await saver.queue.delete(id, revision: revision).value { throw error }
+    }
+
+    /// Notes that closing a group stopped these agents, so that it can open again at once.
+    func agentsStopped(_ agents: [SavedWorkspaceGroupStoppedAgent], in groupId: UUID) {
+        // A claim lasts a minute. Without this, reopening the group sooner
+        // leaves a shell where the agent was.
+        for agent in agents {
+            resumeLaunchGuard.releaseResumeLaunch(kind: agent.kind, sessionId: agent.sessionId)
+        }
+        stoppedProcesses[groupId] = agents.reduce(into: []) { $0.formUnion($1.processes) }
     }
 
     // MARK: Groups in progress

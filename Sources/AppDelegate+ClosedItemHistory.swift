@@ -121,7 +121,8 @@ extension AppDelegate {
             guard ClosedWindowRestoreValidation.hasUsableRestoredContent(
                 snapshot: windowEntry.snapshot,
                 restoredPanelIdsByWorkspaceIndex: restoredPanelIdsByWorkspaceIndex,
-                hasLivePanels: hasLivePanels
+                hasLivePanels: hasLivePanels,
+                hasLiveDockPanels: existingWindowDock(forWindowId: windowId)?.panels.isEmpty == false // Fork
             ) else {
                 if let originalWindowId {
                     ClosedItemHistoryStore.shared.remapWorkspaceWindowIds(from: windowId, to: originalWindowId)

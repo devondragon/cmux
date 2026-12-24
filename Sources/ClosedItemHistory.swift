@@ -119,10 +119,13 @@ enum ClosedWindowRestoreValidation {
     static func hasUsableRestoredContent(
         snapshot: SessionWindowSnapshot,
         restoredPanelIdsByWorkspaceIndex: [[UUID: UUID]],
-        hasLivePanels: Bool
+        hasLivePanels: Bool,
+        hasLiveDockPanels: Bool = false // Fork
     ) -> Bool {
         guard hasLivePanels else { return false }
         guard snapshot.hasRestorablePanels else { return true }
+        // Fork: only the window's Dock was left after its saved groups were saved.
+        guard snapshot.tabManager.workspaces.contains(where: \.hasRestorablePanels) else { return hasLiveDockPanels }
         return restoredPanelIdsByWorkspaceIndex.contains { !$0.isEmpty }
     }
 }
@@ -782,7 +785,7 @@ final class ClosedItemHistoryStore: ObservableObject {
             return ClosedItemHistoryMenuItem(
                 id: record.id,
                 title: String(localized: "menu.history.recentlyClosed.kind.window", defaultValue: "Window"),
-                detail: windowWorkspaceCountLabel(entry.snapshot.tabManager.workspaces.count),
+                detail: windowDetail(for: entry.snapshot), // Fork
                 closedAt: record.closedAt
             )
         }
@@ -812,6 +815,14 @@ final class ClosedItemHistoryStore: ObservableObject {
         let trimmed = candidate?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         guard !trimmed.isEmpty, trimmed != "." else { return nil }
         return trimmed
+    }
+
+    /// Fork: a window whose saved groups were saved can have only the tabs of its Dock left.
+    private static func windowDetail(for snapshot: SessionWindowSnapshot) -> String {
+        guard snapshot.tabManager.workspaces.isEmpty, snapshot.dock?.panels.isEmpty == false else {
+            return windowWorkspaceCountLabel(snapshot.tabManager.workspaces.count)
+        }
+        return String(localized: "menu.history.recentlyClosed.window.dockTabs", defaultValue: "Dock tabs")
     }
 
     private static func windowWorkspaceCountLabel(_ count: Int) -> String {
