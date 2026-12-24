@@ -3,7 +3,7 @@ import CmuxWorkspaces
 import Foundation
 import Observation
 
-/// Closes sidebar workspace groups into saved copies, opens them again, and manages the copies.
+/// Saves sidebar workspace groups, closes them into saved copies, opens them again, and manages the copies.
 ///
 /// Every menu, shortcut, palette, socket and CLI entry goes through this type.
 @MainActor
@@ -30,6 +30,45 @@ final class SavedWorkspaceGroupController {
         saver = SavedWorkspaceGroupSaver(store: store, host: host)
         self.resumeLaunchGuard = resumeLaunchGuard
         self.processExit = processExit
+    }
+
+    /// Saves an open group with scrollback. Nothing closes or stops, and automatic saves follow it from then on.
+    ///
+    /// A group that follows its copy is merged into it, as an automatic save does.
+    /// One that ignores its copy replaces it, and follows it afterward. Other
+    /// open versions of the group ignore the new copy.
+    ///
+    /// The next automatic save has what changes in the group during the write.
+    ///
+    /// - Throws: ``SavedWorkspaceGroupError``. An earlier saved copy is unchanged then.
+    func save(groupId: UUID, in manager: TabManager) async throws -> SavedWorkspaceGroupSaveResult {
+        try begin([groupId])
+        defer { saver.finishProgress(of: [groupId], closedAndSaved: false) }
+        // Automatic saves skip the group from here on. One that was on its way comes first.
+        await saver.queue.wait(for: [groupId])
+        let resumeIndexes = await host.loadResumeIndexes()
+        // A workspace can have joined during the search. Nothing suspends between this and the capture.
+        saver.noteOpenGroups()
+        guard let group = manager.workspaceGroups.first(where: { $0.id == groupId }) else {
+            throw SavedWorkspaceGroupError.groupNotFound
+        }
+        let members = manager.tabs.filter { $0.groupId == groupId }
+        let unsavableTitles = members.filter { !$0.canBeSavedWithGroup }.map(\.title)
+        guard members.isEmpty || unsavableTitles.count < members.count else {
+            throw SavedWorkspaceGroupError.nothingToSave
+        }
+        let capture = saver.capture(of: group, in: manager, resumeIndexes: resumeIndexes)
+        // It has scrollback, so nothing is written only if that would empty the copy.
+        guard let written = try await saver.queue.save(capture).value.get() else {
+            throw SavedWorkspaceGroupError.nothingToSave
+        }
+        if let index = manager.workspaceGroups.firstIndex(where: { $0.id == groupId }) {
+            manager.workspaceGroups[index].ignoresSavedCopy = false
+        }
+        saver.ignoreCopy(of: groupId, except: manager)
+        return SavedWorkspaceGroupSaveResult(
+            groupId: groupId, savedWorkspaceCount: written.workspaceCount, unsavableTitles: unsavableTitles
+        )
     }
 
     /// Saves the group, then closes its workspaces, and its window if nothing else is in it.
@@ -132,6 +171,9 @@ final class SavedWorkspaceGroupController {
     func listings() async throws -> [SavedWorkspaceGroupListing] {
         try await SavedWorkspaceGroupError.wrappingStoreErrors { try await store.list() }
     }
+
+    /// Whether this open group has a saved copy and follows it.
+    func isSaved(groupId: UUID, in manager: TabManager) -> Bool { saver.isSaved(groupId, in: manager) }
 
     /// Whether a group is saved under this id, even if its file cannot be read.
     func isSaved(id: UUID) async -> Bool {

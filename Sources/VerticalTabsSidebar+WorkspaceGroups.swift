@@ -588,6 +588,15 @@ extension VerticalTabsSidebar {
             }
         )
         actions.notificationState = resolveNotificationState
+        // Fork: saved workspace groups.
+        actions.canSave = { [weak tabManager] in
+            guard let tabManager else { return false }
+            return AppDelegate.shared?.canSaveWorkspaceGroup(groupId: groupId, in: tabManager) == true
+        }
+        actions.onSave = { [weak tabManager] in
+            guard let tabManager else { return }
+            AppDelegate.shared?.saveWorkspaceGroup(groupId: groupId, in: tabManager)
+        }
         // Fork: sorting by name.
         actions.onSortByName = { [weak tabManager] in
             guard let tabManager else { return }

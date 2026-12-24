@@ -10,10 +10,10 @@ extension SavedWorkspaceGroupCapture {
     ///
     /// - Parameter earlier: The copy on disk, or `nil` if there is none.
     /// - Returns: The copy to write, or `nil` if the earlier one must stay as it
-    ///   is. That is so when it already says the same, unless `closesWindow` or
-    ///   `replacesCopy` is true. It is always so when `replacesCopy` is true,
-    ///   nothing was captured and the earlier copy has workspaces, because a save
-    ///   without workspaces never empties a copy.
+    ///   is. That is so when it already says the same, unless ``isAlwaysWritten``.
+    ///   It is always so when `replacesCopy` is true, nothing was captured and the
+    ///   earlier copy has workspaces, because a save without workspaces never
+    ///   empties a copy.
     /// - Throws: ``SavedWorkspaceGroupError/tooManyTabs(limit:)`` or
     ///   ``SavedWorkspaceGroupError/tooManyWorkspaces(limit:)`` past a limit, and
     ///   ``SavedWorkspaceGroupError/storage(_:)`` if the copies cannot be compared.
@@ -26,7 +26,7 @@ extension SavedWorkspaceGroupCapture {
         }
         let earlier = replacesCopy ? nil : earlier
         let copy = try makeCopy(keepingFrom: earlier)
-        guard let earlier, !closesWindow else { return copy }
+        guard let earlier, !isAlwaysWritten else { return copy }
         let isUnchanged = try copy.snapshot.tabManager.savedGroupContents()
             == earlier.snapshot.tabManager.savedGroupContents()
         return isUnchanged ? nil : copy

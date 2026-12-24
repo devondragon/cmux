@@ -1006,6 +1006,14 @@ struct cmuxApp: App {
                 }
 
                 // Fork: saved workspace groups.
+                Button(String(localized: "menu.file.saveWorkspaceGroup", defaultValue: "Save Workspace Group")) {
+                    if AppDelegate.shared?.saveSelectedWorkspaceGroup(
+                        preferredWindow: NSApp.keyWindow ?? NSApp.mainWindow
+                    ) != true { NSSound.beep() }
+                }
+                .disabled(AppDelegate.shared?.canSaveSelectedWorkspaceGroup(
+                    preferredWindow: NSApp.keyWindow ?? NSApp.mainWindow
+                ) != true)
                 Button(String(localized: "menu.file.closeAndSaveWorkspaceGroup", defaultValue: "Close and Save Workspace Group")) {
                     if AppDelegate.shared?.closeAndSaveSelectedWorkspaceGroup(
                         preferredWindow: NSApp.keyWindow ?? NSApp.mainWindow

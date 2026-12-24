@@ -22,8 +22,7 @@ struct SavedWorkspaceGroupUpdate: Sendable {
 
     func run() async -> Finished {
         let id = capture.group.id
-        // These two always write, so they are never skipped.
-        let digest = capture.closesWindow || capture.replacesCopy ? nil : capture.digest()
+        let digest = capture.isAlwaysWritten ? nil : capture.digest()
         // Read before the copy, so a file that changes in between counts as another version.
         let revision = await store.revision(of: id)
         if let lastApplied, lastApplied.digest == digest, lastApplied.revision == revision {

@@ -1,36 +1,50 @@
 import CmuxWorkspaces
 import Foundation
+import Observation
 
 /// Keeps the copies of saved groups up to date while the groups are open.
 ///
 /// It gets every capture that the app makes of its session and passes the saved
 /// groups in it to the ``queue``. Nothing here waits for the disk.
+///
+/// Only ``savedIds`` can be observed.
 @MainActor
+@Observable
 final class SavedWorkspaceGroupSaver {
     let queue: SavedWorkspaceGroupWriteQueue
-    private(set) var presence: SavedWorkspaceGroupPresence
+    /// Changes with every automatic save, so it is not observed.
+    @ObservationIgnored private(set) var presence: SavedWorkspaceGroupPresence {
+        didSet {
+            if savedIds != presence.savedIds { savedIds = presence.savedIds }
+        }
+    }
+    /// The groups that have a copy. It changes only when a group gets its first
+    /// copy or loses it, so the menus can observe it.
+    private(set) var savedIds: Set<UUID>
     /// Groups that another action is opening, closing or deleting. Set by the
     /// controller. They are not saved meanwhile. One that ends meanwhile gets its
     /// closing date in ``finishProgress(of:closedAndSaved:)``.
-    var groupsInProgress: Set<UUID> = []
+    @ObservationIgnored var groupsInProgress: Set<UUID> = []
     /// The groups in progress that ended since their action began.
-    private var endedInProgress: Set<UUID> = []
+    @ObservationIgnored private var endedInProgress: Set<UUID> = []
     /// Whether saved workspaces are being put in place right now.
-    private var isPuttingWorkspacesInPlace = false
+    @ObservationIgnored private var isPuttingWorkspacesInPlace = false
     // The host owns the controller, which owns this, so it must not be retained.
-    private unowned let host: any SavedWorkspaceGroupHosting
+    @ObservationIgnored private unowned let host: any SavedWorkspaceGroupHosting
 
     init(store: SavedWorkspaceGroupStore<SessionWindowSnapshot>, host: any SavedWorkspaceGroupHosting) {
         self.host = host
         queue = SavedWorkspaceGroupWriteQueue(store: store)
-        presence = SavedWorkspaceGroupPresence(savedIds: store.savedIds())
+        let savedIds = store.savedIds()
+        self.savedIds = savedIds
+        presence = SavedWorkspaceGroupPresence(savedIds: savedIds)
         queue.didWrite = { [weak self] in self?.presence.didWrite($0) }
         queue.didRemove = { [weak self] in self?.presence.didDelete($0) }
     }
 
     /// Whether the group in this window has a copy and does not ignore it.
     func isSaved(_ groupId: UUID, in manager: TabManager) -> Bool {
-        presence.savedIds.contains(groupId)
+        savedIds.contains(groupId)
             && manager.workspaceGroups.contains { $0.id == groupId && !$0.ignoresSavedCopy }
     }
 
@@ -182,18 +196,47 @@ final class SavedWorkspaceGroupSaver {
                       !groupsInProgress.contains(group.id), takenIds.insert(group.id).inserted else { return nil }
                 return capture(
                     of: group, in: window, owner: owner,
-                    source: source, hasFreshAgents: hasFreshAgents, capturedAt: capturedAt
+                    closesWindow: source == .quit, hasScrollback: source == .quit,
+                    hasFreshAgents: hasFreshAgents, replacesCopy: false, capturedAt: capturedAt
                 )
             }
         }
+    }
+
+    /// Captures an open group with scrollback, for a save that the user asked for.
+    ///
+    /// Call ``noteOpenGroups()`` right before it.
+    ///
+    /// - Parameter resumeIndexes: The agents and resumable commands that are running now.
+    func capture(
+        of group: WorkspaceGroup, in manager: TabManager, resumeIndexes: ProcessDetectedResumeIndexes
+    ) -> SavedWorkspaceGroupCapture {
+        var window = host.windowShell(for: manager, keepingFrame: false)
+        window.tabManager = manager.savedGroupSnapshot(
+            of: group,
+            members: members(of: group.id, in: [manager]).filter(\.canBeSavedWithGroup),
+            keeping: [],
+            resumeIndexes: resumeIndexes
+        )
+        var details = window.tabManager.workspaceGroups?.first
+            ?? SessionWorkspaceGroupSnapshot(id: group.id, name: group.name, isCollapsed: group.isCollapsed)
+        // The snapshot drops this with a header that cannot be saved, but the copy can still have that one.
+        details.anchorWorkspaceProvenance = group.anchorWorkspaceProvenance.rawValue
+        return capture(
+            of: details, in: window, owner: manager,
+            closesWindow: false, hasScrollback: true,
+            hasFreshAgents: resumeIndexes.isFromFreshSearch, replacesCopy: group.ignoresSavedCopy, capturedAt: Date()
+        )
     }
 
     private func capture(
         of group: SessionWorkspaceGroupSnapshot,
         in window: SessionWindowSnapshot,
         owner: TabManager,
-        source: SavedWorkspaceGroupCaptureSource,
+        closesWindow: Bool,
+        hasScrollback: Bool,
         hasFreshAgents: Bool,
+        replacesCopy: Bool,
         capturedAt: Date
     ) -> SavedWorkspaceGroupCapture {
         let savableById = Dictionary(
@@ -224,11 +267,11 @@ final class SavedWorkspaceGroupSaver {
                 window.tabManager.workspaces.indices.contains(index)
                     ? window.tabManager.workspaces[index].stableId : nil
             },
-            closesWindow: source == .quit,
-            hasScrollback: source == .quit,
+            closesWindow: closesWindow,
+            hasScrollback: hasScrollback,
             hasFreshAgents: hasFreshAgents,
             tabsNotRunning: Set(savedWorkspaces.flatMap(\.savedGroupTabsNotRunning)),
-            replacesCopy: false,
+            replacesCopy: replacesCopy,
             exceedsTabLimit: savedWorkspaces.contains {
                 $0.panels.count > tabLimit || ($0._dockSplit?.panels.count ?? 0) > tabLimit
             },

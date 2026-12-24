@@ -461,6 +461,7 @@ struct SidebarWorkspaceGroupHeaderView: View, Equatable {
                 )
             }
             // Fork: saved workspace groups.
+            SidebarWorkspaceGroupSaveMenuItem(canSave: actions.canSave, onSave: actions.onSave)
             Button(
                 String(localized: "workspaceGroup.contextMenu.closeAndSave", defaultValue: "Close and Save Group"),
                 action: actions.onCloseAndSave

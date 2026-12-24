@@ -692,6 +692,9 @@ final class SidebarGroupHeaderTableCellView: NSTableCellView {
             ))
         }
         // Fork: saved workspace groups.
+        if actions.canSave() {
+            menu.addItem(menuItem(SidebarWorkspaceGroupSaveMenuItem.title, action: actions.onSave))
+        }
         menu.addItem(menuItem(
             String(localized: "workspaceGroup.contextMenu.closeAndSave", defaultValue: "Close and Save Group"),
             action: actions.onCloseAndSave

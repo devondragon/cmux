@@ -120,7 +120,7 @@ struct SavedWorkspaceGroupCloseOperation {
         }
         let review = manager.savedGroupCloseReview(
             of: confirmation,
-            agentIndex: hasFreshAgents(resumeIndexes) ? resumeIndexes.restorableAgentIndex : nil,
+            agentIndex: resumeIndexes.isFromFreshSearch ? resumeIndexes.restorableAgentIndex : nil,
             callerPanelId: callerPanelId
         )
         guard review.workspaceCount == 0 || review.unsavable.count < review.workspaceCount else {
@@ -198,7 +198,7 @@ struct SavedWorkspaceGroupCloseOperation {
                 in: capturedMembers,
                 tabsNotRunning: Set(savedMembers.flatMap(\.savedGroupTabsNotRunning)),
                 hasScrollback: true,
-                hasFreshAgents: hasFreshAgents(resumeIndexes)
+                hasFreshAgents: resumeIndexes.isFromFreshSearch
             ) + keptWorkspaces
         }
         if savedMembers.isEmpty, !keptWorkspaces.isEmpty,
@@ -215,12 +215,6 @@ struct SavedWorkspaceGroupCloseOperation {
             snapshot: snapshot
         )
         return (copy, capturedMembers)
-    }
-
-    /// Whether the search for agents finished in time. If not, the indexes hold
-    /// what was known before, which can be about an earlier session.
-    private func hasFreshAgents(_ resumeIndexes: ProcessDetectedResumeIndexes) -> Bool {
-        resumeIndexes.surfaceResumeBindingIndex.isAvailable
     }
 
     /// Loads the group's earlier saved copy. One that cannot be read stops the

@@ -166,10 +166,22 @@ import Testing
         busy.statusEntries = [SessionStatusEntrySnapshot(key: "build", value: "42%", icon: nil, color: nil, timestamp: 1)]
         busy.panels[0].title = "make"
         busy.panels[0].terminal?.scrollback = "new output"
-        var capture = capture([busy, b], hasScrollback: true)
+        var capture = capture([busy, b])
         capture.selectedStableId = b.stableId
 
         #expect(try capture.merged(into: copy([a, b])) == nil)
+    }
+
+    /// Nothing else would store the new scrollback, because the comparison leaves it out.
+    @Test func captureWithScrollbackIsAlwaysWritten() throws {
+        let a = workspace("A", terminals: [SessionTerminalPanelSnapshot(scrollback: "old")])
+        var busy = a
+        busy.panels[0].terminal?.scrollback = "new"
+
+        let merged = try #require(try capture([busy], hasScrollback: true).merged(into: copy([a])))
+
+        #expect(merged.snapshot.tabManager.workspaces[0].panels[0].terminal?.scrollback == "new")
+        #expect(merged.savedAt == capturedAt)
     }
 
     @Test(arguments: [

@@ -567,6 +567,21 @@ final class SavedWorkspaceGroupAutosaveTests {
         #expect(describe(await queue.save(capture).value) == "storage(unreadable)")
     }
 
+    /// The same capture is skipped only if it has no scrollback.
+    @Test func captureWithScrollbackIsWrittenAgain() async throws {
+        let (_, id) = try await makeSavedGroup(["A"])
+        let queue = SavedWorkspaceGroupWriteQueue(store: store)
+        var capture = try groupCapture(id)
+        #expect(describe(await queue.save(capture).value) == "nothing")
+
+        capture.hasScrollback = true
+        #expect(describe(await queue.save(capture).value) == "written")
+        #expect(describe(await queue.save(capture).value) == "written")
+
+        capture.hasScrollback = false
+        #expect(describe(await queue.save(capture).value) == "nothing")
+    }
+
     @Test func deletingRemovesTheCopyAfterEarlierWrites() async throws {
         let (manager, id) = try await makeSavedGroup(["A"])
         let saver = makeSaver()

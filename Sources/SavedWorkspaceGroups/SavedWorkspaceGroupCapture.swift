@@ -36,4 +36,8 @@ struct SavedWorkspaceGroupCapture: Encodable, Sendable {
     var exceedsTabLimit: Bool
     /// When the capture was made, which becomes the copy's date.
     var capturedAt: Date
+
+    /// Whether to write the copy even if nothing changed that the comparison sees.
+    /// The comparison leaves out scrollback, so without this, new scrollback would be lost.
+    var isAlwaysWritten: Bool { closesWindow || hasScrollback || replacesCopy }
 }
