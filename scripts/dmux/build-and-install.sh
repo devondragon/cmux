@@ -7,7 +7,8 @@
 #   - name "dmux", bundle id com.devondragon.dmux (see DmuxIdentity in
 #     CmuxFoundation; the app treats it as an isolated, locally built channel)
 #   - its own control socket and cmuxd socket
-#   - its own auth URL scheme (dmux://) and the Nightly app icon
+#   - its own auth URL scheme (dmux://) and app icon (AppIcon-Dmux, drawn by
+#     scripts/dmux/generate-icon.py)
 #   - no claim on http/https links, so it never competes to be the default browser
 #   - ad-hoc signature with no entitlements, like Debug builds: the Release
 #     entitlements include keychain-access-groups, which needs an Apple team
@@ -22,7 +23,7 @@ APP_NAME="dmux"
 BUILT_APP_NAME="cmux"
 BUNDLE_ID="com.devondragon.dmux"
 AUTH_SCHEME="dmux"
-APP_ICON="AppIcon-Nightly"
+APP_ICON="AppIcon-Dmux"
 SOCKET_PATH="/tmp/cmux-staging-dmux.sock"
 CMUXD_SOCKET="$HOME/Library/Application Support/cmux/cmuxd-dmux.sock"
 DERIVED_DATA="${DMUX_DERIVED_DATA:-$HOME/Library/Developer/Xcode/DerivedData/dmux-release}"
@@ -34,7 +35,7 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     --build-only) BUILD_ONLY=1; shift ;;
     --install-dir) INSTALL_DIR="$2"; shift 2 ;;
-    -h|--help) sed -n '2,16p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,17p' "$0"; exit 0 ;;
     *) echo "error: unknown option $1" >&2; exit 1 ;;
   esac
 done
