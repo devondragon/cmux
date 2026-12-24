@@ -92,6 +92,10 @@ struct SidebarWorkspaceGroupHeaderView: View, Equatable {
     let actions: SidebarGroupHeaderRowActions
     let onContextMenuAppear: () -> Void
     let onContextMenuDisappear: () -> Void
+    /// Fork: whether "Keep Sorted by Name" is on.
+    var keepsSortedByName = false
+    /// Fork: whether the group has two workspaces besides its header to sort.
+    var canSortWorkspaces = false
 
     @State private var contextMenuVisible = false
     @Environment(\.colorScheme) private var colorScheme

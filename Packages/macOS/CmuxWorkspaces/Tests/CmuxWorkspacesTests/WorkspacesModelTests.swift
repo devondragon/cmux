@@ -8,6 +8,8 @@ private final class StubTab: WorkspaceTabRepresenting {
     var groupId: UUID?
     var isPinned: Bool
     var currentDirectory: String
+    var title = "Workspace"
+    var customTitle: String?
 
     init(
         id: UUID = UUID(),

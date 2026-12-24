@@ -29,6 +29,12 @@ public final class WorkspaceReorderCoordinator<Tab: WorkspaceTabRepresenting> {
         moveTabsToTop([tabId])
     }
 
+    /// Fork: moves one workspace to the top of its pin tier because of activity
+    /// in it, not because someone asked for it.
+    public func moveTabToTopForActivity(_ tabId: UUID) {
+        moveTabToTop(tabId)
+    }
+
     /// Moves the given workspaces to the top of their pin tiers, preserving
     /// their relative order (group members hoist behind their anchors).
     public func moveTabsToTop(_ tabIds: Set<UUID>) {

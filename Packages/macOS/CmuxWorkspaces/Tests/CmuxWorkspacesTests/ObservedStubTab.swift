@@ -7,4 +7,6 @@ final class ObservedStubTab: WorkspaceTabRepresenting {
     var groupId: UUID?
     var isPinned = false
     var currentDirectory = "/tmp"
+    var title = "Workspace"
+    var customTitle: String?
 }

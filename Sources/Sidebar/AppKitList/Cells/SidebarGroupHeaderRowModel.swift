@@ -55,6 +55,10 @@ struct SidebarGroupHeaderRowModel: Equatable, Hashable {
     let notificationBadgeColorHex: String?
     /// Resolved cmux accent for the badge fallback and drop indicators.
     var accentColor = CmuxAccentColor()
+    /// Fork: whether "Keep Sorted by Name" is on.
+    var keepsSortedByName = false
+    /// Fork: whether the group has two workspaces besides its header to sort.
+    var canSortWorkspaces = false
 }
 
 /// Behavior bundle for one group header row; recreated per apply and excluded
@@ -79,4 +83,7 @@ struct SidebarGroupHeaderRowActions {
     let onOpenDocs: () -> Void
     /// Resolves current notification availability for retained rows.
     var notificationState: () -> NotificationState = { .unavailable }
+    /// Fork: sorting by name.
+    var onSortByName: () -> Void = {}
+    var onToggleKeepsSortedByName: () -> Void = {}
 }
