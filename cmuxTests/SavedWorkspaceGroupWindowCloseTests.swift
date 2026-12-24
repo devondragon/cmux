@@ -871,6 +871,31 @@ final class SavedWorkspaceGroupWindowCloseTests {
         #expect(setup.takeHistoryEntry()?.workspaceIds == [loose])
     }
 
+    /// The announcement's own wait then records nothing, so the quit must.
+    @Test(.exclusiveAppContext, .timeLimit(.minutes(2)))
+    func quitConfirmedDuringTheAnnouncementsWaitRecordsTheWindow() async throws {
+        let setup = try await AppWindows()
+        defer { setup.tearDown() }
+        let ids = Set(setup.manager.tabs.map(\.id))
+        // Not the app's own, because a quit that saved can't be taken back.
+        let announcement = PowerOffAnnouncement { _ in }
+        let number = try #require(announcement.begin(isAlreadyTerminating: false))
+        let release = try await holdStore(setup.controller.store)
+        defer { release() }
+        #expect(setup.app.closeMainWindow(windowId: setup.windowId))
+        announcement.quitWillSave()
+
+        await setup.app.finishSavedGroupsBeforeExit(within: .milliseconds(50)) { announcement.maySave(number) }
+        #expect(setup.takeHistoryEntry() == nil)
+
+        await setup.app.finishSavedGroupsBeforeExit(within: .milliseconds(50))
+        #expect(setup.takeHistoryEntry().map { Set($0.workspaceIds) } == ids)
+
+        release()
+        await setup.finish()
+        #expect(setup.takeHistoryEntry() == nil)
+    }
+
     // MARK: The app
 
     /// The entry is worth keeping: it brings the group back with its name and look.
@@ -1094,10 +1119,12 @@ final class SavedWorkspaceGroupWindowCloseTests {
     }
 
     /// Keeps the store busy until the returned function is called.
-    private func holdStore() async throws -> () -> Void {
+    private func holdStore(
+        _ other: SavedWorkspaceGroupStore<SessionWindowSnapshot>? = nil
+    ) async throws -> () -> Void {
         let gate = DispatchSemaphore(value: 0)
         let (started, continuation) = AsyncStream.makeStream(of: Void.self)
-        let store = store
+        let store = other ?? store
         Task.detached {
             _ = try await store.update(id: UUID()) { _ in
                 continuation.finish()

@@ -60,11 +60,10 @@ final class SavedWorkspaceGroupPickerModel {
         reloadCount += 1
         let reload = reloadCount
         do {
-            let listings = try await controller.listings()
+            let (listings, openIds) = try await controller.listingsWithOpenIds()
             guard reload == reloadCount else { return }
             // Read each time, because any of them can change while the picker is open.
             let (now, calendar, locale) = (now(), calendar(), locale())
-            let openIds = controller.openGroupIds()
             let listed = listings.map {
                 SavedWorkspaceGroupPickerRow(
                     listing: $0, isOpen: openIds.contains($0.id), now: now, calendar: calendar, locale: locale

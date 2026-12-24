@@ -9,7 +9,7 @@ import Observation
 @MainActor
 @Observable
 final class SavedWorkspaceGroupController {
-    @ObservationIgnored private let store: SavedWorkspaceGroupStore<SessionWindowSnapshot>
+    @ObservationIgnored let store: SavedWorkspaceGroupStore<SessionWindowSnapshot>
     // The host owns the controller, so it outlives it and must not be retained.
     @ObservationIgnored private unowned let host: any SavedWorkspaceGroupHosting
     /// Keeps the copies of open groups up to date.
@@ -167,20 +167,33 @@ final class SavedWorkspaceGroupController {
         ).run()
     }
 
-    /// Lists the saved groups, newest first, once nothing is left to write.
-    ///
-    /// A closing date or an automatic save that is on its way would give a copy
-    /// another revision than the one listed.
+    /// Lists the saved groups, newest first.
     ///
     /// - Throws: ``SavedWorkspaceGroupError/storage(_:)`` when the folder cannot be read.
     func listings() async throws -> [SavedWorkspaceGroupListing] {
+        try await listingsWithOpenIds().listings
+    }
+
+    /// Lists the saved groups, newest first, with the groups that are open at that moment.
+    ///
+    /// It waits for what is still being written, and reads again if something
+    /// was added meanwhile, such as the closing date of a group that ended.
+    /// Otherwise a copy would soon have another date and revision than the
+    /// ones listed. If the work never stops, the last reading counts.
+    ///
+    /// - Throws: ``SavedWorkspaceGroupError/storage(_:)`` when the folder cannot be read.
+    func listingsWithOpenIds() async throws -> (listings: [SavedWorkspaceGroupListing], openIds: Set<UUID>) {
+        let queue = saver.queue
         saver.noteOpenGroups()
-        while !saver.queue.pendingIds.isEmpty {
-            await saver.queue.wait(for: saver.queue.pendingIds)
-            // A group can have ended meanwhile.
-            saver.noteOpenGroups()
+        var readingsLeft = 5
+        while true {
+            await queue.wait(for: queue.pendingIds)
+            let (isIdle, workCount) = (queue.pendingIds.isEmpty, queue.workCount)
+            let listings = try await SavedWorkspaceGroupError.wrappingStoreErrors { try await store.list() }
+            let openIds = openGroupIds()
+            readingsLeft -= 1
+            if (isIdle && queue.workCount == workCount) || readingsLeft == 0 { return (listings, openIds) }
         }
-        return try await SavedWorkspaceGroupError.wrappingStoreErrors { try await store.list() }
     }
 
     /// The groups that are open in any window, also those that ignore their copy or have none.

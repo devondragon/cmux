@@ -131,7 +131,7 @@ extension SavedWorkspaceGroupMessage {
         }
     }
 
-    /// Explains why a saved group was not deleted.
+    /// Explains why the picker did not delete a saved group.
     init(deleteError error: any Error) {
         title = String(
             localized: "savedWorkspaceGroups.delete.error.title",
@@ -145,6 +145,38 @@ extension SavedWorkspaceGroupMessage {
                 localized: "savedWorkspaceGroups.delete.error.other",
                 defaultValue: "It is still saved. Try again.\n\n\(reason)"
             )
+        }
+    }
+
+    /// Explains why Delete Group closed and deleted nothing.
+    init(deleteGroupError error: any Error) {
+        title = String(
+            localized: "savedWorkspaceGroups.deleteGroup.error.title",
+            defaultValue: "The group wasn't deleted"
+        )
+        if case .alreadyInProgress = error as? SavedWorkspaceGroupError {
+            text = Self.inProgressText
+        } else {
+            text = Self.reason(for: error)
+        }
+    }
+
+    /// Says that Delete Group closed the workspaces, but the saved copy is still there.
+    ///
+    /// - Parameter error: Why the copy could not be deleted, or `nil` if it was not tried.
+    init(copyLeftByDeleteGroup error: SavedWorkspaceGroupError?) {
+        title = String(
+            localized: "savedWorkspaceGroups.delete.error.title",
+            defaultValue: "A saved group wasn't deleted"
+        )
+        let advice = String(
+            localized: "savedWorkspaceGroups.deleteGroup.error.copyLeft",
+            defaultValue: "The workspaces are closed, but the saved copy wasn't deleted. To delete it, choose File > Open Saved Workspace Group, select the group, and click Delete."
+        )
+        if case .storage(.writeFailed(let reason)) = error {
+            text = "\(advice)\n\n\(reason)"
+        } else {
+            text = advice
         }
     }
 

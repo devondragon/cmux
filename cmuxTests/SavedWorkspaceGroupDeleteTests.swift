@@ -45,13 +45,15 @@ private final class DeletePrompts: SavedWorkspaceGroupPrompting {
 
 /// Delete Group, which also deletes the group's saved copy.
 @MainActor
-@Suite(.serialized)
+@Suite(.serialized, .exclusiveAppContext, .cleansRecentlyClosed)
 final class SavedWorkspaceGroupDeleteTests {
     enum Shape: CaseIterable, Sendable { case onlyAHeader, withMembers, pinnedAndEmpty }
 
     enum CopyState: CaseIterable, Sendable { case none, ignored }
 
     enum Holder: CaseIterable, Sendable { case firstSave, laterSave }
+
+    private static let copyLeftText = "The workspaces are closed, but the saved copy wasn't deleted. To delete it, choose File > Open Saved Workspace Group, select the group, and click Delete."
 
     private let folder = FileManager.default.temporaryDirectory
         .appendingPathComponent("cmux-saved-group-delete-\(UUID().uuidString)", isDirectory: true)
@@ -90,7 +92,7 @@ final class SavedWorkspaceGroupDeleteTests {
         #expect(saver.groupsInProgress.isEmpty)
     }
 
-    @Test(.exclusiveAppContext) func deletesWorkspacesAndCopy() async throws {
+    @Test func deletesWorkspacesAndCopy() async throws {
         let (manager, id) = try await makeSavedGroup(["A", "B"])
         let (a, b) = (try workspace("A", in: manager).id, try workspace("B", in: manager).id)
         let other = try await addSavedGroup(["C"], to: manager)
@@ -153,7 +155,10 @@ final class SavedWorkspaceGroupDeleteTests {
         await rest?.value
 
         #expect(prompts.messages.map(\.title) == ["A saved group wasn't deleted"])
-        #expect(prompts.messages.first?.text.hasPrefix("It is still saved. Try again.") == true)
+        // The system's reason comes last.
+        let text = try #require(prompts.messages.first?.text)
+        #expect(text.hasPrefix(Self.copyLeftText + "\n\n"))
+        #expect(text.count > Self.copyLeftText.count + 2)
         #expect(manager.workspaceGroups.isEmpty)
         #expect(manager.tabs.count == 1)
         let listing = try #require(try await controller.listings().first)
@@ -246,6 +251,27 @@ final class SavedWorkspaceGroupDeleteTests {
         #expect(bytes(id) == nil)
     }
 
+    /// The CLI can ungroup the group. The confirmed workspaces still close, as before.
+    @Test(arguments: [false, true])
+    func copyKeptBecauseTheGroupEndedBehindTheQuestionIsMentioned(copyIsGoneToo: Bool) async throws {
+        let (manager, id) = try await makeSavedGroup(["A", "B"])
+        prompts.answer = { [self] _ in
+            manager.ungroupWorkspaceGroup(groupId: id)
+            if copyIsGoneToo { try? FileManager.default.removeItem(at: file(id)) }
+            return true
+        }
+
+        try await deleteGroup(id, in: manager)
+        await finish()
+
+        #expect(prompts.questions.map(\.deletesSavedCopy) == [true])
+        #expect(manager.tabs.count == 1)
+        #expect(prompts.messages == (copyIsGoneToo ? [] : [
+            SavedWorkspaceGroupMessage(title: "A saved group wasn't deleted", text: Self.copyLeftText),
+        ]))
+        #expect((bytes(id) == nil) == copyIsGoneToo)
+    }
+
     /// The CLI can close the window. Its workspaces are then only in the copy.
     @Test func groupWhoseWindowClosesBehindTheQuestionKeepsItsCopy() async throws {
         let (manager, id) = try await makeSavedGroup(["A", "B"])
@@ -277,7 +303,7 @@ final class SavedWorkspaceGroupDeleteTests {
         await host.saveInterruption?.value
 
         #expect(prompts.messages == [SavedWorkspaceGroupMessage(
-            title: "A saved group wasn't deleted",
+            title: "The group wasn't deleted",
             text: "The group is being saved, opened, closed or deleted right now. Try again in a moment."
         )])
         #expect(manager.tabs.map(\.id) == tabs)
@@ -327,32 +353,53 @@ final class SavedWorkspaceGroupDeleteTests {
         #expect(history.first??.tabManager.workspaceGroups?.map(\.id) == [id])
     }
 
+    // MARK: The list
+
+    /// Something else is saved each time the list is read.
+    @Test func listEndsAlthoughTheWorkNeverDoes() async throws {
+        let (_, id) = try await makeSavedGroup(["A"])
+        var count = 0
+        func addWork() {
+            count += 1
+            saver.queue.markClosed(id, at: Date(timeIntervalSince1970: 0))
+            host.whileListingManagers = addWork
+        }
+        host.whileListingManagers = addWork
+
+        #expect(try await controller.listings().map(\.id) == [id])
+
+        #expect(count > 1)
+        host.whileListingManagers = nil
+        await finish()
+    }
+
     // MARK: The dialog
 
     /// Return must not delete a copy, because that can't be undone.
     @Test(arguments: [
-        (0, "", "Its saved copy is deleted too. You can't undo that."),
-        (
-            3, "Delete the group “Group” and close its 3 workspaces?",
-            "Delete the group “Group” and close its 3 workspaces?\n\nIts saved copy is deleted too. You can't undo that."
-        ),
+        ("", "Its saved copy is deleted too. You can't undo that."),
+        ("Close it?", "Close it?\n\nIts saved copy is deleted too. You can't undo that."),
     ])
-    func dialogNamesTheCopyOnlyIfThereIsOne(memberCount: Int, plain: String, withCopy: String) {
-        let unsaved = workspaceGroupDeletionAlert(groupName: "Group", memberCount: memberCount, deletesSavedCopy: false)
-        #expect(unsaved.informativeText == plain)
-        #expect(unsaved.buttons.map(\.title) == ["Delete", "Cancel"])
-        #expect(unsaved.buttons.map(\.keyEquivalent) == ["\r", "\u{1b}"])
+    func dialogWarnsAboutTheCopy(text: String, expected: String) throws {
+        // As Delete Group builds it.
+        let alert = NSAlert()
+        alert.informativeText = text
+        let delete = alert.addButton(withTitle: "Delete")
+        alert.addButton(withTitle: "Cancel").keyEquivalent = "\u{1b}"
+        delete.keyEquivalent = "\r"
+        alert.window.defaultButtonCell = delete.cell as? NSButtonCell
+        alert.window.initialFirstResponder = delete
 
-        let saved = workspaceGroupDeletionAlert(groupName: "Group", memberCount: memberCount, deletesSavedCopy: true)
-        #expect(saved.messageText == unsaved.messageText)
-        #expect(saved.informativeText == withCopy)
-        #expect(saved.buttons.map(\.title) == ["Delete", "Cancel"])
-        #expect(saved.buttons.map(\.keyEquivalent) == ["", "\u{1b}"])
-        #expect(saved.window.defaultButtonCell == nil)
+        alert.warnThatSavedCopyIsDeleted()
+
+        #expect(alert.informativeText == expected)
+        #expect(alert.buttons.map(\.keyEquivalent) == ["", "\u{1b}"])
+        #expect(alert.window.defaultButtonCell == nil)
+        #expect(alert.window.initialFirstResponder === alert.buttons[1])
     }
 
     /// A group with only a header that is not saved closes without a question, so this needs no dialog.
-    @Test(.exclusiveAppContext, .timeLimit(.minutes(2)), arguments: [true, false])
+    @Test(.timeLimit(.minutes(2)), arguments: [true, false])
     func headerMenuDeletesTheGroup(usesAppKitList: Bool) async throws {
         let recordsBefore = ClosedItemHistoryStore.shared.menuSnapshot().totalItemCount
         let sidebar = try WorkspaceGroupSortMenuTests.Sidebar(usesAppKitList: usesAppKitList, memberTitles: [])

@@ -7,7 +7,7 @@ struct SavedWorkspaceGroupDeleteFlow {
     let controller: SavedWorkspaceGroupController
     let prompts: any SavedWorkspaceGroupPrompting
 
-    /// Asks if needed, deletes, and says so if the copy could not be deleted.
+    /// Asks if needed, deletes, and says so if the copy that the question named is still there.
     ///
     /// The question and the closing are done before this returns. The question
     /// blocks, and the main queue would stop behind it if a task asked it.
@@ -20,8 +20,9 @@ struct SavedWorkspaceGroupDeleteFlow {
     ) -> Task<Void, Never>? {
         let groupId = confirmation.groupId
         var confirmation = confirmation
+        var deletesSavedCopy: Bool
         while true {
-            let deletesSavedCopy = controller.isSaved(groupId: groupId, in: manager)
+            deletesSavedCopy = controller.isSaved(groupId: groupId, in: manager)
             let isPinned = manager.workspaceGroups.first { $0.id == groupId }?.isPinned ?? false
             if deletesSavedCopy || isPinned || confirmation.containedWorkspaceCount > 0 {
                 guard prompts.confirmDeleteGroup(
@@ -35,14 +36,21 @@ struct SavedWorkspaceGroupDeleteFlow {
         }
 
         do {
-            guard let copyDeletion = try controller.deleteGroup(confirmed: confirmation, in: manager).copyDeletion
-            else { return nil }
+            let (closedCount, copyDeletion) = try controller.deleteGroup(confirmed: confirmation, in: manager)
+            if let copyDeletion {
+                return Task {
+                    guard let error = await copyDeletion.value else { return }
+                    await prompts.show(SavedWorkspaceGroupMessage(copyLeftByDeleteGroup: error), in: window)
+                }
+            }
+            guard deletesSavedCopy, closedCount > 0 else { return nil }
+            // The group ended behind the question, for example by Ungroup, so its copy was kept.
             return Task {
-                guard let error = await copyDeletion.value else { return }
-                await prompts.show(SavedWorkspaceGroupMessage(deleteError: error), in: window)
+                guard await controller.isSaved(id: groupId) else { return }
+                await prompts.show(SavedWorkspaceGroupMessage(copyLeftByDeleteGroup: nil), in: window)
             }
         } catch {
-            let message = SavedWorkspaceGroupMessage(deleteError: error)
+            let message = SavedWorkspaceGroupMessage(deleteGroupError: error)
             return Task { await prompts.show(message, in: window) }
         }
     }

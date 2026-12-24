@@ -26,6 +26,8 @@ private final class StubSavedWorkspaceGroupPickerHost: SavedWorkspaceGroupHostin
     var refusesWindows = false
     private(set) var openedWindows: [SessionWindowSnapshot] = []
     private(set) var activated: [TabManager] = []
+    /// How often the managers were listed.
+    private(set) var listCount = 0
 
     func addManager() -> TabManager {
         let suiteName = "cmux.saved-group-picker-tests.\(UUID().uuidString)"
@@ -76,7 +78,10 @@ private final class StubSavedWorkspaceGroupPickerHost: SavedWorkspaceGroupHostin
         )
     }
 
-    func liveManagers() -> [TabManager] { managers }
+    func liveManagers() -> [TabManager] {
+        listCount += 1
+        return managers
+    }
 
     func openWindow(
         _ snapshot: SessionWindowSnapshot, activate: Bool
@@ -320,6 +325,29 @@ final class SavedWorkspaceGroupPickerTests {
         #expect(listing.savedAt.timeIntervalSinceNow > -60)
         #expect(listing.revision == (await store.revision(of: id)))
         #expect(controller.saver.queue.pendingIds.isEmpty)
+    }
+
+    /// The folder is being read when the group ends. Its copy then gets a new date and revision.
+    @Test(.timeLimit(.minutes(1)))
+    func groupThatEndsDuringTheReadingIsDeletedWithOneQuestion() async throws {
+        let id = try await save("Group", daysAgo: 1)
+        let window = try await openWindow(id)
+        let model = makeModel()
+        let release = try await holdStore()
+        let count = host.listCount
+        let reload = Task { await model.reload() }
+        while host.listCount == count { await Task.yield() }
+        window.ungroupWorkspaceGroup(groupId: id)
+        release()
+        await reload.value
+        #expect(model.rows.map(\.isOpen) == [false])
+        #expect(model.selection == [id])
+
+        await model.deleteSelection()
+
+        #expect(prompts.deletedRows.map { $0.map(\.id) } == [[id]])
+        #expect(await !store.contains(id: id))
+        #expect(prompts.messages.isEmpty)
     }
 
     @Test(arguments: [false, true], [false, true])
@@ -1300,6 +1328,22 @@ final class SavedWorkspaceGroupPickerTests {
         )
         controller.saver.sessionWasCaptured(session, source: .automatic, hasFreshAgents: true)
         #expect(await controller.saver.queue.waitForAll(within: .seconds(30)))
+    }
+
+    /// Keeps the store busy until the returned function is called.
+    private func holdStore() async throws -> () -> Void {
+        let gate = DispatchSemaphore(value: 0)
+        let (started, continuation) = AsyncStream.makeStream(of: Void.self)
+        let store = store
+        Task.detached {
+            _ = try? await store.update(id: UUID()) { _ in
+                continuation.finish()
+                gate.wait()
+                return nil
+            }
+        }
+        for await _ in started {}
+        return { gate.signal() }
     }
 
     /// Closes a window as the app does by hand, which saves its groups.

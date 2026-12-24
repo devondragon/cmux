@@ -27,7 +27,8 @@ final class SavedWorkspaceGroupWriteQueue {
     private let store: SavedWorkspaceGroupStore<SessionWindowSnapshot>
     /// The newest work of each group that has any.
     private var newestWork: [UUID: Work] = [:]
-    private var workCount = 0
+    /// How much work was ever added, for any group.
+    private(set) var workCount = 0
     /// The number of the last work that was added for each group, also if it is done.
     private var lastWorkNumbers: [UUID: Int] = [:]
     private var lastApplied: [UUID: SavedWorkspaceGroupAppliedCapture] = [:]
