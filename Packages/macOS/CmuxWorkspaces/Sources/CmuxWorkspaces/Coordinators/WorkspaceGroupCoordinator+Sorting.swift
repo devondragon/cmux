@@ -23,10 +23,14 @@ extension WorkspaceGroupCoordinator {
     /// Sorts the workspace's group again if it has "Keep Sorted by Name" on.
     ///
     /// Call this after a custom name was set or cleared, not when a running
-    /// program changed the title.
+    /// program changed the title. The reorder event names this workspace first,
+    /// because listeners take the first one as the event's subject.
     public func workspaceCustomNameDidChange(workspaceId: UUID) {
         guard let groupId = model.tabsById[workspaceId]?.groupId else { return }
-        publishMoves(model.settleGroupOrder(groupId: groupId))
+        let movedIds = model.settleGroupOrder(groupId: groupId)
+        publishMoves(
+            movedIds.filter { $0 == workspaceId } + movedIds.filter { $0 != workspaceId }
+        )
     }
 
     private func publishMoves(_ movedWorkspaceIds: [UUID]) {

@@ -5201,7 +5201,11 @@ class TabManager: ObservableObject {
             closeWorkspace(workspace, recordHistory: false)
             return false
         }
+        // Fork: a new name sorts the group, which has to wait until the workspace is in its place.
+        let restoredGroupId = workspace.groupId
+        workspace.groupId = nil
         reconcileWorkspaceCustomization(afterRestoring: entry.snapshot, to: workspace)
+        workspace.groupId = restoredGroupId
         // The snapshot may carry a groupId for a group that no longer exists
         // in this TabManager (e.g. the group was dissolved between close and
         // reopen). Drop those stale references so the restored workspace

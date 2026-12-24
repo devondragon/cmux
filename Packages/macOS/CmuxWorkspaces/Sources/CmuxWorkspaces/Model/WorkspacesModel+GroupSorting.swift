@@ -86,8 +86,16 @@ extension WorkspacesModel {
 
     /// Puts the group's members in the order that `arrange` returns, in the
     /// places the group has in `tabs` now.
+    ///
+    /// Does nothing while other workspaces are between the members, which is so
+    /// only until a restored workspace is in its place. The normalization that
+    /// follows settles the order. Sorting before it could put the header into
+    /// the stray place, and the whole group would follow it there.
     private func arrangeMembers(of groupId: UUID, _ arrange: ([Tab]) -> [Tab]) -> [UUID] {
-        let members = tabs.filter { $0.groupId == groupId }
+        let places = tabs.indices.filter { tabs[$0].groupId == groupId }
+        guard let first = places.first, let last = places.last,
+              last - first + 1 == places.count else { return [] }
+        let members = Array(tabs[first...last])
         let arranged = arrange(members)
         let movedIds = zip(members, arranged).filter { $0.0.id != $0.1.id }.map(\.1.id)
         guard !movedIds.isEmpty else { return [] }
