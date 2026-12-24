@@ -511,6 +511,12 @@
       1
     ]
   },
+  "menu.history.recentlyClosed.window.emptyGroupCount.other": {
+    "source": "%d empty groups",
+    "arguments": [
+      1
+    ]
+  },
   "menu.history.recentlyClosed.window.workspaceCount": {
     "source": "%d workspaces",
     "arguments": [
