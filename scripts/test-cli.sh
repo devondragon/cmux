@@ -28,12 +28,15 @@ mkdir "$test_home/.config"
 
 # With an empty CMUX_CLI_PATH the tests use the CLI that was built beside them.
 # They never look for an installed app. A path from the caller could name one.
+# Isolated discovery stops a test that names no socket from connecting to the
+# user's running app, which publishes its socket in /tmp.
 env \
   "TEST_RUNNER_HOME=$test_home" \
   "TEST_RUNNER_CFFIXED_USER_HOME=$test_home" \
   "TEST_RUNNER_XDG_CONFIG_HOME=$test_home/.config" \
   "TEST_RUNNER_SSH_AUTH_SOCK=" \
   "TEST_RUNNER_CMUX_CLI_PATH=" \
+  "TEST_RUNNER_CMUX_TEST_ISOLATED_SOCKET_DISCOVERY=1" \
   xcodebuild \
   -project "$PROJECT" \
   -scheme "$SCHEME" \
