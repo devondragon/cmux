@@ -170,13 +170,14 @@ final class SavedWorkspaceGroupSocketTests {
     }
 
     enum SaveObstacle: CaseIterable, Sendable {
-        case unknownGroup, nothingToSave, emptyOverACopy, tooManyWorkspaces, damagedCopy, writeFails, busy
+        case unknownGroup, nothingToSave, emptyOverACopy, tooManyWorkspaces, tooManyTabs, damagedCopy, writeFails, busy
 
         var code: String {
             switch self {
             case .unknownGroup: "not_found"
             case .nothingToSave, .emptyOverACopy: "nothing_to_save"
             case .tooManyWorkspaces: "too_many_workspaces"
+            case .tooManyTabs: "too_many_tabs"
             case .damagedCopy, .writeFails: "storage_error"
             case .busy: "in_progress"
             }
@@ -189,6 +190,8 @@ final class SavedWorkspaceGroupSocketTests {
             case .emptyOverACopy: "This group has no open workspaces, so its earlier saved copy was kept."
             case .tooManyWorkspaces:
                 "A saved group can't have more than 128 workspaces, and this one would. Move some workspaces out of the group, then try again."
+            case .tooManyTabs:
+                "A workspace in a saved group can't have more than 512 tabs, and one in this group does. Close some of its tabs or move them to another workspace, then try again."
             case .damagedCopy:
                 "An earlier saved copy of this group can't be read. Choose File > Open Saved Workspace Group, delete the copy that can't be read, then try again."
             case .writeFails: "The group couldn't be saved. Check that your disk isn't full, then try again."
@@ -200,7 +203,10 @@ final class SavedWorkspaceGroupSocketTests {
     @Test(arguments: SaveObstacle.allCases)
     func saveSaysWhyItSavedNothing(_ obstacle: SaveObstacle) async throws {
         let manager = makeWindow(workspaces: 2)
-        var groupId = try makeGroup(in: manager, [manager.tabs[1]], name: "Secret")
+        let member = manager.tabs[1]
+        let extraPanelIds = (0..<512).map { _ in UUID() }
+        defer { for id in extraPanelIds { member.panels[id] = nil } }
+        var groupId = try makeGroup(in: manager, [member], name: "Secret")
         switch obstacle {
         case .unknownGroup: groupId = UUID()
         case .nothingToSave:
@@ -210,6 +216,9 @@ final class SavedWorkspaceGroupSocketTests {
             try closeLastWorkspace(of: groupId, in: manager)
             manager.workspaceGroups[0].ignoresSavedCopy = true
         case .tooManyWorkspaces: try await writeLargeCopy(of: groupId, in: manager)
+        case .tooManyTabs:
+            let panel = try #require(member.panels.values.first)
+            for id in extraPanelIds { member.panels[id] = panel }
         case .damagedCopy: try damagedFile(groupId)
         case .writeFails: host.sidebarWidth = .nan
         case .busy: handler.controller.saver.groupsInProgress = [groupId]

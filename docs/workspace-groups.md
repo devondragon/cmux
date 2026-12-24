@@ -93,7 +93,7 @@ A group that comes back with **Restore Previous Launch**, or in a window from Re
 
 ### Closing a saved group
 
-You can close the window. Its saved groups are saved with their scrollback and the window's size and position, and you open them again from the list of saved groups. Everything else in the window goes to Recently Closed, including workspaces of a saved group that can't be saved, such as SSH and Cloud workspaces. A window that has only saved groups adds nothing to Recently Closed. If saving fails, the whole window goes there. If an agent is working, a command is running or a workspace of a saved group can't be saved, cmux asks before the window closes. Closing the last window by hand quits the app, and its groups come back with the app.
+You can close the window. Its saved groups are saved with their scrollback and the window's size and position, and you open them again from the list of saved groups. The rest of the window goes to Recently Closed, and so do SSH and Cloud workspaces of a saved group. The other workspaces [that can't be saved](#what-does-not-come-back) are not kept. A window that has only saved groups adds nothing to Recently Closed. If saving fails, the whole window goes there. If an agent is working, a command is running or a workspace of a saved group can't be saved, cmux asks before the window closes. Closing the last window by hand quits the app, and its groups come back with the app.
 
 You can also use Close and Save Group:
 
@@ -194,7 +194,7 @@ Use a stable `--idempotency-key` (or `--external-id`) when more than one control
 
 `delete` dissolves the group and keeps its workspaces by default. Pass `--close-workspaces` only when you intend to close every member workspace and terminate its processes. The response reports whether the group was dissolved or its workspaces were closed, including the affected count.
 
-For a saved group, `delete` without `--close-workspaces` keeps the saved copy. With `--close-workspaces` it closes nothing and exits with an error, unless you add `--force`. Then it closes the workspaces and deletes the saved copy too. If the copy can't be deleted after that, only the app shows a message.
+For a saved group, `delete` without `--close-workspaces` keeps the saved copy. With `--close-workspaces` it closes nothing and exits with an error, unless you add `--force`. Then it closes the workspaces and deletes the saved copy too. If the copy can't be deleted after that, the command does not report it. The app shows a message if one of its windows can, and the group stays in the list of saved groups.
 
 `save` saves the group and closes nothing. It prints how many workspaces the saved copy has, including earlier ones that stay in it, and names the open workspaces that can't be saved. If the group is open but empty, the copy keeps the workspaces it has. After that, the copy follows the group.
 
@@ -227,7 +227,7 @@ The `save` result has `saved_workspace_count`, the number of workspaces in the c
 
 In the `open_saved` result, `opened` says whether the group is open. `still_saved` is always true, because opening a group never removes its copy. `missing_workspaces` names the workspaces that did not open. `open_outside_group` is true when the group did not open because its workspaces are already open without it.
 
-`workspace.group.delete` with `close_workspaces` answers `confirmation_required` for a saved group unless `force` is `true`. So does the `delete` action of `workspace.group.action`, which the iPhone app uses. `window.close` without `force` lists workspaces that can't be saved with their saved group in `workspace_ids`, beside those with a running process.
+`workspace.group.delete` with `close_workspaces` answers `confirmation_required` for a saved group unless `force` is `true`. Scripts use this method. The iPhone app deletes groups with `workspace.group.action`, which follows the same rule but is available only on the iPhone's connection, not on the socket. `window.close` without `force` lists workspaces that can't be saved with their saved group in `workspace_ids`, beside those with a running process.
 
 An error's `message` never names a group, workspace, tab or file. Those are in `data`: `busy` and `unsavable` for `needs_confirmation`, `ids` for `ambiguous_name` and `reason` for `storage_error`.
 

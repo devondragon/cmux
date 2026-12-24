@@ -106,7 +106,8 @@ extension TerminalController {
     /// saved copy goes too, unless the group ignores it.
     ///
     /// The workspaces are closed when this returns. If the copy cannot be
-    /// deleted after that, the app shows a message.
+    /// deleted after that, the app shows a message if a window can host its
+    /// sheet. The failure is logged anyway, and the picker still lists the group.
     ///
     /// - Returns: How many workspaces closed.
     /// - Throws: ``ControlWorkspaceGroupInProgressError``. Nothing has closed then.
@@ -120,7 +121,8 @@ extension TerminalController {
         let window = app.windowId(for: manager).flatMap { app.windowForMainWindowId($0) }
         do {
             return try SavedWorkspaceGroupDeleteFlow(
-                controller: app.savedWorkspaceGroupController, prompts: SavedWorkspaceGroupDialogs()
+                controller: app.savedWorkspaceGroupController,
+                prompts: SavedWorkspaceGroupDialogs(showsOnlySheets: true)
             ).runWithoutAsking(confirmation: confirmation, in: manager, window: window).closedCount
         } catch {
             throw ControlWorkspaceGroupInProgressError(message: SavedWorkspaceGroupMessage.inProgressText)
@@ -139,11 +141,7 @@ extension TerminalController {
     func workspaceGroupDeleteActionRefusal(
         groupId: UUID, in manager: TabManager, params: [String: Any]
     ) -> V2CallResult? {
-        let force: Bool
-        switch params["force"].map(JSONValue.init(foundationObject:)) {
-        case nil, .null??: force = false
-        case .bool(let value)??: force = value
-        default:
+        guard let force = try? savedWorkspaceGroupFlag("force", from: params["force"]) else {
             return .err(code: "invalid_params", message: savedWorkspaceGroupFlagMessage("force"), data: nil)
         }
         guard !force, workspaceGroupIsSaved(groupId, in: manager) else { return nil }
@@ -190,16 +188,22 @@ extension TerminalController {
         return raw
     }
 
-    /// An optional flag, `false` by default. Other types are refused rather
-    /// than guessed at, because `force` skips a warning.
     private func savedWorkspaceGroupFlag(
         _ name: String, in request: ControlRequest
     ) throws(SavedWorkspaceGroupRefusal) -> Bool {
-        switch request.params[name] {
-        case nil, .null?: return false
-        case .bool(let value)?: return value
-        default:
-            throw savedWorkspaceGroupInvalidParams(savedWorkspaceGroupFlagMessage(name))
+        try savedWorkspaceGroupFlag(name, from: request.params[name]?.foundationObject)
+    }
+
+    /// An optional flag, `false` by default. Other types are refused rather
+    /// than guessed at, because `force` skips a warning.
+    private func savedWorkspaceGroupFlag(
+        _ name: String, from value: Any?
+    ) throws(SavedWorkspaceGroupRefusal) -> Bool {
+        guard let value else { return false }
+        switch JSONValue(foundationObject: value) {
+        case .null?: return false
+        case .bool(let flag)?: return flag
+        default: throw savedWorkspaceGroupInvalidParams(savedWorkspaceGroupFlagMessage(name))
         }
     }
 

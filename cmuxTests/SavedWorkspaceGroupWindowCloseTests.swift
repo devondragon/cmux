@@ -26,6 +26,8 @@ private final class RecordedHistory {
 final class SavedWorkspaceGroupWindowCloseTests {
     enum CloseRoute: CaseIterable, Sendable { case redButton, closeWindow }
 
+    enum SocketRefusal: CaseIterable, Sendable { case busyWithoutSavedGroup, busy, unsavable, busyAndUnsavable }
+
     enum BusyPart: CaseIterable, Sendable { case tab, looseTab, windowDock }
 
     enum Holder: CaseIterable, Sendable { case closeAndSave, otherAction }
@@ -611,32 +613,51 @@ final class SavedWorkspaceGroupWindowCloseTests {
         #expect(setup.isOpen)
     }
 
-    /// The CLI closes windows this way too.
-    @Test(.exclusiveAppContext, .timeLimit(.minutes(2)))
-    func socketRefusesUnsavableWorkspacesWithoutForce() async throws {
-        let setup = try await AppWindows()
+    /// Only a workspace of a saved group that cannot be saved changes the refusal from before.
+    @Test(.exclusiveAppContext, .timeLimit(.minutes(2)), arguments: SocketRefusal.allCases)
+    func socketRefusesWithoutForce(_ refusal: SocketRefusal) async throws {
+        let setup = try await AppWindows(savesGroup: refusal != .busyWithoutSavedGroup)
         defer { setup.tearDown() }
+        let loose = setup.manager.tabs[0]
         let signIn = try #require(
             setup.manager.addWorkspaceIfActive(placementOverride: .end, autoWelcomeIfNeeded: false)
         )
-        signIn.isRemoteTmuxAuthLogin = true
         setup.manager.addWorkspaceToGroup(workspaceId: signIn.id, groupId: setup.groupId)
-        makeRemote(setup.member)
         // Not in the group, so it does not count.
-        makeRemote(setup.manager.tabs[0])
+        makeRemote(loose)
         setup.markIdle()
+        var expected: Set<UUID> = []
+        if refusal != .unsavable {
+            setup.markBusy(loose)
+            expected.insert(loose.id)
+        }
+        if refusal != .busy {
+            // In a group that is not saved, these do not count either.
+            signIn.isRemoteTmuxAuthLogin = true
+            makeRemote(setup.member)
+            if refusal != .busyWithoutSavedGroup { expected.formUnion([signIn.id, setup.member.id]) }
+        }
+        let message = refusal == .unsavable || refusal == .busyAndUnsavable
+            ? "One or more workspaces or Dock surfaces have a running process or can't be saved with their group; retry with --force"
+            : "One or more workspaces or Dock surfaces have a running process; retry with --force"
 
         let coordinator = ControlCommandCoordinator(context: TerminalController.shared)
         let params: [String: JSONValue] = ["window_id": .string(setup.windowId.uuidString)]
-        let refusal = coordinator.handle(ControlRequest(id: .int(1), method: "window.close", params: params))
+        let reply = coordinator.handle(ControlRequest(id: .int(1), method: "window.close", params: params))
+        // The CLI sends this one.
+        let lineReply = await TerminalController.shared.processCommandUsingSocketExecutionPolicyAsync(
+            "close_window \(setup.windowId.uuidString)"
+        )
 
-        guard case .err(let code, let message, .object(let data)?) = refusal else {
-            Issue.record("expected a refusal, got \(String(describing: refusal))")
+        guard case .err(let code, let text, .object(let data)?) = reply else {
+            Issue.record("expected a refusal, got \(String(describing: reply))")
             return
         }
         #expect(code == "confirmation_required")
-        #expect(message == "One or more workspaces or Dock surfaces have a running process or can't be saved with their group; retry with --force")
-        let ids = setup.manager.tabs.map(\.id).filter { $0 == setup.member.id || $0 == signIn.id }
+        #expect(text == message)
+        #expect(lineReply == "ERROR: \(message)")
+        let ids = setup.manager.tabs.map(\.id).filter(expected.contains)
+        #expect(ids.count == expected.count)
         #expect(data["workspace_ids"] == .array(ids.map { .string($0.uuidString) }))
         #expect(setup.isOpen)
         #expect(setup.questions == 0)

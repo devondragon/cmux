@@ -1,3 +1,4 @@
+import AppKit
 import CmuxControlSocket
 import CmuxWorkspaces
 import Foundation
@@ -164,7 +165,86 @@ final class SavedWorkspaceGroupDeleteRouteTests {
         #expect(await controller.isSaved(id: id))
     }
 
+    /// The message is a sheet, or nothing if the window has a sheet already. An
+    /// alert without a window would stop the main queue until someone clicks.
+    @Test(arguments: Route.allCases, [false, true])
+    func copyThatIsLeftNeverStopsTheApp(route: Route, windowHasASheet: Bool) async throws {
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 500, height: 320),
+            styleMask: [.titled, .closable], backing: .buffered, defer: false
+        )
+        window.isReleasedWhenClosed = false
+        app.unregisterMainWindowContextForTesting(windowId: windowId)
+        app.registerMainWindowContextForTesting(windowId: windowId, tabManager: manager, window: window)
+        window.orderFront(nil)
+        let alerts = AppModalAlerts()
+        var folder: URL?
+        defer {
+            alerts.stop()
+            if let folder { try? setMode(0o700, of: folder) }
+            if let sheet = window.attachedSheet { window.endSheet(sheet) }
+            tearDown()
+            window.close()
+        }
+        let id = try await makeGroup(isSaved: true)
+        let earlierSheet = windowHasASheet ? NSWindow() : nil
+        earlierSheet?.isReleasedWhenClosed = false
+        if let earlierSheet { window.beginSheet(earlierSheet, completionHandler: nil) }
+        folder = try copyFolder(of: id)
+        try setMode(0o500, of: #require(folder))
+
+        let reply = try await delete(id, route, #","force":true"#)
+
+        #expect(reply.code == nil)
+        #expect(manager.workspaceGroups.isEmpty)
+        #expect(await controller.saver.queue.waitForAll(within: .seconds(30)))
+        for _ in 0..<50 where windowHasASheet || window.attachedSheet == nil {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(alerts.count == 0)
+        #expect(window.attachedSheet != nil)
+        #expect((window.attachedSheet === earlierSheet) == windowHasASheet)
+        try setMode(0o700, of: #require(folder))
+        #expect(try await controller.listings().contains { $0.id == id })
+    }
+
     // MARK: Helpers
+
+    /// Counts alerts that block the app, and ends each one.
+    @MainActor
+    private final class AppModalAlerts {
+        private(set) var count = 0
+        private var timer: Timer?
+
+        init() {
+            let timer = Timer(timeInterval: 0.05, repeats: true) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    guard NSApp.modalWindow != nil else { return }
+                    self?.count += 1
+                    NSApp.abortModal()
+                }
+            }
+            RunLoop.main.add(timer, forMode: .common)
+            self.timer = timer
+        }
+
+        func stop() { timer?.invalidate() }
+    }
+
+    /// The app's own folder of saved groups, a temporary one in tests.
+    private func copyFolder(of id: UUID) throws -> URL {
+        let folders = try FileManager.default.contentsOfDirectory(
+            at: FileManager.default.temporaryDirectory, includingPropertiesForKeys: nil
+        )
+        return try #require(folders.first {
+            $0.lastPathComponent.hasPrefix("cmux-saved-workspace-groups-")
+                && FileManager.default.fileExists(atPath: $0.appendingPathComponent("\(id.uuidString).json").path)
+        })
+    }
+
+    private func setMode(_ mode: Int, of folder: URL) throws {
+        try FileManager.default.setAttributes([.posixPermissions: mode], ofItemAtPath: folder.path)
+    }
 
     /// Makes a group of two workspaces beside a loose one.
     private func makeGroup(isSaved: Bool) async throws -> UUID {

@@ -3,6 +3,14 @@ import AppKit
 /// Shows the saved workspace group dialogs as sheets, or as alerts when no window can host one.
 @MainActor
 struct SavedWorkspaceGroupDialogs: SavedWorkspaceGroupPrompting {
+    /// Shows a dialog only if a window can host its sheet now, and otherwise
+    /// answers as if the user had canceled.
+    ///
+    /// Set it for a client's request. An alert without a window stops the main
+    /// queue until someone clicks, and later requests wait for that queue. Delete
+    /// Group asks its question without a sheet, so this does not apply to it.
+    var showsOnlySheets = false
+
     func confirmClose(_ review: SavedWorkspaceGroupCloseReview, in window: NSWindow?) async -> Bool {
         let content = CmuxAlertContent.scrollingAll(closeDetails(for: review))
         return await run(closeAlert(for: review), content: content, in: window) == .alertFirstButtonReturn
@@ -122,6 +130,7 @@ struct SavedWorkspaceGroupDialogs: SavedWorkspaceGroupPrompting {
     ) async -> NSApplication.ModalResponse {
         let host = window.flatMap { $0.isVisible ? $0 : nil } ?? NSApp.cmuxMainWindowForModalPresentation()
         guard let host, host.attachedSheet == nil else {
+            if showsOnlySheets { return .cancel }
             content.apply(to: alert, presentingWindow: nil)
             return alert.runModal()
         }
