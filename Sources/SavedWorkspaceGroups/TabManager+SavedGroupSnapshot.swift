@@ -99,6 +99,8 @@ extension SessionTabManagerSnapshot {
             var details = group
             // A workspace can get a new id when it opens. The header's position stays.
             details.anchorWorkspaceId = nil
+            // Whether the open group follows its copy is not part of the copy.
+            details.ignoresSavedCopy = nil
             return details
         }
         return try workspaces.savedGroupContents() + details.savedGroupComparisonData()

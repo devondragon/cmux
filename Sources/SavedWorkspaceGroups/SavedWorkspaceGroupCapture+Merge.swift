@@ -120,6 +120,7 @@ extension SavedWorkspaceGroupCapture {
         for allWorkspaces: [SessionWorkspaceSnapshot], earlier: SavedSidebarGroup?
     ) -> SessionWorkspaceGroupSnapshot {
         var details = group
+        details.ignoresSavedCopy = nil
         guard !allWorkspaces.isEmpty else {
             details.anchorMemberIndex = nil
             details.anchorIsEmpty = true

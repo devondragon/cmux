@@ -2767,6 +2767,14 @@ final class Workspace: Identifiable, ObservableObject, FilePreviewTabMetadataHos
     private(set) var isRetiredFromOwningTabManager = false
     /// Restart-stable workspace identifier persisted for durable deep links.
     private(set) var stableId = UUID()
+    /// Fork: whether a restored window brought this workspace of a group back without any of its tabs.
+    var cameBackWithoutTabs = false
+    /// Fork: makes this another workspace than the one it was restored from, so
+    /// its empty contents cannot replace the saved ones.
+    func takeFreshStableId() {
+        stableId = UUID()
+        cameBackWithoutTabs = false
+    }
     /// Durable idempotency key for task-composer workspace creation.
     var taskCreateOperationID: UUID?
     private var forkAgentConversationInFlightPanelIds: Set<UUID> = []

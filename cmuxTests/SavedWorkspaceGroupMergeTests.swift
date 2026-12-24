@@ -200,6 +200,26 @@ import Testing
         #expect(merged.savedAt == capturedAt)
     }
 
+    /// "Not saved" describes the open group, so a copy never says it.
+    @Test func ignoringTheCopyIsNeverSavedAndIsNotAChange() throws {
+        let a = workspace("A")
+        var capture = capture([a])
+        capture.group.ignoresSavedCopy = true
+        #expect(try capture.merged(into: copy([a])) == nil)
+
+        capture.replacesCopy = true
+        let merged = try #require(try capture.merged(into: copy([a])))
+        #expect(try savedGroup(merged).ignoresSavedCopy == nil)
+        capture.workspaces = []
+        let empty = try #require(try capture.merged(into: nil))
+        #expect(try savedGroup(empty).ignoresSavedCopy == nil)
+
+        let plain = copy([a]).snapshot.tabManager
+        var flagged = plain
+        flagged.workspaceGroups?[0].ignoresSavedCopy = true
+        #expect(try flagged.savedGroupContents() == plain.savedGroupContents())
+    }
+
     /// The copies in the other tests were never encoded. Reading a file can change
     /// a value, and the group would then be written again on every autosave.
     @Test func unchangedGroupMatchesItsCopyOnDisk() async throws {

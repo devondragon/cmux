@@ -272,6 +272,27 @@ struct SavedWorkspaceGroupStoreTests {
         #expect(await store.contains(id: damagedID))
     }
 
+    @Test func savedIdsReadNoContents() async throws {
+        #expect(store.savedIds().isEmpty)
+        let saved = group()
+        try await store.save(saved)
+        let damagedID = UUID()
+        _ = try writeRaw("not json", id: damagedID)
+        try Data("{}".utf8).write(to: directory.appendingPathComponent("notes.json"))
+        try Data("{}".utf8).write(to: directory.appendingPathComponent("\(UUID().uuidString).txt"))
+        _ = try plant(".\(UUID().uuidString).tmp", age: 0)
+        // A file that cannot be opened still counts.
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: fileURL(saved.id).path)
+
+        #expect(store.savedIds() == [saved.id, damagedID])
+    }
+
+    @Test func savedIdsAreEmptyWhenTheFolderCannotBeListed() throws {
+        try Data("file".utf8).write(to: directory)
+
+        #expect(store.savedIds().isEmpty)
+    }
+
     @Test func newerFormatIsNotOpenedOrReplaced() async throws {
         let id = UUID()
         let bytes = try writeRaw("{\"formatVersion\": 2, \"snapshot\": [1, 2]}", id: id)

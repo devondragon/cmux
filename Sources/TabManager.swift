@@ -6621,6 +6621,7 @@ extension TabManager {
             hasher.combine(group.externalID ?? "")
             hasher.combine(group.anchorWorkspaceProvenance.rawValue)
             hasher.combine(group.keepsSortedByName) // Fork
+            hasher.combine(group.ignoresSavedCopy) // Fork
         }
         for workspace in tabs.prefix(SessionPersistencePolicy.maxWorkspacesPerWindow) {
             hasher.combine(workspace.id)
@@ -6947,7 +6948,8 @@ extension TabManager {
                         iconSymbol: group.iconSymbol,
                         externalID: group.externalID,
                         anchorWorkspaceProvenance: group.anchorWorkspaceProvenance.rawValue,
-                        keepsSortedByName: group.keepsSortedByName ? true : nil // Fork
+                        keepsSortedByName: group.keepsSortedByName ? true : nil, // Fork
+                        ignoresSavedCopy: group.ignoresSavedCopy ? true : nil // Fork
                     )
                 }
             return snapshots.isEmpty ? nil : snapshots
@@ -7112,6 +7114,9 @@ extension TabManager {
                 startupRestoreCommitOwner: .tabManagerTopology,
                 deferBrowserPanels: deferBrowserPanels
             )
+            // Fork: the saved copy of its group may still have the tabs.
+            workspace.cameBackWithoutTabs = workspaceSnapshot.groupId != nil
+                && !workspaceSnapshot.cameBack(withPanelIds: restoredPanelIds)
             reconcileWorkspaceCustomization(
                 afterRestoring: workspaceSnapshot,
                 to: workspace,
@@ -7202,7 +7207,8 @@ extension TabManager {
                         anchorWorkspaceProvenance: WorkspaceGroupAnchorProvenance(
                             rawValue: groupSnapshot.anchorWorkspaceProvenance ?? ""
                         ) ?? .unknown,
-                        keepsSortedByName: groupSnapshot.keepsSortedByName ?? false // Fork
+                        keepsSortedByName: groupSnapshot.keepsSortedByName ?? false, // Fork
+                        ignoresSavedCopy: groupSnapshot.ignoresSavedCopy ?? false // Fork
                     )
                 }
                 // Resolve anchor: prefer the restore-stable index, then the
@@ -7235,7 +7241,8 @@ extension TabManager {
                     // replacement, one of the user's workspaces, is not one.
                     anchorWorkspaceProvenance: savedAnchorId == nil && savedProvenance == .generated
                         ? .user : savedProvenance,
-                    keepsSortedByName: groupSnapshot.keepsSortedByName ?? false // Fork
+                    keepsSortedByName: groupSnapshot.keepsSortedByName ?? false, // Fork
+                    ignoresSavedCopy: groupSnapshot.ignoresSavedCopy ?? false // Fork
                 )
             }
         }()

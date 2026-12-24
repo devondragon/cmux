@@ -62,6 +62,18 @@ public actor SavedWorkspaceGroupStore<Snapshot: SavedWorkspaceGroupContents> {
         FileManager.default.fileExists(atPath: fileURL(id).path)
     }
 
+    /// Returns the ids of every group that has a file, whether or not it can be read.
+    ///
+    /// This lists the folder and opens no file, so it can be called without
+    /// waiting for the store, for example at launch.
+    ///
+    /// - Returns: The ids from the file names, or an empty set when the folder
+    ///   cannot be listed.
+    public nonisolated func savedIds() -> Set<UUID> {
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []
+        return Set(names.compactMap(groupId(fileName:)))
+    }
+
     /// Reads one saved group.
     ///
     /// - Parameter id: The group's id.
@@ -175,6 +187,12 @@ public actor SavedWorkspaceGroupStore<Snapshot: SavedWorkspaceGroupContents> {
         directory.appendingPathComponent("\(id.uuidString).json", isDirectory: false)
     }
 
+    /// The group that a file belongs to, or `nil` if its name is not that of a group file.
+    private nonisolated func groupId(fileName: String) -> UUID? {
+        guard fileName.hasSuffix(".json") else { return nil }
+        return UUID(uuidString: String(fileName.dropLast(".json".count)))
+    }
+
     private func attributes(_ id: UUID) -> [FileAttributeKey: Any]? {
         try? FileManager.default.attributesOfItem(atPath: fileURL(id).path)
     }
@@ -205,10 +223,7 @@ public actor SavedWorkspaceGroupStore<Snapshot: SavedWorkspaceGroupContents> {
     }
 
     private func listing(fileName: String) -> SavedWorkspaceGroupListing? {
-        guard fileName.hasSuffix(".json"),
-              let id = UUID(uuidString: String(fileName.dropLast(".json".count))) else {
-            return nil
-        }
+        guard let id = groupId(fileName: fileName) else { return nil }
         // Read first: if another process replaces the file meanwhile, the row
         // has the older revision and a delete is refused.
         let attributes = attributes(id)
