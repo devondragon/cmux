@@ -74,6 +74,7 @@ extension Workspace {
         restorableAgentIndex: RestorableAgentSessionIndex? = nil,
         surfaceResumeBindingIndex: SurfaceResumeBindingIndex? = nil,
         downgradeStoredProcessDetectedResumeBindingsWhenDetectionUnavailable: Bool = false,
+        reconcilesResumeBindings: Bool = true, // Fork: false for a second snapshot from the same indexes.
         currentAgentProcessIdentity: (Int) -> AgentPIDProcessIdentity? = {
             guard $0 > 0, $0 <= Int(Int32.max) else { return nil }
             return AgentPIDProcessIdentity(pid: pid_t($0))
@@ -85,7 +86,7 @@ extension Workspace {
     ) -> SessionWorkspaceSnapshot {
         let layoutCodec = SessionSplitContainerLayoutCodec(controller: bonsplitController)
         let rawLayout = layoutCodec.snapshot(panelIdForTabId: { [self] in surfaceIdToPanelId[$0] })
-        if let surfaceResumeBindingIndex {
+        if let surfaceResumeBindingIndex, reconcilesResumeBindings {
             reconcileSurfaceResumeBindings(
                 using: surfaceResumeBindingIndex,
                 restorableAgentIndex: restorableAgentIndex
@@ -213,6 +214,7 @@ extension Workspace {
             environment: workspaceEnvironment.isEmpty ? nil : workspaceEnvironment
         )
         snapshot.captureTodoState(from: self)
+        snapshot.holdsAgentsAsleepUntilShown = holdsAgentsAsleep ? true : nil // Fork: keep the hold through a relaunch.
         snapshot.dock = _dockSplit?.sessionSnapshot(
             includeScrollback: includeScrollback,
             restorableAgentIndex: restorableAgentIndex,
@@ -233,6 +235,8 @@ extension Workspace {
         deferBrowserPanels: Bool = false
     ) -> [UUID: UUID] {
         guard acceptsRestoredSession(snapshot) else { return [:] }
+        // Fork: opening a saved group must not wake agents nobody is looking at.
+        if snapshot.holdsAgentsAsleepUntilShown == true { holdAgentsAsleepUntilShown() }
         let finishWork = beginTerminalGeometryTransition(.restore)
         defer { finishWork() }
         sessionRestoreLayoutSuppressionDepth += 1
@@ -4896,6 +4900,8 @@ final class Workspace: Identifiable, ObservableObject, FilePreviewTabMetadataHos
     private var portalRenderingEnabled = true
     var isPortalRenderingEnabled: Bool { portalRenderingEnabled }
     private var agentHibernationAutoResumePresentationVisible = true
+    /// Fork: see `holdAgentsAsleepUntilShown()`.
+    var holdsAgentsAsleep = false
     private var isAttemptingLayoutFollowUp = false
     private var isNormalizingPinnedTabOrder = false
     /// The pending non-focusing-split focus re-assert request (the value
@@ -5123,6 +5129,9 @@ final class Workspace: Identifiable, ObservableObject, FilePreviewTabMetadataHos
         }
         terminalPanel.onRequestAgentHibernationResume = { [weak self, weak terminalPanel] focus in
             guard let self, let terminalPanel else { return false }
+            // Fork: focus work left over from opening a saved group is not a visit.
+            // Typed input and remote viewers pass `focus: false` and still wake.
+            if focus, self.holdsAgentsAsleep { return false }
             return self.resumeAgentHibernation(panelId: terminalPanel.id, focus: focus)
         }
     }
@@ -12352,10 +12361,16 @@ final class Workspace: Identifiable, ObservableObject, FilePreviewTabMetadataHos
     }
 
     func setAgentHibernationAutoResumePresentationVisible(_ isVisible: Bool) {
-        guard agentHibernationAutoResumePresentationVisible != isVisible else { return }
+        // Fork: showing the workspace always ends a saved group's hold.
+        let endsHold = isVisible && holdsAgentsAsleep
+        let needsFocus = endsHold && focusedTerminalIsAsleep
+        if endsHold { holdsAgentsAsleep = false }
+        guard endsHold || agentHibernationAutoResumePresentationVisible != isVisible else { return }
         agentHibernationAutoResumePresentationVisible = isVisible
         guard isVisible else { return }
         _ = resumeVisibleAgentHibernationPanels(panelIds: agentHibernationVisiblePanelIdsForCurrentLayout())
+        // Fork: focus requests made during the hold were dropped, so focus the terminal now.
+        if needsFocus { scheduleFocusReconcile() }
     }
 
     /// Create a new terminal panel (used when replacing the last panel)
@@ -14140,7 +14155,8 @@ extension Workspace: BonsplitDelegate {
         }
         // Selecting a hibernated tab means the user is visiting it again. Resume by
         // default so sidebar/tab selection behaves the same as pressing Resume.
-        let shouldResumeHibernatedAgent = resumeHibernatedAgent ?? true
+        // Fork: except while a saved group's workspace has not been shown yet.
+        let shouldResumeHibernatedAgent = (resumeHibernatedAgent ?? true) && !holdsAgentsAsleep
         let activationIntent = focusIntent ?? activationPanel.preferredFocusIntentForActivation()
         activationPanel.prepareFocusIntentForActivation(activationIntent)
         let panelId = effectiveFocusedPanelId

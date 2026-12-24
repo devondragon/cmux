@@ -953,6 +953,13 @@ struct cmuxApp: App {
                     AppDelegate.shared?.showOpenFolderPanel()
                 }
 
+                // Fork: saved workspace groups.
+                splitCommandButton(title: String(localized: "menu.file.openSavedWorkspaceGroup", defaultValue: "Open Saved Workspace Group…"), shortcut: menuShortcut(for: .openSavedWorkspaceGroup)) {
+                    AppDelegate.shared?.showOpenSavedWorkspaceGroupPicker(
+                        preferredWindow: NSApp.keyWindow ?? NSApp.mainWindow
+                    )
+                }
+
                 Button(
                     String(
                         localized: "menu.file.openFolderInVSCodeInline",
@@ -997,6 +1004,16 @@ struct cmuxApp: App {
                 splitCommandButton(title: String(localized: "menu.file.closeWorkspace", defaultValue: "Close Workspace"), shortcut: menuShortcut(for: .closeWorkspace)) {
                     closeTabOrWindow()
                 }
+
+                // Fork: saved workspace groups.
+                Button(String(localized: "menu.file.closeAndSaveWorkspaceGroup", defaultValue: "Close and Save Workspace Group")) {
+                    if AppDelegate.shared?.closeAndSaveSelectedWorkspaceGroup(
+                        preferredWindow: NSApp.keyWindow ?? NSApp.mainWindow
+                    ) != true { NSSound.beep() }
+                }
+                .disabled(AppDelegate.shared?.canCloseAndSaveSelectedWorkspaceGroup(
+                    preferredWindow: NSApp.keyWindow ?? NSApp.mainWindow
+                ) != true)
 
                 Menu(String(localized: "commandPalette.switcher.workspaceLabel", defaultValue: "Workspace")) {
                     workspaceCommandMenuContent(manager: activeTabManager)
@@ -1748,6 +1765,7 @@ private struct MainWindowBootstrapView: View {
 }
 private let cmuxAuxiliaryWindowIdentifiers: Set<String> = [
     "cmux.newMachine",
+    "cmux.openSavedWorkspaceGroup", // Fork
     "cmux.settings",
     "cmux.about",
     "cmux.cloud.welcome",

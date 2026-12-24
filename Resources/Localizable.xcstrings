@@ -654063,6 +654063,4728 @@
           }
         }
       }
+    },
+    "menu.file.closeAndSaveWorkspaceGroup": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close and Save Workspace Group"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arbeitsbereichsgruppe schließen und speichern"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fermer et enregistrer le groupe d’espaces de travail"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إغلاق مجموعة مساحات العمل وحفظها"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cerrar y guardar grupo de espacios de trabajo"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "關閉並儲存工作區群組"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关闭并保存工作区组"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "작업 공간 그룹 닫고 저장"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ワークスペースグループを閉じて保存"
+          }
+        }
+      }
+    },
+    "menu.file.openSavedWorkspaceGroup": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Saved Workspace Group…"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gespeicherte Arbeitsbereichsgruppe öffnen …"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ouvrir un groupe d’espaces de travail enregistré…"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "فتح مجموعة مساحات عمل محفوظة…"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abrir grupo de espacios de trabajo guardado…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "開啟已儲存的工作區群組…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开已保存的工作区组…"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "저장된 작업 공간 그룹 열기…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存したワークスペースグループを開く…"
+          }
+        }
+      }
+    },
+    "savedWorkspaceGroups.picker.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Saved Workspace Group"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gespeicherte Arbeitsbereichsgruppe öffnen"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ouvrir un groupe d’espaces de travail enregistré"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "فتح مجموعة مساحات عمل محفوظة"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abrir grupo de espacios de trabajo guardado"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "開啟已儲存的工作區群組"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开已保存的工作区组"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "저장된 작업 공간 그룹 열기"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存したワークスペースグループを開く"
+          }
+        }
+      }
+    },
+    "workspaceGroup.contextMenu.closeAndSave": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close and Save Group"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gruppe schließen und speichern"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fermer et enregistrer le groupe"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إغلاق المجموعة وحفظها"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cerrar y guardar grupo"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "關閉並儲存群組"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关闭并保存分组"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "그룹 닫고 저장"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "グループを閉じて保存"
+          }
+        }
+      }
+    },
+    "savedWorkspaceGroups.close.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close and save \"%@\"?"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@“ schließen und speichern?"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fermer et enregistrer « %@ » ?"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "هل تريد إغلاق «%@» وحفظها؟"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Cerrar y guardar «%@»?"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "要關閉並儲存「%@」嗎？"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关闭并保存“%@”？"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@”을(를) 닫고 저장하시겠습니까?"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「%@」を閉じて保存しますか？"
+          }
+        }
+      }
+    },
+    "savedWorkspaceGroups.close.confirm": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close and Save"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schließen und speichern"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fermer et enregistrer"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إغلاق وحفظ"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cerrar y guardar"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "關閉並儲存"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关闭并保存"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "닫고 저장"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "閉じて保存"
+          }
+        }
+      }
+    },
+    "savedWorkspaceGroups.close.willStop": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "These will stop:"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Folgendes wird beendet:"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les éléments suivants seront arrêtés :"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "سيتوقف ما يلي:"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se detendrá lo siguiente:"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "以下項目將會停止："
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "以下内容将停止："
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다음 항목이 중지됩니다:"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "次の項目は停止します："
+          }
+        }
+      }
+    },
+    "savedWorkspaceGroups.close.cannotSave": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "These can't be saved and won't come back:"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Folgendes kann nicht gespeichert werden und kommt nicht zurück:"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les éléments suivants ne peuvent pas être enregistrés et ne reviendront pas :"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لا يمكن حفظ ما يلي ولن يعود:"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lo siguiente no se puede guardar y no volverá:"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "以下項目無法儲存，也不會復原："
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "以下内容无法保存，也不会恢复："
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다음 항목은 저장할 수 없으며 다시 열리지 않습니다:"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "次の項目は保存できず、元に戻りません："
+          }
+        }
+      }
+    },
+    "savedWorkspaceGroups.close.error.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The group didn't close"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Gruppe wurde nicht geschlossen"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le groupe n’a pas été fermé"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لم تُغلق المجموعة"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El grupo no se cerró"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "群組未關閉"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "分组未关闭"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "그룹이 닫히지 않았습니다"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "グループは閉じられませんでした"
+          }
+        }
+      }
+    },
+    "savedWorkspaceGroups.close.error.notFound": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This group is no longer in the window. Nothing was closed."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Gruppe ist nicht mehr im Fenster. Es wurde nichts geschlossen."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ce groupe n’est plus dans la fenêtre. Rien n’a été fermé."
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لم تعد هذه المجموعة في النافذة. لم يُغلق أي شيء."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este grupo ya no está en la ventana. No se cerró nada."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此群組已不在視窗中。沒有關閉任何項目。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此分组已不在窗口中。未关闭任何内容。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 그룹은 더 이상 윈도우에 없습니다. 아무것도 닫지 않았습니다."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このグループはもうウインドウにありません。何も閉じていません。"
+          }
+        }
+      }
+    },
+    "savedWorkspaceGroups.close.error.nothingToSave": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "None of this group's workspaces can be saved, so nothing was closed. To close the group without saving it, right-click it in the sidebar and choose Delete Group."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keiner der Arbeitsbereiche dieser Gruppe kann gespeichert werden. Deshalb wurde nichts geschlossen. Um die Gruppe ohne Speichern zu schließen, klicken Sie in der Seitenleiste mit der rechten Maustaste darauf und wählen Sie „Gruppe löschen“."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aucun espace de travail de ce groupe ne peut être enregistré ; rien n’a donc été fermé. Pour fermer le groupe sans l’enregistrer, cliquez dessus avec le bouton droit dans la barre latérale et choisissez « Supprimer le groupe »."
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لا يمكن حفظ أي من مساحات العمل في هذه المجموعة، لذلك لم يُغلق أي شيء. لإغلاق المجموعة دون حفظها، انقر عليها بزر الفأرة الأيمن في الشريط الجانبي واختر «حذف المجموعة»."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ninguno de los espacios de trabajo de este grupo se puede guardar, así que no se cerró nada. Para cerrar el grupo sin guardarlo, haz clic con el botón derecho en él en la barra lateral y elige «Eliminar grupo»."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此群組中的工作區都無法儲存，因此沒有關閉任何項目。若要關閉群組而不儲存，請在側邊欄中按右鍵點選該群組，然後選擇「刪除群組」。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此分组中的工作区都无法保存，因此未关闭任何内容。若要关闭分组而不保存，请在侧边栏中右键点按该分组，然后选择“删除分组”。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 그룹의 작업 공간은 하나도 저장할 수 없으므로 아무것도 닫지 않았습니다. 저장하지 않고 그룹을 닫으려면 사이드바에서 그룹을 오른쪽 클릭하고 “그룹 삭제”를 선택하세요."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このグループのワークスペースはどれも保存できないため、何も閉じていません。保存せずにグループを閉じるには、サイドバーでグループを右クリックして「グループを削除」を選択してください。"
+          }
+        }
+      }
+    },
+    "savedWorkspaceGroups.close.error.tooMany": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A saved group can't have more than %@ workspaces, and this one would. Nothing was closed. Move some workspaces out of the group, then try again."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eine gespeicherte Gruppe kann höchstens %@ Arbeitsbereiche enthalten, und diese hätte mehr. Es wurde nichts geschlossen. Verschieben Sie einige Arbeitsbereiche aus der Gruppe und versuchen Sie es erneut."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un groupe enregistré ne peut pas contenir plus de %@ espaces de travail, et celui-ci en aurait davantage. Rien n’a été fermé. Sortez quelques espaces de travail du groupe, puis réessayez."
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الحد الأقصى لمساحات العمل في المجموعة المحفوظة هو %@، وهذه المجموعة ستتجاوزه. لم يُغلق أي شيء. انقل بعض مساحات العمل خارج المجموعة، ثم حاول مرة أخرى."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un grupo guardado no puede tener más de %@ espacios de trabajo, y este tendría más. No se cerró nada. Saca algunos espacios de trabajo del grupo e inténtalo de nuevo."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已儲存的群組最多只能有 %@ 個工作區，而此群組會超過上限。沒有關閉任何項目。請將部分工作區移出群組，然後再試一次。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已保存的分组最多只能有 %@ 个工作区，而此分组会超出上限。未关闭任何内容。请将部分工作区移出分组，然后重试。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "저장된 그룹에는 작업 공간을 최대 %@개까지 넣을 수 있는데 이 그룹은 이를 초과합니다. 아무것도 닫지 않았습니다. 일부 작업 공간을 그룹 밖으로 옮긴 후 다시 시도하세요."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存できるグループのワークスペースは最大%@個ですが、このグループは上限を超えます。何も閉じていません。一部のワークスペースをグループの外に移動してから、もう一度お試しください。"
+          }
+        }
+      }
+    },
+    "savedWorkspaceGroups.close.error.tooManyTabs": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A workspace in a saved group can't have more than %@ tabs, and one in this group does. Nothing was closed. Close some of its tabs or move them to another workspace, then try again."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ein Arbeitsbereich in einer gespeicherten Gruppe kann höchstens %@ Tabs enthalten, und einer in dieser Gruppe hat mehr. Es wurde nichts geschlossen. Schließen Sie einige seiner Tabs oder verschieben Sie sie in einen anderen Arbeitsbereich und versuchen Sie es erneut."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un espace de travail d’un groupe enregistré ne peut pas contenir plus de %@ onglets, et l’un de ceux de ce groupe en a davantage. Rien n’a été fermé. Fermez quelques-uns de ses onglets ou déplacez-les vers un autre espace de travail, puis réessayez."
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الحد الأقصى لعلامات التبويب في كل مساحة عمل داخل المجموعة المحفوظة هو %@، وإحدى مساحات العمل في هذه المجموعة تتجاوزه. لم يُغلق أي شيء. أغلق بعض علامات التبويب فيها أو انقلها إلى مساحة عمل أخرى، ثم حاول مرة أخرى."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un espacio de trabajo de un grupo guardado no puede tener más de %@ pestañas, y uno de este grupo tiene más. No se cerró nada. Cierra algunas de sus pestañas o muévelas a otro espacio de trabajo e inténtalo de nuevo."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已儲存群組中的每個工作區最多只能有 %@ 個標籤頁，而此群組中有工作區超過上限。沒有關閉任何項目。請關閉其中一些標籤頁，或將它們移到其他工作區，然後再試一次。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已保存分组中的每个工作区最多只能有 %@ 个标签页，而此分组中有工作区超出上限。未关闭任何内容。请关闭其中一些标签页，或将它们移到其他工作区，然后重试。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "저장된 그룹의 작업 공간에는 탭을 최대 %@개까지 넣을 수 있는데 이 그룹의 한 작업 공간이 이를 초과합니다. 아무것도 닫지 않았습니다. 해당 작업 공간의 탭을 일부 닫거나 다른 작업 공간으로 옮긴 후 다시 시도하세요."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存できるグループでは、1つのワークスペースのタブは最大%@個ですが、このグループには上限を超えるワークスペースがあります。何も閉じていません。タブをいくつか閉じるか、別のワークスペースに移動してから、もう一度お試しください。"
+          }
+        }
+      }
+    },
+    "savedWorkspaceGroups.close.error.changed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The group kept changing while it was being saved, so nothing was closed. Try again."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Gruppe hat sich beim Speichern immer wieder geändert. Deshalb wurde nichts geschlossen. Versuchen Sie es erneut."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le groupe n’a cessé de changer pendant l’enregistrement ; rien n’a donc été fermé. Réessayez."
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "استمرت المجموعة في التغيّر أثناء حفظها، لذلك لم يُغلق أي شيء. حاول مرة أخرى."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El grupo siguió cambiando mientras se guardaba, así que no se cerró nada. Inténtalo de nuevo."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "群組在儲存期間持續變更，因此沒有關閉任何項目。請再試一次。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "分组在保存期间不断变化，因此未关闭任何内容。请重试。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "저장하는 동안 그룹이 계속 변경되어 아무것도 닫지 않았습니다. 다시 시도하세요."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存中にグループが変わり続けたため、何も閉じていません。もう一度お試しください。"
+          }
+        }
+      }
+    },
+    "savedWorkspaceGroups.close.error.earlierCopy": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "An earlier saved copy of this group can't be read, so nothing was closed. Choose File > Open Saved Workspace Group, delete the copy that can't be read, then try again."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eine früher gespeicherte Kopie dieser Gruppe kann nicht gelesen werden. Deshalb wurde nichts geschlossen. Wählen Sie „Ablage“ > „Gespeicherte Arbeitsbereichsgruppe öffnen“, löschen Sie die nicht lesbare Kopie und versuchen Sie es erneut."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Une copie de ce groupe enregistrée auparavant est illisible ; rien n’a donc été fermé. Choisissez Fichier > Ouvrir un groupe d’espaces de travail enregistré, supprimez la copie illisible, puis réessayez."
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تتعذر قراءة نسخة محفوظة سابقًا من هذه المجموعة، لذلك لم يُغلق أي شيء. اختر ملف > فتح مجموعة مساحات عمل محفوظة، واحذف النسخة التي تتعذر قراءتها، ثم حاول مرة أخرى."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se puede leer una copia de este grupo guardada anteriormente, así que no se cerró nada. Elige Archivo > Abrir grupo de espacios de trabajo guardado, elimina la copia que no se puede leer e inténtalo de nuevo."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法讀取此群組先前儲存的副本，因此沒有關閉任何項目。請選擇「檔案」>「開啟已儲存的工作區群組」，刪除無法讀取的副本，然後再試一次。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法读取此分组先前保存的副本，因此未关闭任何内容。请选择“文件”>“打开已保存的工作区组”，删除无法读取的副本，然后重试。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이전에 저장한 이 그룹의 사본을 읽을 수 없어 아무것도 닫지 않았습니다. 파일 > 저장된 작업 공간 그룹 열기를 선택하고 읽을 수 없는 사본을 삭제한 후 다시 시도하세요."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "以前に保存したこのグループのコピーを読み取れないため、何も閉じていません。「ファイル」>「保存したワークスペースグループを開く」を選択し、読み取れないコピーを削除してから、もう一度お試しください。"
+          }
+        }
+      }
+    },
+    "savedWorkspaceGroups.close.error.write": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The group couldn't be saved, so nothing was closed. Check that your disk isn't full, then try again.\n\n%@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Gruppe konnte nicht gespeichert werden. Deshalb wurde nichts geschlossen. Prüfen Sie, ob Ihr Volume voll ist, und versuchen Sie es erneut.\n\n%@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le groupe n’a pas pu être enregistré ; rien n’a donc été fermé. Vérifiez que votre disque n’est pas plein, puis réessayez.\n\n%@"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تعذّر حفظ المجموعة، لذلك لم يُغلق أي شيء. تأكد من أن القرص ليس ممتلئًا، ثم حاول مرة أخرى.\n\n%@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo guardar el grupo, así que no se cerró nada. Comprueba que el disco no esté lleno e inténtalo de nuevo.\n\n%@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法儲存群組，因此沒有關閉任何項目。請確認磁碟空間未滿，然後再試一次。\n\n%@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法保存分组，因此未关闭任何内容。请确认磁盘未满，然后重试。\n\n%@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "그룹을 저장할 수 없어 아무것도 닫지 않았습니다. 디스크가 가득 차지 않았는지 확인한 후 다시 시도하세요.\n\n%@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "グループを保存できなかったため、何も閉じていません。ディスクに空きがあることを確認してから、もう一度お試しください。\n\n%@"
+          }
+        }
+      }
+    },
+    "savedWorkspaceGroups.open.error.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing was opened"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Es wurde nichts geöffnet"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rien n’a été ouvert"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لم يُفتح أي شيء"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se abrió nada"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "沒有開啟任何項目"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未打开任何内容"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "아무것도 열지 않았습니다"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "何も開いていません"
+          }
+        }
+      }
+    },
+    "savedWorkspaceGroups.open.error.tooMany": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "One window can't hold that many workspaces. The limit is %@. Everything is still saved. Close some workspaces in that window or open fewer groups at once. A group that isn't open yet can also open in a new window."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "So viele Arbeitsbereiche passen nicht in ein Fenster. Die Obergrenze ist %@. Alles ist weiterhin gespeichert. Schließen Sie einige Arbeitsbereiche in diesem Fenster oder öffnen Sie weniger Gruppen gleichzeitig. Eine Gruppe, die noch nicht geöffnet ist, können Sie auch in einem neuen Fenster öffnen."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Une fenêtre ne peut pas contenir autant d’espaces de travail. La limite est de %@. Tout est encore enregistré. Fermez des espaces de travail dans cette fenêtre ou ouvrez moins de groupes à la fois. Un groupe qui n’est pas encore ouvert peut aussi s’ouvrir dans une nouvelle fenêtre."
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لا تتسع نافذة واحدة لهذا العدد من مساحات العمل. الحد الأقصى هو %@. كل شيء ما زال محفوظًا. أغلق بعض مساحات العمل في تلك النافذة أو افتح مجموعات أقل في المرة الواحدة. يمكنك أيضًا فتح المجموعة في نافذة جديدة إذا لم تكن مفتوحة بعد."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Una ventana no puede contener tantos espacios de trabajo. El límite es %@. Todo sigue guardado. Cierra algunos espacios de trabajo en esa ventana o abre menos grupos a la vez. Un grupo que aún no está abierto también se puede abrir en una ventana nueva."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一個視窗無法容納這麼多工作區。上限為 %@ 個。所有內容仍已儲存。請關閉該視窗中的部分工作區，或一次開啟較少群組。尚未開啟的群組也可以在新視窗中開啟。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一个窗口无法容纳这么多工作区。上限为 %@ 个。所有内容仍已保存。请关闭该窗口中的部分工作区，或一次打开较少的分组。尚未打开的分组也可以在新窗口中打开。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "윈도우 하나에 이렇게 많은 작업 공간을 넣을 수 없습니다. 최대 개수는 %@개입니다. 모든 항목은 그대로 저장되어 있습니다. 해당 윈도우에서 일부 작업 공간을 닫거나 한 번에 여는 그룹 수를 줄이세요. 아직 열려 있지 않은 그룹은 새로운 윈도우에서 열 수도 있습니다."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1つのウインドウにこれほど多くのワークスペースは入りません。上限は%@個です。すべて保存されたままです。そのウインドウのワークスペースをいくつか閉じるか、一度に開くグループを減らしてください。まだ開いていないグループは、新規ウインドウで開くこともできます。"
+          }
+        }
+      }
+    },
+    "savedWorkspaceGroups.open.error.notFound": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A group you chose is no longer saved. Choose from the updated list."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eine ausgewählte Gruppe ist nicht mehr gespeichert. Wählen Sie aus der aktualisierten Liste."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un groupe que vous avez choisi n’est plus enregistré. Choisissez dans la liste mise à jour."
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لم تعد إحدى المجموعات التي اخترتها محفوظة. اختر من القائمة المحدَّثة."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uno de los grupos que elegiste ya no está guardado. Elige en la lista actualizada."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "您選擇的其中一個群組已不在儲存項目中。請從更新後的列表中選擇。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你选择的某个分组已不在保存列表中。请从更新后的列表中选择。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "선택한 그룹 중 하나가 더 이상 저장되어 있지 않습니다. 업데이트된 목록에서 선택하세요."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "選択したグループの中に、もう保存されていないものがあります。更新されたリストから選択してください。"
+          }
+        }
+      }
+    },
+    "savedWorkspaceGroups.open.error.unreadable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A group you chose can't be read. It may be damaged, or saved by a newer version of the app. It is still saved."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eine ausgewählte Gruppe kann nicht gelesen werden. Sie ist möglicherweise beschädigt oder wurde mit einer neueren Version der App gespeichert. Sie ist weiterhin gespeichert."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un groupe que vous avez choisi est illisible. Il est peut-être endommagé ou a été enregistré par une version plus récente de l’app. Il est toujours enregistré."
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تتعذر قراءة إحدى المجموعات التي اخترتها. قد تكون تالفة أو محفوظة بإصدار أحدث من التطبيق. ما زالت محفوظة."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se puede leer uno de los grupos que elegiste. Puede que esté dañado o que se guardara con una versión más reciente de la app. Sigue guardado."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法讀取您選擇的其中一個群組。它可能已損毀，或是由較新版本的 App 儲存。它仍保留在儲存項目中。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法读取你选择的某个分组。它可能已损坏，或由较新版本的 App 保存。它仍处于已保存状态。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "선택한 그룹 중 하나를 읽을 수 없습니다. 손상되었거나 최신 버전의 앱에서 저장되었을 수 있습니다. 그룹은 그대로 저장되어 있습니다."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "選択したグループの中に読み取れないものがあります。破損しているか、新しいバージョンのアプリで保存された可能性があります。グループは保存されたままです。"
+          }
+        }
+      }
+    },
+    "savedWorkspaceGroups.open.error.other": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Everything is still saved. Try again.\n\n%@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alles ist weiterhin gespeichert. Versuchen Sie es erneut.\n\n%@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tout est encore enregistré. Réessayez.\n\n%@"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "كل شيء ما زال محفوظًا. حاول مرة أخرى.\n\n%@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Todo sigue guardado. Inténtalo de nuevo.\n\n%@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "所有內容仍已儲存。請再試一次。\n\n%@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "所有内容仍已保存。请重试。\n\n%@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "모든 항목은 그대로 저장되어 있습니다. 다시 시도하세요.\n\n%@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "すべて保存されたままです。もう一度お試しください。\n\n%@"
+          }
+        }
+      }
+    },
+    "savedWorkspaceGroups.error.inProgress": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The group is being closed or opened right now. Try again in a moment."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Gruppe wird gerade geschlossen oder geöffnet. Versuchen Sie es gleich noch einmal."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le groupe est en cours de fermeture ou d’ouverture. Réessayez dans un instant."
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يجري الآن إغلاق المجموعة أو فتحها. حاول مرة أخرى بعد لحظات."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El grupo se está cerrando o abriendo en este momento. Inténtalo de nuevo en un momento."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "群組正在關閉或開啟中。請稍後再試一次。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "分组正在关闭或打开。请稍后重试。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "그룹을 닫거나 여는 중입니다. 잠시 후 다시 시도하세요."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "グループを閉じているか開いている途中です。少し待ってから、もう一度お試しください。"
+          }
+        }
+      }
+    },
+    "savedWorkspaceGroups.open.missingWorkspaces.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Some workspaces didn't open"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einige Arbeitsbereiche wurden nicht geöffnet"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Certains espaces de travail ne se sont pas ouverts"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لم تُفتح بعض مساحات العمل"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Algunos espacios de trabajo no se abrieron"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "部分工作區未開啟"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "部分工作区未打开"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "일부 작업 공간이 열리지 않았습니다"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一部のワークスペースが開きませんでした"
+          }
+        }
+      }
+    },
+    "savedWorkspaceGroups.open.missingWorkspaces": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "These workspaces are still saved, so you can try again:\n%@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Arbeitsbereiche sind weiterhin gespeichert. Sie können es also erneut versuchen:\n%@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ces espaces de travail sont toujours enregistrés, vous pouvez donc réessayer :\n%@"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ما زالت مساحات العمل هذه محفوظة، لذا يمكنك المحاولة مرة أخرى:\n%@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Estos espacios de trabajo siguen guardados, así que puedes intentarlo de nuevo:\n%@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "這些工作區仍已儲存，您可以再試一次：\n%@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这些工作区仍已保存，你可以重试：\n%@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다음 작업 공간은 그대로 저장되어 있으므로 다시 시도할 수 있습니다:\n%@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "次のワークスペースは保存されたままなので、もう一度試せます：\n%@"
+          }
+        }
+      }
+    },
+    "savedWorkspaceGroups.open.alreadyOpen.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "\"%@\" didn't open"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@“ wurde nicht geöffnet"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "« %@ » ne s’est pas ouvert"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لم تُفتح «%@»"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«%@» no se abrió"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「%@」未開啟"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@”未打开"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@”이(가) 열리지 않았습니다"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「%@」は開きませんでした"
+          }
+        }
+      }
+    },
+    "savedWorkspaceGroups.open.severalAlreadyOpen.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Some saved groups didn't open"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einige gespeicherte Gruppen wurden nicht geöffnet"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Certains groupes enregistrés ne se sont pas ouverts"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لم تُفتح بعض المجموعات المحفوظة"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Algunos grupos guardados no se abrieron"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "部分已儲存的群組未開啟"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "部分已保存的分组未打开"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "일부 저장된 그룹이 열리지 않았습니다"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存したグループの一部が開きませんでした"
+          }
+        }
+      }
+    },
+    "savedWorkspaceGroups.open.alreadyOpen": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The workspaces of \"%@\" are already open outside the group. The group is still saved. To open it, close those workspaces first."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Arbeitsbereiche von „%@“ sind bereits außerhalb der Gruppe geöffnet. Die Gruppe ist weiterhin gespeichert. Um sie zu öffnen, schließen Sie zuerst diese Arbeitsbereiche."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les espaces de travail de « %@ » sont déjà ouverts en dehors du groupe. Le groupe est toujours enregistré. Pour l’ouvrir, fermez d’abord ces espaces de travail."
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "مساحات العمل في «%@» مفتوحة بالفعل خارج المجموعة. ما زالت المجموعة محفوظة. لفتحها، أغلق مساحات العمل هذه أولًا."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los espacios de trabajo de «%@» ya están abiertos fuera del grupo. El grupo sigue guardado. Para abrirlo, cierra primero esos espacios de trabajo."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「%@」的工作區已在群組外開啟。群組仍已儲存。若要開啟群組，請先關閉這些工作區。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@”的工作区已在分组外打开。分组仍已保存。若要打开分组，请先关闭这些工作区。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@”의 작업 공간이 이미 그룹 밖에 열려 있습니다. 그룹은 그대로 저장되어 있습니다. 그룹을 열려면 먼저 해당 작업 공간을 닫으세요."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「%@」のワークスペースはすでにグループの外で開いています。グループは保存されたままです。グループを開くには、先にそれらのワークスペースを閉じてください。"
+          }
+        }
+      }
+    },
+    "savedWorkspaceGroups.delete.title.named": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete the saved group \"%@\"?"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gespeicherte Gruppe „%@“ löschen?"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Supprimer le groupe enregistré « %@ » ?"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "هل تريد حذف المجموعة المحفوظة «%@»؟"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Eliminar el grupo guardado «%@»?"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "要刪除已儲存的群組「%@」嗎？"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "删除已保存的分组“%@”？"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "저장된 그룹 “%@”을(를) 삭제하시겠습니까?"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存したグループ「%@」を削除しますか？"
+          }
+        }
+      }
+    },
+    "savedWorkspaceGroups.delete.title.several": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete the selected saved groups?"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ausgewählte gespeicherte Gruppen löschen?"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Supprimer les groupes enregistrés sélectionnés ?"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "هل تريد حذف المجموعات المحفوظة المحددة؟"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Eliminar los grupos guardados seleccionados?"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "要刪除所選的已儲存群組嗎？"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "删除所选的已保存分组？"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "선택한 저장된 그룹을 삭제하시겠습니까?"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "選択した保存済みグループを削除しますか？"
+          }
+        }
+      }
+    },
+    "savedWorkspaceGroups.delete.title.unreadable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete the saved group that can't be read?"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nicht lesbare gespeicherte Gruppe löschen?"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Supprimer le groupe enregistré illisible ?"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "هل تريد حذف المجموعة المحفوظة التي تتعذر قراءتها؟"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Eliminar el grupo guardado que no se puede leer?"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "要刪除無法讀取的已儲存群組嗎？"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "删除无法读取的已保存分组？"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "읽을 수 없는 저장된 그룹을 삭제하시겠습니까?"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "読み取れない保存済みグループを削除しますか？"
+          }
+        }
+      }
+    },
+    "savedWorkspaceGroups.delete.message": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You can't undo this. Workspaces that are open stay open."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dies kann nicht rückgängig gemacht werden. Geöffnete Arbeitsbereiche bleiben geöffnet."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cette action est irréversible. Les espaces de travail ouverts le restent."
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لا يمكن التراجع عن ذلك. تبقى مساحات العمل المفتوحة مفتوحة."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta acción no se puede deshacer. Los espacios de trabajo abiertos seguirán abiertos."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此操作無法還原。已開啟的工作區會保持開啟。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此操作无法撤销。已打开的工作区会保持打开。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 작업은 취소할 수 없습니다. 열려 있는 작업 공간은 그대로 열려 있습니다."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "この操作は取り消せません。開いているワークスペースは開いたままです。"
+          }
+        }
+      }
+    },
+    "savedWorkspaceGroups.delete.error.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A saved group wasn't deleted"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eine gespeicherte Gruppe wurde nicht gelöscht"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un groupe enregistré n’a pas été supprimé"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لم تُحذف إحدى المجموعات المحفوظة"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se eliminó un grupo guardado"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "有一個已儲存的群組未刪除"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "有一个已保存的分组未删除"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "저장된 그룹 하나가 삭제되지 않았습니다"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存したグループの1つを削除できませんでした"
+          }
+        }
+      }
+    },
+    "savedWorkspaceGroups.delete.error.other": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It is still saved. Try again.\n\n%@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sie ist weiterhin gespeichert. Versuchen Sie es erneut.\n\n%@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Il est toujours enregistré. Réessayez.\n\n%@"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ما زالت محفوظة. حاول مرة أخرى.\n\n%@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sigue guardado. Inténtalo de nuevo.\n\n%@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "群組仍已儲存。請再試一次。\n\n%@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "分组仍已保存。请重试。\n\n%@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "그룹은 그대로 저장되어 있습니다. 다시 시도하세요.\n\n%@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "グループは保存されたままです。もう一度お試しください。\n\n%@"
+          }
+        }
+      }
+    },
+    "savedWorkspaceGroups.list.error.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The saved groups can't be shown"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die gespeicherten Gruppen können nicht angezeigt werden"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossible d’afficher les groupes enregistrés"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يتعذر عرض المجموعات المحفوظة"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pueden mostrar los grupos guardados"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法顯示已儲存的群組"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法显示已保存的分组"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "저장된 그룹을 표시할 수 없습니다"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存したグループを表示できません"
+          }
+        }
+      }
+    },
+    "savedWorkspaceGroups.list.error.text": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The folder that holds them couldn't be read. This error didn't change any saved group. Close this window and open it again to retry.\n\n%@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Ordner mit den Gruppen konnte nicht gelesen werden. Dieser Fehler hat keine gespeicherte Gruppe verändert. Schließen Sie dieses Fenster und öffnen Sie es erneut, um es noch einmal zu versuchen.\n\n%@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le dossier qui les contient n’a pas pu être lu. Cette erreur n’a modifié aucun groupe enregistré. Fermez cette fenêtre, puis rouvrez-la pour réessayer.\n\n%@"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تعذرت قراءة المجلد الذي يحتوي عليها. لم يغيّر هذا الخطأ أي مجموعة محفوظة. أغلق هذه النافذة وافتحها من جديد لإعادة المحاولة.\n\n%@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo leer la carpeta que los contiene. Este error no cambió ningún grupo guardado. Cierra esta ventana y vuelve a abrirla para intentarlo de nuevo.\n\n%@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法讀取存放這些群組的資料夾。此錯誤未變更任何已儲存的群組。請關閉此視窗再重新開啟，即可重試。\n\n%@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法读取存放这些分组的文件夹。此错误未更改任何已保存的分组。请关闭此窗口再重新打开以重试。\n\n%@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "그룹이 저장된 폴더를 읽을 수 없습니다. 이 오류로 변경된 저장된 그룹은 없습니다. 이 윈도우를 닫았다가 다시 열어 재시도하세요.\n\n%@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "グループが入っているフォルダを読み取れませんでした。このエラーによって保存したグループが変更されることはありません。このウインドウを閉じてから開き直すと、もう一度試せます。\n\n%@"
+          }
+        }
+      }
+    },
+    "savedWorkspaceGroups.picker.closedWeekday": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Closed %@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Am %@ geschlossen"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fermé %@"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "أُغلقت يوم %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cerrado el %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@關閉"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@关闭"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@에 닫음"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@に閉じました"
+          }
+        }
+      }
+    },
+    "savedWorkspaceGroups.picker.closedDate": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Closed %@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Am %@ geschlossen"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fermé le %@"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "أُغلقت في %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cerrado el %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@關閉"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@关闭"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@에 닫음"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@に閉じました"
+          }
+        }
+      }
+    },
+    "savedWorkspaceGroups.picker.currentWindow": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Current Window"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aktuelles Fenster"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fenêtre actuelle"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "النافذة الحالية"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ventana actual"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目前視窗"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前窗口"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "현재 윈도우"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "現在のウインドウ"
+          }
+        }
+      }
+    },
+    "savedWorkspaceGroups.picker.newWindow": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New Window"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neues Fenster"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nouvelle fenêtre"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "نافذة جديدة"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ventana nueva"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新視窗"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新窗口"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "새로운 윈도우"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新規ウインドウ"
+          }
+        }
+      }
+    },
+    "savedWorkspaceGroups.picker.delete": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete…"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Löschen …"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Supprimer…"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "حذف…"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eliminar…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "刪除…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "删除…"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "삭제…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "削除…"
+          }
+        }
+      }
+    },
+    "savedWorkspaceGroups.picker.unreadable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Can't be read"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nicht lesbar"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Illisible"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تتعذر القراءة"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se puede leer"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法讀取"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法读取"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "읽을 수 없음"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "読み取れません"
+          }
+        }
+      }
+    },
+    "savedWorkspaceGroups.picker.empty": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No saved groups. To save one, right-click a group in the sidebar and choose Close and Save Group."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine gespeicherten Gruppen. Um eine zu speichern, klicken Sie in der Seitenleiste mit der rechten Maustaste auf eine Gruppe und wählen Sie „Gruppe schließen und speichern“."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aucun groupe enregistré. Pour en enregistrer un, cliquez avec le bouton droit sur un groupe dans la barre latérale et choisissez « Fermer et enregistrer le groupe »."
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لا توجد مجموعات محفوظة. لحفظ مجموعة، انقر عليها بزر الفأرة الأيمن في الشريط الجانبي واختر «إغلاق المجموعة وحفظها»."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No hay grupos guardados. Para guardar uno, haz clic con el botón derecho en un grupo de la barra lateral y elige «Cerrar y guardar grupo»."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "沒有已儲存的群組。若要儲存群組，請在側邊欄中按右鍵點選群組，然後選擇「關閉並儲存群組」。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有已保存的分组。若要保存分组，请在侧边栏中右键点按分组，然后选择“关闭并保存分组”。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "저장된 그룹이 없습니다. 그룹을 저장하려면 사이드바에서 그룹을 오른쪽 클릭하고 “그룹 닫고 저장”을 선택하세요."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存したグループはありません。保存するには、サイドバーでグループを右クリックして「グループを閉じて保存」を選択してください。"
+          }
+        }
+      }
+    },
+    "savedWorkspaceGroups.picker.workspaceCount": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld workspace"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld workspaces"
+                }
+              }
+            }
+          }
+        },
+        "ja": {
+          "variations": {
+            "plural": {
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld個のワークスペース"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans": {
+          "variations": {
+            "plural": {
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld 个工作区"
+                }
+              }
+            }
+          }
+        },
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Arbeitsbereich"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Arbeitsbereiche"
+                }
+              }
+            }
+          }
+        },
+        "fr": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld espace de travail"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld d’espaces de travail"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld espaces de travail"
+                }
+              }
+            }
+          }
+        },
+        "ar": {
+          "variations": {
+            "plural": {
+              "zero": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "صفر مساحة عمل (%lld)"
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "مساحة عمل واحدة (%lld)"
+                }
+              },
+              "two": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "مساحتا عمل (%lld)"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld مساحات عمل"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld مساحة عمل"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld مساحة عمل"
+                }
+              }
+            }
+          }
+        },
+        "es": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld espacio de trabajo"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld espacios de trabajo"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld espacios de trabajo"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hant": {
+          "variations": {
+            "plural": {
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld 個工作區"
+                }
+              }
+            }
+          }
+        },
+        "ko": {
+          "variations": {
+            "plural": {
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld개의 작업 공간"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "savedWorkspaceGroups.open.stillListed.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "\"%@\" is still in the saved list"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@“ ist noch in der Liste der gespeicherten Gruppen"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "« %@ » est toujours dans la liste des groupes enregistrés"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ما زالت «%@» في قائمة المجموعات المحفوظة"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«%@» sigue en la lista de grupos guardados"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「%@」仍在已儲存的群組列表中"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@”仍在已保存的分组列表中"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@”이(가) 아직 저장된 그룹 목록에 있습니다"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「%@」はまだ保存したグループのリストにあります"
+          }
+        }
+      }
+    },
+    "savedWorkspaceGroups.open.severalStillListed.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Some groups are still in the saved list"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einige Gruppen sind noch in der Liste der gespeicherten Gruppen"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Certains groupes sont toujours dans la liste des groupes enregistrés"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ما زالت بعض المجموعات في قائمة المجموعات المحفوظة"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Algunos grupos siguen en la lista de grupos guardados"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "部分群組仍在已儲存的群組列表中"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "部分分组仍在已保存的分组列表中"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "일부 그룹이 아직 저장된 그룹 목록에 있습니다"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一部のグループはまだ保存したグループのリストにあります"
+          }
+        }
+      }
+    },
+    "savedWorkspaceGroups.open.stillListed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "\"%@\" is open, but it is still in the saved list. Opening it again adds nothing twice."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@“ ist geöffnet, steht aber noch in der Liste der gespeicherten Gruppen. Wenn Sie die Gruppe erneut öffnen, wird nichts doppelt hinzugefügt."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "« %@ » est ouvert, mais se trouve toujours dans la liste des groupes enregistrés. Si vous l’ouvrez à nouveau, rien ne sera ajouté en double."
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«%@» مفتوحة، لكنها ما زالت في قائمة المجموعات المحفوظة. لن يؤدي فتحها مرة أخرى إلى إضافة أي شيء مرتين."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«%@» está abierto, pero sigue en la lista de grupos guardados. Si lo abres de nuevo, no se añadirá nada por duplicado."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「%@」已開啟，但仍在已儲存的群組列表中。再次開啟不會重複加入任何項目。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@”已打开，但仍在已保存的分组列表中。再次打开不会重复添加任何内容。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@”이(가) 열려 있지만 아직 저장된 그룹 목록에 있습니다. 다시 열어도 중복으로 추가되는 항목은 없습니다."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「%@」は開いていますが、まだ保存したグループのリストにあります。もう一度開いても、同じものが重複して追加されることはありません。"
+          }
+        }
+      }
+    },
+    "cli.savedWorkspaceGroups.forceHint": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To close the group anyway, add --force."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Um die Gruppe trotzdem zu schließen, fügen Sie --force hinzu."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pour fermer quand même le groupe, ajoutez --force."
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لإغلاق المجموعة على أي حال، أضف --force."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Para cerrar el grupo de todos modos, añade --force."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "若仍要關閉群組，請加上 --force。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "若仍要关闭分组，请加上 --force。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "그래도 그룹을 닫으려면 --force를 추가하세요."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "それでもグループを閉じるには、--force を付けてください。"
+          }
+        }
+      }
+    },
+    "cli.savedWorkspaceGroups.groupRequired": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "workspace-group close requires a group ID or --group <id>"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "workspace-group close benötigt eine Gruppen-ID oder --group <id>"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "workspace-group close nécessite un ID de groupe ou --group <id>"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يتطلب workspace-group close معرّف مجموعة أو --group <id>"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "workspace-group close necesita un ID de grupo o --group <id>"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "workspace-group close 需要群組 ID 或 --group <id>"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "workspace-group close 需要分组 ID 或 --group <id>"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "workspace-group close에는 그룹 ID 또는 --group <id>가 필요합니다"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "workspace-group close にはグループ ID または --group <id> が必要です"
+          }
+        }
+      }
+    },
+    "cli.savedWorkspaceGroups.savedGroupRequired": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ requires the ID or name of a saved group"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ benötigt die ID oder den Namen einer gespeicherten Gruppe"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ nécessite l’ID ou le nom d’un groupe enregistré"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يتطلب %@ معرّف مجموعة محفوظة أو اسمها"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ necesita el ID o el nombre de un grupo guardado"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 需要已儲存群組的 ID 或名稱"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 需要已保存分组的 ID 或名称"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@에는 저장된 그룹의 ID 또는 이름이 필요합니다"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ には保存したグループの ID または名前が必要です"
+          }
+        }
+      }
+    },
+    "cli.savedWorkspaceGroups.closed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OK closed and saved %@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OK geschlossen und gespeichert: %@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OK fermé et enregistré : %@"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OK تم الإغلاق والحفظ: %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OK cerrado y guardado: %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OK 已關閉並儲存 %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OK 已关闭并保存 %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OK 닫고 저장함: %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OK 閉じて保存しました: %@"
+          }
+        }
+      }
+    },
+    "cli.savedWorkspaceGroups.opened": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OK opened %@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OK geöffnet: %@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OK ouvert : %@"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OK تم الفتح: %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OK abierto: %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OK 已開啟 %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OK 已打开 %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OK 열림: %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OK 開きました: %@"
+          }
+        }
+      }
+    },
+    "cli.savedWorkspaceGroups.deleted": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OK deleted %@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OK gelöscht: %@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OK supprimé : %@"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OK تم الحذف: %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OK eliminado: %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OK 已刪除 %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OK 已删除 %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OK 삭제함: %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OK 削除しました: %@"
+          }
+        }
+      }
+    },
+    "cli.savedWorkspaceGroups.none": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No saved groups"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine gespeicherten Gruppen"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aucun groupe enregistré"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لا توجد مجموعات محفوظة"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No hay grupos guardados"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "沒有已儲存的群組"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有已保存的分组"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "저장된 그룹 없음"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存したグループはありません"
+          }
+        }
+      }
+    },
+    "cli.savedWorkspaceGroups.help.close": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save a group, then close it. Lists work that would stop and closes nothing, unless --force."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eine Gruppe speichern und dann schließen. Listet auf, was gestoppt würde, und schließt dann nichts, außer mit --force."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enregistre un groupe, puis le ferme. Liste ce qui s’arrêterait et ne ferme alors rien, sauf avec --force."
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يحفظ مجموعة ثم يغلقها. يسرد ما سيتوقف ولا يغلق شيئًا عندئذ، إلا مع --force."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guarda un grupo y luego lo cierra. Enumera lo que se detendría y en ese caso no cierra nada, salvo con --force."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "儲存群組，然後關閉。若有工作會停止，則列出這些工作且不關閉任何項目，除非使用 --force。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存分组，然后关闭。若有工作会停止，则列出这些工作且不关闭任何内容，除非使用 --force。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "그룹을 저장한 다음 닫습니다. 중단될 작업이 있으면 목록을 표시하고 아무것도 닫지 않습니다. --force를 사용하면 닫습니다."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "グループを保存してから閉じます。停止する作業がある場合は一覧を表示し、--force がなければ何も閉じません。"
+          }
+        }
+      }
+    },
+    "cli.savedWorkspaceGroups.help.saved": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "List saved groups"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gespeicherte Gruppen auflisten"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Liste les groupes enregistrés"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يسرد المجموعات المحفوظة"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enumera los grupos guardados"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "列出已儲存的群組"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "列出已保存的分组"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "저장된 그룹 나열"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存したグループを一覧表示"
+          }
+        }
+      }
+    },
+    "cli.savedWorkspaceGroups.help.open": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open a saved group in a new window, or in the caller's window"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eine gespeicherte Gruppe in einem neuen Fenster oder im Fenster des Aufrufers öffnen"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ouvre un groupe enregistré dans une nouvelle fenêtre ou dans celle de l’appelant"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يفتح مجموعة محفوظة في نافذة جديدة أو في نافذة المستدعي"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abre un grupo guardado en una ventana nueva o en la ventana desde la que se ejecuta"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在新視窗或呼叫者的視窗中開啟已儲存的群組"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在新窗口或调用者的窗口中打开已保存的分组"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "저장된 그룹을 새 윈도우 또는 호출한 윈도우에서 열기"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存したグループを新しいウインドウまたは呼び出し元のウインドウで開く"
+          }
+        }
+      }
+    },
+    "cli.savedWorkspaceGroups.help.delete": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete a saved group. Open workspaces stay open."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eine gespeicherte Gruppe löschen. Geöffnete Arbeitsbereiche bleiben geöffnet."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Supprime un groupe enregistré. Les espaces de travail ouverts restent ouverts."
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يحذف مجموعة محفوظة. تبقى مساحات العمل المفتوحة مفتوحة."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elimina un grupo guardado. Los espacios de trabajo abiertos siguen abiertos."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "刪除已儲存的群組。已開啟的工作區會保持開啟。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "删除已保存的分组。已打开的工作区会保持打开。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "저장된 그룹을 삭제합니다. 열려 있는 작업 공간은 그대로 유지됩니다."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存したグループを削除します。開いているワークスペースは開いたままです。"
+          }
+        }
+      }
+    },
+    "cli.savedWorkspaceGroups.help.selector": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "<saved group> is an ID printed by `saved`, or the group's name."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "<saved group> ist eine von `saved` ausgegebene ID oder der Name der Gruppe."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "<saved group> est un ID affiché par `saved` ou le nom du groupe."
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "<saved group> هو معرّف يطبعه `saved` أو اسم المجموعة."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "<saved group> es un ID que muestra `saved` o el nombre del grupo."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "<saved group> 是 `saved` 輸出的 ID，或群組的名稱。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "<saved group> 是 `saved` 输出的 ID，或分组的名称。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "<saved group>은 `saved`가 출력하는 ID 또는 그룹 이름입니다."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "<saved group> は `saved` が表示する ID、またはグループの名前です。"
+          }
+        }
+      }
+    },
+    "socket.savedWorkspaceGroups.savedGroupNotFound": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No saved group has that ID or name."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine gespeicherte Gruppe hat diese ID oder diesen Namen."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aucun groupe enregistré n’a cet ID ou ce nom."
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لا توجد مجموعة محفوظة بهذا المعرّف أو الاسم."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ningún grupo guardado tiene ese ID o nombre."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "沒有已儲存的群組使用該 ID 或名稱。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有已保存的分组使用该 ID 或名称。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "해당 ID 또는 이름을 가진 저장된 그룹이 없습니다."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "その ID または名前の保存したグループはありません。"
+          }
+        }
+      }
+    },
+    "socket.savedWorkspaceGroups.ambiguousName": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "More than one saved group has that name. Use an ID instead."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mehrere gespeicherte Gruppen haben diesen Namen. Verwenden Sie stattdessen eine ID."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plusieurs groupes enregistrés portent ce nom. Utilisez plutôt un ID."
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تحمل أكثر من مجموعة محفوظة هذا الاسم. استخدم معرّفًا بدلًا منه."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Más de un grupo guardado tiene ese nombre. Usa un ID en su lugar."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "有多個已儲存的群組使用該名稱。請改用 ID。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "有多个已保存的分组使用该名称。请改用 ID。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "해당 이름을 가진 저장된 그룹이 둘 이상입니다. 대신 ID를 사용하세요."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "その名前の保存したグループが複数あります。代わりに ID を使ってください。"
+          }
+        }
+      }
+    },
+    "socket.savedWorkspaceGroups.groupNotFound": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No open group has that ID. Nothing was closed."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine geöffnete Gruppe hat diese ID. Es wurde nichts geschlossen."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aucun groupe ouvert n’a cet ID. Rien n’a été fermé."
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لا توجد مجموعة مفتوحة بهذا المعرّف. لم يُغلق أي شيء."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ningún grupo abierto tiene ese ID. No se cerró nada."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "沒有開啟中的群組使用該 ID。未關閉任何項目。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有打开的分组使用该 ID。未关闭任何内容。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "해당 ID를 가진 열린 그룹이 없습니다. 아무것도 닫지 않았습니다."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "その ID の開いているグループはありません。何も閉じていません。"
+          }
+        }
+      }
+    },
+    "socket.savedWorkspaceGroups.nothingToSave": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "None of this group's workspaces can be saved, so nothing was closed."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keiner der Arbeitsbereiche dieser Gruppe kann gespeichert werden. Deshalb wurde nichts geschlossen."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aucun espace de travail de ce groupe ne peut être enregistré ; rien n’a donc été fermé."
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لا يمكن حفظ أي من مساحات العمل في هذه المجموعة، لذلك لم يُغلق أي شيء."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ninguno de los espacios de trabajo de este grupo se puede guardar, así que no se cerró nada."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此群組中的工作區都無法儲存，因此沒有關閉任何項目。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此分组中的工作区都无法保存，因此未关闭任何内容。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 그룹의 작업 공간은 하나도 저장할 수 없으므로 아무것도 닫지 않았습니다."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このグループのワークスペースはどれも保存できないため、何も閉じていません。"
+          }
+        }
+      }
+    },
+    "socket.savedWorkspaceGroups.needsConfirmation": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Closing this group would stop work in progress or lose something, so nothing was closed."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Schließen dieser Gruppe würde laufende Arbeit stoppen oder etwas verlieren. Deshalb wurde nichts geschlossen."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fermer ce groupe arrêterait un travail en cours ou entraînerait une perte ; rien n’a donc été fermé."
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "سيؤدي إغلاق هذه المجموعة إلى إيقاف عمل جارٍ أو فقدان شيء، لذلك لم يُغلق أي شيء."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cerrar este grupo detendría trabajo en curso o haría perder algo, así que no se cerró nada."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "關閉此群組會停止進行中的工作或遺失部分內容，因此沒有關閉任何項目。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关闭此分组会停止正在进行的工作或丢失部分内容，因此未关闭任何内容。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 그룹을 닫으면 진행 중인 작업이 중단되거나 일부 내용을 잃게 되므로 아무것도 닫지 않았습니다."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このグループを閉じると進行中の作業が停止するか、失われるものがあるため、何も閉じていません。"
+          }
+        }
+      }
+    },
+    "socket.savedWorkspaceGroups.earlierCopy": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "An earlier saved copy of this group can't be read, so nothing was closed. Delete that saved copy, then try again."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eine frühere gespeicherte Kopie dieser Gruppe kann nicht gelesen werden. Deshalb wurde nichts geschlossen. Löschen Sie diese gespeicherte Kopie und versuchen Sie es noch einmal."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Une copie enregistrée antérieure de ce groupe est illisible ; rien n’a donc été fermé. Supprimez cette copie enregistrée, puis réessayez."
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تتعذر قراءة نسخة محفوظة سابقة من هذه المجموعة، لذلك لم يُغلق أي شيء. احذف تلك النسخة المحفوظة ثم حاول مرة أخرى."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se puede leer una copia guardada anterior de este grupo, así que no se cerró nada. Elimina esa copia guardada e inténtalo de nuevo."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法讀取此群組先前儲存的副本，因此沒有關閉任何項目。請刪除該副本，然後再試一次。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法读取此分组先前保存的副本，因此未关闭任何内容。请删除该副本，然后重试。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 그룹의 이전 저장본을 읽을 수 없으므로 아무것도 닫지 않았습니다. 해당 저장본을 삭제한 다음 다시 시도하세요."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このグループの以前の保存コピーを読み取れないため、何も閉じていません。その保存コピーを削除してから、もう一度お試しください。"
+          }
+        }
+      }
+    },
+    "socket.savedWorkspaceGroups.unreadable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The saved group can't be read. It may be damaged, or saved by a newer version of the app. It is still saved."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die gespeicherte Gruppe kann nicht gelesen werden. Sie ist möglicherweise beschädigt oder wurde mit einer neueren Version der App gespeichert. Sie ist weiterhin gespeichert."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le groupe enregistré est illisible. Il est peut-être endommagé ou a été enregistré par une version plus récente de l’app. Il est toujours enregistré."
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تتعذر قراءة المجموعة المحفوظة. قد تكون تالفة أو محفوظة بإصدار أحدث من التطبيق. ما زالت محفوظة."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se puede leer el grupo guardado. Puede que esté dañado o que se guardara con una versión más reciente de la app. Sigue guardado."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法讀取已儲存的群組。它可能已損毀，或由較新版本的 App 儲存。它仍保持儲存狀態。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法读取已保存的分组。它可能已损坏，或由较新版本的 App 保存。它仍处于保存状态。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "저장된 그룹을 읽을 수 없습니다. 손상되었거나 최신 버전의 앱에서 저장했을 수 있습니다. 그룹은 그대로 저장되어 있습니다."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存したグループを読み取れません。破損しているか、新しいバージョンのアプリで保存された可能性があります。グループは保存されたままです。"
+          }
+        }
+      }
+    },
+    "socket.savedWorkspaceGroups.openFailed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The group didn't open. It is still saved. Try again."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Gruppe wurde nicht geöffnet. Sie ist weiterhin gespeichert. Versuchen Sie es noch einmal."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le groupe ne s’est pas ouvert. Il est toujours enregistré. Réessayez."
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لم تُفتح المجموعة. ما زالت محفوظة. حاول مرة أخرى."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El grupo no se abrió. Sigue guardado. Inténtalo de nuevo."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "群組未開啟。它仍保持儲存狀態。請再試一次。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "分组未打开。它仍处于保存状态。请重试。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "그룹이 열리지 않았습니다. 그룹은 그대로 저장되어 있습니다. 다시 시도하세요."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "グループは開きませんでした。グループは保存されたままです。もう一度お試しください。"
+          }
+        }
+      }
+    },
+    "socket.savedWorkspaceGroups.deleteFailed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The saved group wasn't deleted. Try again."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die gespeicherte Gruppe wurde nicht gelöscht. Versuchen Sie es noch einmal."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le groupe enregistré n’a pas été supprimé. Réessayez."
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لم تُحذف المجموعة المحفوظة. حاول مرة أخرى."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El grupo guardado no se eliminó. Inténtalo de nuevo."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已儲存的群組未刪除。請再試一次。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已保存的分组未删除。请重试。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "저장된 그룹이 삭제되지 않았습니다. 다시 시도하세요."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存したグループは削除されませんでした。もう一度お試しください。"
+          }
+        }
+      }
+    },
+    "socket.savedWorkspaceGroups.listFailed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The folder with the saved groups couldn't be read. This error didn't change any saved group."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Ordner mit den gespeicherten Gruppen konnte nicht gelesen werden. Dieser Fehler hat keine gespeicherte Gruppe verändert."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le dossier des groupes enregistrés n’a pas pu être lu. Cette erreur n’a modifié aucun groupe enregistré."
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تعذرت قراءة المجلد الذي يحتوي على المجموعات المحفوظة. لم يغيّر هذا الخطأ أي مجموعة محفوظة."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo leer la carpeta de los grupos guardados. Este error no cambió ningún grupo guardado."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法讀取存放已儲存群組的資料夾。此錯誤未變更任何已儲存的群組。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法读取存放已保存分组的文件夹。此错误未更改任何已保存的分组。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "저장된 그룹이 있는 폴더를 읽을 수 없습니다. 이 오류로 변경된 저장된 그룹은 없습니다."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存したグループが入っているフォルダを読み取れませんでした。このエラーによって保存したグループが変更されることはありません。"
+          }
+        }
+      }
+    },
+    "socket.savedWorkspaceGroups.groupRequired": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Missing or invalid group_id"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "group_id fehlt oder ist ungültig"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "group_id manquant ou invalide"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "group_id مفقود أو غير صالح"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Falta group_id o no es válido"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "缺少 group_id 或其無效"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "缺少 group_id 或其无效"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "group_id가 없거나 올바르지 않습니다"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "group_id がないか無効です"
+          }
+        }
+      }
+    },
+    "socket.savedWorkspaceGroups.savedGroupRequired": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Missing or invalid saved_group"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "saved_group fehlt oder ist ungültig"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "saved_group manquant ou invalide"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "saved_group مفقود أو غير صالح"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Falta saved_group o no es válido"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "缺少 saved_group 或其無效"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "缺少 saved_group 或其无效"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "saved_group이 없거나 올바르지 않습니다"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "saved_group がないか無効です"
+          }
+        }
+      }
+    },
+    "socket.savedWorkspaceGroups.mustBeBoolean": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ must be true or false"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ muss true oder false sein"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ doit être true ou false"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يجب أن تكون قيمة %@ إما true أو false"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ debe ser true o false"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 必須是 true 或 false"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 必须是 true 或 false"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@은(는) true 또는 false여야 합니다"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ は true または false である必要があります"
+          }
+        }
+      }
+    },
+    "socket.savedWorkspaceGroups.windowNotFound": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "That window isn't open."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieses Fenster ist nicht geöffnet."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cette fenêtre n’est pas ouverte."
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "هذه النافذة ليست مفتوحة."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esa ventana no está abierta."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "該視窗未開啟。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "该窗口未打开。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "해당 윈도우가 열려 있지 않습니다."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "そのウインドウは開いていません。"
+          }
+        }
+      }
+    },
+    "socket.savedWorkspaceGroups.saveFailed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The group couldn't be saved, so nothing was closed. Check that your disk isn't full, then try again."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Gruppe konnte nicht gespeichert werden. Deshalb wurde nichts geschlossen. Prüfen Sie, ob Ihr Volume voll ist, und versuchen Sie es erneut."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le groupe n’a pas pu être enregistré ; rien n’a donc été fermé. Vérifiez que votre disque n’est pas plein, puis réessayez."
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تعذّر حفظ المجموعة، لذلك لم يُغلق أي شيء. تأكد من أن القرص ليس ممتلئًا، ثم حاول مرة أخرى."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo guardar el grupo, así que no se cerró nada. Comprueba que el disco no esté lleno e inténtalo de nuevo."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法儲存群組，因此沒有關閉任何項目。請確認磁碟空間未滿，然後再試一次。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法保存分组，因此未关闭任何内容。请确认磁盘未满，然后重试。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "그룹을 저장할 수 없어 아무것도 닫지 않았습니다. 디스크가 가득 차지 않았는지 확인한 후 다시 시도하세요."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "グループを保存できなかったため、何も閉じていません。ディスクに空きがあることを確認してから、もう一度お試しください。"
+          }
+        }
+      }
+    },
+    "socket.savedWorkspaceGroups.groupNotInWindow": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The group isn't in that window. Nothing was closed."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Gruppe befindet sich nicht in diesem Fenster. Es wurde nichts geschlossen."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le groupe ne se trouve pas dans cette fenêtre. Rien n’a été fermé."
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "المجموعة ليست في هذه النافذة. لم يُغلق أي شيء."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El grupo no está en esa ventana. No se cerró nada."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "群組不在該視窗中。未關閉任何項目。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "分组不在该窗口中。未关闭任何内容。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "그룹이 해당 윈도우에 없습니다. 아무것도 닫지 않았습니다."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "グループはそのウインドウにありません。何も閉じていません。"
+          }
+        }
+      }
+    },
+    "socket.savedWorkspaceGroups.callerInvalid": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "caller_surface_id must be a string"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "caller_surface_id muss eine Zeichenfolge sein"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "caller_surface_id doit être une chaîne"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يجب أن تكون قيمة caller_surface_id سلسلة نصية"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "caller_surface_id debe ser una cadena"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "caller_surface_id 必須是字串"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "caller_surface_id 必须是字符串"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "caller_surface_id는 문자열이어야 합니다"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "caller_surface_id は文字列である必要があります"
+          }
+        }
+      }
+    },
+    "cli.savedWorkspaceGroups.openOutsideGroup": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The group's workspaces are already open outside the group. The group is still saved. To open it, close those workspaces first."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Arbeitsbereiche der Gruppe sind bereits außerhalb der Gruppe geöffnet. Die Gruppe ist weiterhin gespeichert. Um sie zu öffnen, schließen Sie zuerst diese Arbeitsbereiche."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les espaces de travail du groupe sont déjà ouverts en dehors du groupe. Le groupe est toujours enregistré. Pour l’ouvrir, fermez d’abord ces espaces de travail."
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "مساحات العمل في المجموعة مفتوحة بالفعل خارج المجموعة. ما زالت المجموعة محفوظة. لفتحها، أغلق مساحات العمل هذه أولًا."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los espacios de trabajo del grupo ya están abiertos fuera del grupo. El grupo sigue guardado. Para abrirlo, cierra primero esos espacios de trabajo."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "群組的工作區已在群組外開啟。群組仍已儲存。若要開啟群組，請先關閉這些工作區。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "分组的工作区已在分组外打开。分组仍已保存。若要打开分组，请先关闭这些工作区。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "그룹의 작업 공간이 이미 그룹 밖에 열려 있습니다. 그룹은 그대로 저장되어 있습니다. 그룹을 열려면 먼저 해당 작업 공간을 닫으세요."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "グループのワークスペースはすでにグループの外で開いています。グループは保存されたままです。グループを開くには、先にそれらのワークスペースを閉じてください。"
+          }
+        }
+      }
+    },
+    "cli.savedWorkspaceGroups.timedOut": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The app may still finish this. To check, run: cmux workspace-group saved"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die App schließt den Vorgang möglicherweise noch ab. Führen Sie zur Überprüfung Folgendes aus: cmux workspace-group saved"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L’app terminera peut-être quand même cette opération. Pour vérifier, exécutez : cmux workspace-group saved"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "قد يُكمل التطبيق هذه العملية رغم ذلك. للتحقق، شغّل: cmux workspace-group saved"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Es posible que la app termine esta operación de todos modos. Para comprobarlo, ejecuta: cmux workspace-group saved"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "App 可能仍會完成此操作。若要確認，請執行：cmux workspace-group saved"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "App 可能仍会完成此操作。若要确认，请运行：cmux workspace-group saved"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "앱에서 이 작업을 계속 완료할 수도 있습니다. 확인하려면 다음을 실행하세요: cmux workspace-group saved"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アプリがこの処理を完了する可能性があります。確認するには、次を実行してください: cmux workspace-group saved"
+          }
+        }
+      }
+    },
+    "savedWorkspaceGroups.open.notOpened": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "\"%@\" didn't open. It is still saved. Try again."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@“ wurde nicht geöffnet. Die Gruppe ist weiterhin gespeichert. Versuchen Sie es noch einmal."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "« %@ » ne s’est pas ouvert. Le groupe est toujours enregistré. Réessayez."
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لم تُفتح «%@». ما زالت المجموعة محفوظة. حاول مرة أخرى."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«%@» no se abrió. El grupo sigue guardado. Inténtalo de nuevo."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「%@」未開啟。群組仍保持儲存狀態。請再試一次。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@”未打开。分组仍处于保存状态。请重试。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@”이(가) 열리지 않았습니다. 그룹은 그대로 저장되어 있습니다. 다시 시도하세요."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「%@」は開きませんでした。グループは保存されたままです。もう一度お試しください。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

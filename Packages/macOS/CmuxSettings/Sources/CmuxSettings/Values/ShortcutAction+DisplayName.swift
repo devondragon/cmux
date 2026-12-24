@@ -103,6 +103,8 @@ extension ShortcutAction {
             return String(localized: "shortcut.toggleFocusedWorkspaceGroupCollapsed.label", defaultValue: "Toggle Focused Workspace's Group Collapse")
         case .reopenClosedWorkspace:
             return String(localized: "menu.history.reopenClosedWorkspace", defaultValue: "Reopen Closed Workspace")
+        case .openSavedWorkspaceGroup: // Fork: saved workspace groups
+            return String(localized: "menu.file.openSavedWorkspaceGroup", defaultValue: "Open Saved Workspace Group…")
         case .reopenClosedBrowserPanel:
             return String(localized: "menu.history.reopenLastClosed", defaultValue: "Reopen Last Closed")
         case .newSurface: return "New Surface"

@@ -72,6 +72,60 @@ struct ClaudeHookSessionStoreRecoveryTests {
         #expect(try storedSessions(root)["after-quarantine-1"] != nil)
     }
 
+    /// Claude also sends SessionStart after it compacts, often in the middle of a turn.
+    @Test("A compaction keeps the recorded state of the session", arguments: [
+        ("running", "running"), ("idle", "idle"), ("needsInput", "needsInput"),
+        ("backgroundWorkPending", "idle"),
+    ])
+    func compactionKeepsTheRecordedState(lifecycle: String, runtimeStatus: String) throws {
+        let record = try record(after: "compact", lifecycle: lifecycle, runtimeStatus: runtimeStatus)
+
+        #expect(record["agentLifecycle"] as? String == lifecycle)
+        #expect(record["runtimeStatus"] as? String == runtimeStatus)
+        #expect(record["hadPendingBackgroundWorkAtStop"] as? Bool == true)
+        #expect(record["turnSettled"] as? Bool == false)
+    }
+
+    @Test("Any other session start records idle", arguments: ["startup", "resume", "clear"])
+    func otherSessionStartsRecordIdle(source: String) throws {
+        let record = try record(after: source, lifecycle: "running", runtimeStatus: "running")
+
+        #expect(record["agentLifecycle"] as? String == "idle")
+        #expect(record["runtimeStatus"] as? String == "idle")
+        #expect(record["hadPendingBackgroundWorkAtStop"] == nil)
+    }
+
+    /// Seeds one session, sends a SessionStart with `source`, and returns the session's new record.
+    private func record(after source: String, lifecycle: String, runtimeStatus: String) throws -> [String: Any] {
+        let root = try makeRoot("cmux-hook-session-start-source")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let sessionID = "session-start-source"
+        let now = Date().timeIntervalSince1970
+        let active: [String: Any] = ["sessionId": sessionID, "updatedAt": now]
+        try JSONSerialization.data(withJSONObject: [
+            "version": 1,
+            "sessions": [
+                sessionID: [
+                    "sessionId": sessionID,
+                    "workspaceId": workspaceID,
+                    "surfaceId": surfaceID,
+                    "agentLifecycle": lifecycle,
+                    "runtimeStatus": runtimeStatus,
+                    "hadPendingBackgroundWorkAtStop": true,
+                    "turnSettled": false,
+                    "startedAt": now,
+                    "updatedAt": now,
+                ],
+            ],
+            "activeSessionsByWorkspace": [workspaceID: active],
+            "activeSessionsBySurface": [surfaceID: active],
+        ]).write(to: stateURL(root), options: .atomic)
+
+        try runSessionStart(root: root, sessionID: sessionID, source: source)
+
+        return try #require(try storedSessions(root)[sessionID] as? [String: Any])
+    }
+
     private func makeRoot(_ prefix: String) throws -> URL {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("\(prefix)-\(UUID().uuidString)", isDirectory: true)
@@ -97,7 +151,7 @@ struct ClaudeHookSessionStoreRecoveryTests {
         ).filter { $0.lastPathComponent.hasPrefix(".claude-hook-sessions.json.quarantined.") }
     }
 
-    private func runSessionStart(root: URL, sessionID: String) throws {
+    private func runSessionStart(root: URL, sessionID: String, source: String = "startup") throws {
         let cliPath = try BundledCLITestSupport.bundledCLIPath(for: CLITestBundleAnchor.self)
         let socketPath = makeCodexHookSocketPath("hook-store-recovery")
         let listenerFD = try bindCodexHookUnixSocket(at: socketPath)
@@ -131,7 +185,7 @@ struct ClaudeHookSessionStoreRecoveryTests {
                 "CMUX_CLI_SENTRY_DISABLED": "1",
             ],
             standardInput: """
-            {"session_id":"\(sessionID)","source":"startup","hook_event_name":"SessionStart"}
+            {"session_id":"\(sessionID)","source":"\(source)","hook_event_name":"SessionStart"}
             """,
             timeout: 10
         )

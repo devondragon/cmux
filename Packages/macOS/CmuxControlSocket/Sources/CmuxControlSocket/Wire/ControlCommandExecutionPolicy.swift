@@ -120,6 +120,12 @@ public enum ControlCommandExecutionPolicy: Sendable, Equatable {
         // census before teardown; wake shares the lane so both verbs route alike.
         "agent.hibernate",
         "agent.wake",
+        // Fork: closing and opening saved workspace groups await files and a
+        // process census, and the other two read or delete files.
+        "workspace.group.close",
+        "workspace.group.saved",
+        "workspace.group.open_saved",
+        "workspace.group.delete_saved",
         // Agent messages: store reads and appends with at most one
         // main-actor hop for target resolution or the delivery hold.
         "agent.message.send",

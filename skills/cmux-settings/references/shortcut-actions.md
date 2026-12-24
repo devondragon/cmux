@@ -47,6 +47,7 @@ Values for `shortcuts.bindings.<action>`:
 - `shortcuts.bindings.newCloudMachine`
 - `shortcuts.bindings.newCloudWorkspace`
 - `shortcuts.bindings.newWorkspaceGroup`
+- `shortcuts.bindings.openSavedWorkspaceGroup`
 - `shortcuts.bindings.renameWorkspace`
 - `shortcuts.bindings.reopenClosedBrowserPanel`
 - `shortcuts.bindings.reopenClosedWorkspace`

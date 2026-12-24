@@ -1329,6 +1329,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         store: sessionSnapshotStore,
         queue: sessionPersistenceQueue
     )
+    /// Fork: closes, opens, lists and deletes saved workspace groups for every entry point.
+    private(set) lazy var savedWorkspaceGroupController = SavedWorkspaceGroupController(
+        store: SavedWorkspaceGroupStore(directory: Self.savedWorkspaceGroupsDirectory()),
+        host: self
+    )
+    /// Fork: the dialogs around closing a group into a saved copy.
+    private(set) lazy var savedWorkspaceGroupCloseFlow = SavedWorkspaceGroupCloseFlow(
+        controller: savedWorkspaceGroupController, prompts: SavedWorkspaceGroupDialogs()
+    )
+    /// Fork: the Open Saved Workspace Group window.
+    private(set) lazy var savedWorkspaceGroupPicker = SavedWorkspaceGroupPickerWindowController(
+        controller: savedWorkspaceGroupController, prompts: SavedWorkspaceGroupDialogs()
+    )
     private lazy var sessionAutosaveCoordinator = SessionAutosaveCoordinator(
         isTerminatingApp: { [weak self] in self?.isTerminatingApp ?? true },
         isStartupSessionRestorePending: { [weak self] in
@@ -4823,7 +4836,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         removeWhenEmpty: Bool = false,
         preserveManualRestoreBackupOnMissingPrimary: Bool = false,
         restorableAgentIndex: RestorableAgentSessionIndex? = nil,
-        surfaceResumeBindingIndex: SurfaceResumeBindingIndex? = nil
+        surfaceResumeBindingIndex: SurfaceResumeBindingIndex? = nil,
+        onWritten: (@Sendable (AppSessionSnapshot?) -> Void)? = nil // Fork: called only when this returns true.
     ) -> Bool {
         if Self.shouldSkipSessionSaveDuringStartupTransition(
             isStartupSessionRestorePending: !didAttemptStartupSessionRestore,
@@ -4892,7 +4906,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             snapshot,
             removeWhenEmpty: false,
             persistedGeometryData: persistedGeometryData,
-            synchronously: writeSynchronously
+            synchronously: writeSynchronously,
+            onWritten: onWritten.map { onWritten in { onWritten($0 ? snapshot : nil) } } // Fork
         )
         return true
     }
@@ -4996,6 +5011,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             restorableAgentIndex: resumeIndexes.restorableAgentIndex,
             surfaceResumeBindingIndex: resumeIndexes.surfaceResumeBindingIndex
         )
+    }
+
+    /// Fork: saves the session without scrollback and waits for the write.
+    ///
+    /// - Returns: What was written, or `nil` if nothing was. Nothing is while the app
+    ///   is starting or quitting, or while the overwrite guard holds saves back.
+    func persistSessionForSavedGroups() async -> AppSessionSnapshot? {
+        guard !isTerminatingApp else { return nil }
+        let resumeIndexes = ProcessDetectedResumeIndexes.cached(
+            restorableAgentIndex: SharedLiveAgentIndex.shared.index ?? .empty
+        )
+        return await withCheckedContinuation { continuation in
+            let isQueued = saveSessionSnapshot(
+                includeScrollback: false,
+                restorableAgentIndex: resumeIndexes.restorableAgentIndex,
+                surfaceResumeBindingIndex: resumeIndexes.surfaceResumeBindingIndex,
+                onWritten: { continuation.resume(returning: $0) }
+            )
+            if !isQueued { continuation.resume(returning: nil) }
+        }
     }
 
     /// Captures the live pane-to-PTY identity before the process scan leaves
@@ -5156,7 +5191,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         removeWhenEmpty: Bool,
         persistedGeometryData: Data?,
         synchronously: Bool,
-        preserveManualRestoreBackupOnMissingPrimary: Bool = false
+        preserveManualRestoreBackupOnMissingPrimary: Bool = false,
+        onWritten: (@Sendable (Bool) -> Void)? = nil // Fork
     ) {
         guard snapshot != nil || removeWhenEmpty || persistedGeometryData != nil else { return }
         installSessionSnapshotOverwriteGuardIfNeeded()
@@ -5166,7 +5202,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             removeWhenEmpty: removeWhenEmpty,
             persistedGeometryData: persistedGeometryData,
             synchronously: synchronously,
-            preserveManualRestoreBackupOnMissingPrimary: preserveManualRestoreBackupOnMissingPrimary
+            preserveManualRestoreBackupOnMissingPrimary: preserveManualRestoreBackupOnMissingPrimary,
+            onWritten: onWritten // Fork
         )
     }
 
@@ -16864,6 +16901,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         if matchConfiguredShortcut(event: event, action: .reopenClosedWorkspace) {
             let routedManager = preferredMainWindowContextForShortcutRouting(event: event)?.tabManager ?? tabManager
             _ = reopenMostRecentlyClosedWorkspace(preferredTabManager: routedManager)
+            return true
+        }
+
+        // Fork: list the saved workspace groups.
+        if matchConfiguredShortcut(event: event, action: .openSavedWorkspaceGroup) {
+            showOpenSavedWorkspaceGroupPicker(preferredWindow: mainWindowForShortcutEvent(event))
             return true
         }
 

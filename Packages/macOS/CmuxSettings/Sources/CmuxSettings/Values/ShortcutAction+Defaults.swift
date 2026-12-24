@@ -129,6 +129,7 @@ extension ShortcutAction {
         case .groupSelectedWorkspaces: return ShortcutStroke(key: "g", command: true, shift: true)
         case .toggleFocusedWorkspaceGroupCollapsed: return ShortcutStroke(key: ".", command: true, control: true)
         case .reopenClosedWorkspace: return nil
+        case .openSavedWorkspaceGroup: return nil // Fork: saved workspace groups
         case .reopenClosedBrowserPanel: return ShortcutStroke(key: "t", command: true, shift: true)
         case .focusLeft: return ShortcutStroke(key: "←", command: true, option: true)
         case .focusRight: return ShortcutStroke(key: "→", command: true, option: true)

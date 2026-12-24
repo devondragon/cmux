@@ -14,7 +14,9 @@ extension SocketClient {
         capabilityEnvironment: [String: String]? = nil,
         validateRawResponse: ((String) -> Bool)? = nil,
         strictFrameMaximumRawBytes: Int? = nil,
-        waitUntilCompletion: Bool = false
+        waitUntilCompletion: Bool = false,
+        // Fork: receives an error's `data`, which can name the user's work. The thrown error leaves it out.
+        onErrorData: (([String: Any]) -> Void)? = nil
     ) throws -> [String: Any] {
         let requestIdentifier = requestID ?? UUID().uuidString
         // One total deadline includes every server-directed backoff and retry.
@@ -81,6 +83,7 @@ extension SocketClient {
                     }
                     continue
                 }
+                if let data { onErrorData?(data) }
                 throw failure
             }
 

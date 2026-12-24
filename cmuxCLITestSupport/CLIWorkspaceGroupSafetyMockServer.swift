@@ -5,9 +5,13 @@ import Foundation
 struct CLIWorkspaceGroupSafetyMockServer: Sendable {
     private let socketPath: String
     private let listenerDescriptor: Int32
+    /// Fork: a JSON object with the reply's `ok` and `result` or `error`, instead of the built-in ones.
+    /// An empty string never replies and waits for the CLI to give up.
+    private let replyJSON: String?
 
-    init(socketPath: String) throws {
+    init(socketPath: String, replyJSON: String? = nil) throws {
         self.socketPath = socketPath
+        self.replyJSON = replyJSON
         unlink(socketPath)
 
         let descriptor = Darwin.socket(AF_UNIX, SOCK_STREAM, 0)
@@ -48,43 +52,51 @@ struct CLIWorkspaceGroupSafetyMockServer: Sendable {
                 unlink(socketPath)
             }
 
-            var readiness = pollfd(fd: listenerDescriptor, events: Int16(POLLIN), revents: 0)
-            guard Darwin.poll(&readiness, 1, 5_000) > 0 else { return nil }
-
-            var clientAddress = sockaddr_un()
-            var clientAddressLength = socklen_t(MemoryLayout<sockaddr_un>.size)
-            let clientDescriptor = withUnsafeMutablePointer(to: &clientAddress) { pointer in
-                pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) { socketPointer in
-                    Darwin.accept(listenerDescriptor, socketPointer, &clientAddressLength)
-                }
-            }
-            guard clientDescriptor >= 0 else { return nil }
-            defer { Darwin.close(clientDescriptor) }
-            // A disconnected CLI must not terminate the host-free test runner.
-            guard ignoreSIGPIPE(onAcceptedFixtureSocket: clientDescriptor) else { return nil }
-
-            var pending = Data()
-            var buffer = [UInt8](repeating: 0, count: 4_096)
-            while true {
-                let count = Darwin.read(clientDescriptor, &buffer, buffer.count)
-                if count < 0 {
-                    if errno == EINTR { continue }
-                    return nil
-                }
-                if count == 0 { return nil }
-                pending.append(buffer, count: count)
-                guard let newline = pending.firstRange(of: Data([0x0A])) else { continue }
-                let lineData = pending.subdata(in: 0..<newline.lowerBound)
-                guard let line = String(data: lineData, encoding: .utf8),
-                      Self.writeResponse(for: line, to: clientDescriptor) else {
-                    return nil
-                }
-                return line
-            }
+            return serveConnection()
         }
     }
 
-    private static func writeResponse(for line: String, to descriptor: Int32) -> Bool {
+    private func serveConnection() -> String? {
+        var readiness = pollfd(fd: listenerDescriptor, events: Int16(POLLIN), revents: 0)
+        guard Darwin.poll(&readiness, 1, 5_000) > 0 else { return nil }
+
+        var clientAddress = sockaddr_un()
+        var clientAddressLength = socklen_t(MemoryLayout<sockaddr_un>.size)
+        let clientDescriptor = withUnsafeMutablePointer(to: &clientAddress) { pointer in
+            pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) { socketPointer in
+                Darwin.accept(listenerDescriptor, socketPointer, &clientAddressLength)
+            }
+        }
+        guard clientDescriptor >= 0 else { return nil }
+        defer { Darwin.close(clientDescriptor) }
+        // A disconnected CLI must not terminate the host-free test runner.
+        guard ignoreSIGPIPE(onAcceptedFixtureSocket: clientDescriptor) else { return nil }
+
+        var pending = Data()
+        var buffer = [UInt8](repeating: 0, count: 4_096)
+        while true {
+            let count = Darwin.read(clientDescriptor, &buffer, buffer.count)
+            if count < 0 {
+                if errno == EINTR { continue }
+                return nil
+            }
+            if count == 0 { return nil }
+            pending.append(buffer, count: count)
+            guard let newline = pending.firstRange(of: Data([0x0A])) else { continue }
+            let lineData = pending.subdata(in: 0..<newline.lowerBound)
+            if replyJSON?.isEmpty == true {
+                while Darwin.read(clientDescriptor, &buffer, buffer.count) > 0 {}
+                return String(data: lineData, encoding: .utf8)
+            }
+            guard let line = String(data: lineData, encoding: .utf8),
+                  Self.writeResponse(for: line, replyJSON: replyJSON, to: clientDescriptor) else {
+                return nil
+            }
+            return line
+        }
+    }
+
+    private static func writeResponse(for line: String, replyJSON: String?, to descriptor: Int32) -> Bool {
         guard let data = line.data(using: .utf8),
               let request = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let requestID = request["id"] as? String,
@@ -115,7 +127,13 @@ struct CLIWorkspaceGroupSafetyMockServer: Sendable {
         default:
             result = [:]
         }
-        let payload: [String: Any] = ["id": requestID, "ok": true, "result": result]
+        var payload: [String: Any] = ["id": requestID, "ok": true, "result": result]
+        if let replyJSON {
+            guard let reply = try? JSONSerialization.jsonObject(with: Data(replyJSON.utf8)) as? [String: Any] else {
+                return false
+            }
+            payload = reply.merging(["id": requestID]) { _, id in id }
+        }
         guard let encoded = try? JSONSerialization.data(withJSONObject: payload) else { return false }
         let response = encoded + Data([0x0A])
         return response.withUnsafeBytes { bytes in

@@ -1565,6 +1565,9 @@ final class ClaudeHookSessionStore {
             let active = state.activeSessionsBySurface[normalizedSurfaceId]
             let existing = state.sessions[normalizedSessionId]
             let normalizedSource = normalizeOptional(source)?.lowercased()
+            // Fork: Claude also reports a start after a compaction, often in the
+            // middle of a turn, so that start keeps the session's recorded state.
+            let isCompaction = normalizedSource == "compact"
             let replacesCurrentOwner = active?.sessionId != normalizedSessionId
             let acceptsReplacement = active?.allowsNewSessionReplacement == true
             let incomingProcessIsNewer = active
@@ -1644,7 +1647,7 @@ final class ClaudeHookSessionStore {
                 pid: pid,
                 launchCommand: launchCommand,
                 isRestorable: false,
-                agentLifecycle: .idle,
+                agentLifecycle: isCompaction ? nil : .idle, // Fork: nil keeps it.
                 hookEventName: hookEventName,
                 lastSubtitle: nil,
                 lastBody: nil,
@@ -1663,8 +1666,10 @@ final class ClaudeHookSessionStore {
             record.lastSubtitle = nil
             record.lastBody = nil
             record.lastNotificationStatus = nil
-            record.runtimeStatus = .idle
-            record.hadPendingBackgroundWorkAtStop = nil
+            if !isCompaction { // Fork: see above.
+                record.runtimeStatus = .idle
+                record.hadPendingBackgroundWorkAtStop = nil
+            }
             state.sessions[normalizedSessionId] = record
 
             for (workspaceId, activeSession) in state.activeSessionsByWorkspace
@@ -3158,14 +3163,9 @@ final class SocketClient {
     private static let connectRetryDeadline: TimeInterval = 0.35
     private static let connectRetryIntervalMicros: useconds_t = 25_000
     static let responseTimeoutSeconds: TimeInterval = {
-        let env = ProcessInfo.processInfo.environment
-        if let raw = env["CMUXTERM_CLI_RESPONSE_TIMEOUT_SEC"],
-           let seconds = Double(raw),
-           seconds.isFinite,
-           seconds > 0 {
-            return seconds
-        }
-        return defaultResponseTimeoutSeconds
+        // Fork: parsed in one place, because some commands have their own default.
+        CLIResponseTimeout(environment: ProcessInfo.processInfo.environment).seconds
+            ?? defaultResponseTimeoutSeconds
     }()
 
     private static func isCompleteSingleLineResponse(_ data: Data) -> Bool {
@@ -13291,7 +13291,7 @@ struct CMUXCLI {
         windowOverride: String?
     ) throws {
         guard let sub = commandArgs.first?.lowercased() else {
-            throw CLIError(message: "workspace-group requires a subcommand. Try: list, create, ungroup, delete, rename, collapse, expand, pin, unpin, add, remove, set-anchor, new-workspace, set-color, set-icon, move, focus")
+            throw CLIError(message: "workspace-group requires a subcommand. Try: list, create, ungroup, delete, rename, collapse, expand, pin, unpin, add, remove, set-anchor, new-workspace, set-color, set-icon, move, focus, close, saved, open, delete-saved")
         }
         let rest = Array(commandArgs.dropFirst())
         var params: [String: Any] = [:]
@@ -13506,6 +13506,19 @@ struct CMUXCLI {
             params["group_id"] = try resolveGroupId(in: rest)
             let resp = try client.sendV2(method: "workspace.group.focus", params: params)
             printWorkspaceGroupResponse(resp, jsonOutput: jsonOutput, idFormat: idFormat)
+
+        // Fork: saved workspace groups.
+        case "close":
+            try runWorkspaceGroupClose(args: rest, params: params, client: client, jsonOutput: jsonOutput, idFormat: idFormat)
+
+        case "saved":
+            try runWorkspaceGroupSaved(args: rest, client: client, jsonOutput: jsonOutput, idFormat: idFormat)
+
+        case "open":
+            try runWorkspaceGroupOpen(args: rest, params: params, client: client, jsonOutput: jsonOutput, idFormat: idFormat)
+
+        case "delete-saved":
+            try runWorkspaceGroupDeleteSaved(args: rest, client: client, jsonOutput: jsonOutput, idFormat: idFormat)
 
         default:
             throw CLIError(message: "Unknown workspace-group subcommand: \(sub)")
@@ -22206,6 +22219,7 @@ struct CMUXCLI {
               set-icon <group> [--symbol <sf-symbol>]
               move <group> --to-index <n> | --before <group> | --after <group>
               focus <group>             Focus the group's anchor workspace
+            \(Self.savedWorkspaceGroupHelp)
 
             <group> accepts a UUID or a workspace_group:N ref printed by `list`.
 
@@ -46149,6 +46163,12 @@ struct CMUXTermMain {
                 CMUXCLIOutput.writeStandardError(
                     "Error: \(CLITerminalText.printable(String(describing: error), keepingLineBreaks: true))\n"
                 )
+                // Fork: printed apart from the error, which error reports can include.
+                if let details = (error as? CLIError)?.terminalDetails?.text {
+                    CMUXCLIOutput.writeStandardError(
+                        "\(CLITerminalText.printable(details, keepingLineBreaks: true))\n"
+                    )
+                }
             }
             let exitCode = (error as? CLIError)?.exitCode ?? 1
             exit(exitCode)

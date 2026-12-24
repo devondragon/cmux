@@ -73,6 +73,7 @@ struct SidebarGroupHeaderRowActions {
     let onMarkAllRead: () -> Void
     let onMarkAllUnread: () -> Void
     let onUngroup: () -> Void
+    let onCloseAndSave: () -> Void // Fork: saved workspace groups
     let onDelete: () -> Void
     let onEditConfig: () -> Void
     let onOpenDocs: () -> Void

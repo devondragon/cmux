@@ -153,6 +153,7 @@ enum KeyboardShortcutSettings {
         case groupSelectedWorkspaces
         case toggleFocusedWorkspaceGroupCollapsed
         case reopenClosedWorkspace
+        case openSavedWorkspaceGroup // Fork: saved workspace groups
         case reopenClosedBrowserPanel
         case newSurface
         case toggleTerminalCopyMode
@@ -319,6 +320,8 @@ enum KeyboardShortcutSettings {
             case .groupSelectedWorkspaces: return String(localized: "shortcut.groupSelectedWorkspaces.label", defaultValue: "Group Selected Workspaces")
             case .toggleFocusedWorkspaceGroupCollapsed: return String(localized: "shortcut.toggleFocusedWorkspaceGroupCollapsed.label", defaultValue: "Toggle Focused Workspace's Group Collapse")
             case .reopenClosedWorkspace: return String(localized: "menu.history.reopenClosedWorkspace", defaultValue: "Reopen Closed Workspace")
+            // Fork: saved workspace groups.
+            case .openSavedWorkspaceGroup: return String(localized: "menu.file.openSavedWorkspaceGroup", defaultValue: "Open Saved Workspace Group…")
             case .reopenClosedBrowserPanel: return String(localized: "menu.history.reopenLastClosed", defaultValue: "Reopen Last Closed")
             case .newSurface: return String(localized: "shortcut.newSurface.label", defaultValue: "New Surface")
             case .toggleTerminalCopyMode: return String(localized: "shortcut.toggleTerminalCopyMode.label", defaultValue: "Toggle Terminal Copy Mode")
@@ -569,6 +572,8 @@ enum KeyboardShortcutSettings {
                 // with "." as the collapse mnemonic. No-ops gracefully when the focused workspace isn't in a group.
                 return StoredShortcut(key: ".", command: true, shift: false, option: false, control: true)
             case .reopenClosedWorkspace:
+                return .unbound
+            case .openSavedWorkspaceGroup: // Fork: saved workspace groups
                 return .unbound
             case .reopenClosedBrowserPanel:
                 return StoredShortcut(key: "t", command: true, shift: true, option: false, control: false)

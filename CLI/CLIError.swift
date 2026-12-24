@@ -34,6 +34,18 @@ struct CLIError: Error, CustomStringConvertible {
     /// The v2 method whose response carried this error, so an uncaught
     /// `method_not_found` can name it (``CLIVersionSkew``).
     let v2Method: String?
+    /// Fork: what the terminal shows below the message.
+    var terminalDetails: TerminalDetails?
+
+    /// Fork: text that names the user's workspaces, tabs, groups or files. Error
+    /// reports read an error's descriptions and stored values, so all of those withhold it.
+    struct TerminalDetails: Sendable, CustomStringConvertible, CustomDebugStringConvertible, CustomReflectable {
+        let text: String
+
+        var description: String { "<withheld>" }
+        var debugDescription: String { description }
+        var customMirror: Mirror { Mirror(self, children: EmptyCollection<Mirror.Child>()) }
+    }
 
     init(
         message: String,

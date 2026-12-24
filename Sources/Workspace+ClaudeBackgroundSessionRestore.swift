@@ -90,6 +90,11 @@ extension Workspace {
             .filter { panels[$0.key] != nil }
     }
 
+    /// Fork: the lookup to use instead of a new one, for a restore whose
+    /// sessions were already looked up off the main thread. Bind it only around
+    /// synchronous work; an async binding needs `TaskLocalReference`.
+    @TaskLocal nonisolated static var preparedClaudeBackgroundSessions: ClaudeBackgroundSessionAttach?
+
     /// Plans background-session reattachment for every terminal in one
     /// workspace restore pass.
     ///
@@ -106,7 +111,7 @@ extension Workspace {
     nonisolated static func claudeBackgroundAttachRestores(
         panels: [SessionPanelSnapshot],
         skipsRemoteTerminals: Bool,
-        attach: ClaudeBackgroundSessionAttach = ClaudeBackgroundSessionAttach(
+        attach: ClaudeBackgroundSessionAttach = preparedClaudeBackgroundSessions ?? ClaudeBackgroundSessionAttach(
             lookup: ClaudeBackgroundSessionAttach.memoizedRegistryLookup()
         )
     ) -> [UUID: ClaudeBackgroundAttachRestore] {

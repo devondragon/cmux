@@ -51,7 +51,15 @@ public struct SentryNoiseFilter: Sendable {
              "tab_manager_unavailable",
              "unrecognized_method",
              "unsupported",
-             "validation_failed":
+             "validation_failed",
+             // Fork: a saved workspace group request that was refused as designed.
+             "ambiguous_name",
+             "changed_while_saving",
+             "in_progress",
+             "needs_confirmation",
+             "nothing_to_save",
+             "too_many_tabs",
+             "too_many_workspaces":
             return true
         default:
             return false

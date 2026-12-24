@@ -494,6 +494,26 @@ struct RemoteCLIRelayPolicyTests {
         }
     }
 
+    /// They close local work, list local names, open local terminals and delete local files.
+    @Test("saved workspace group methods are denied", arguments: [
+        (method: "workspace.group.close", params: #"{"group_id":"1EA7D9C4-0000-4000-8000-00000000A001"}"#),
+        (method: "workspace.group.saved", params: "{}"),
+        (method: "workspace.group.open_saved", params: #"{"saved_group":"Tribe","current_window":true}"#),
+        (method: "workspace.group.delete_saved", params: #"{"saved_group":"Tribe"}"#),
+    ])
+    func deniesSavedWorkspaceGroups(method: String, params: String) throws {
+        #expect(RemoteRelayRoutingSchema().parameters(for: method) == nil)
+        try withServer { port, unixServer in
+            let exchange = try runPolicyRelayExchange(
+                port: port,
+                relayID: relayID,
+                tokenHex: tokenHex,
+                commandLine: #"{"id":"p10s","method":"\#(method)","params":\#(params)}"#
+            )
+            expectDenial(exchange, unixServer, method)
+        }
+    }
+
     @Test("window.create is denied")
     func deniesWindowCreate() throws {
         try withServer { port, unixServer in

@@ -7202,7 +7202,7 @@ extension TabManager {
                 // persisted UUID hint. The UUID hint matches on ordinary
                 // session restore, but duplicate/corrupt snapshots can still
                 // mint fresh workspace ids.
-                let anchorId: UUID = {
+                let savedAnchorId: UUID? = {
                     if let index = groupSnapshot.anchorMemberIndex,
                        members.indices.contains(index) {
                         return members[index]
@@ -7210,20 +7210,24 @@ extension TabManager {
                     if let stored = groupSnapshot.anchorWorkspaceId, members.contains(stored) {
                         return stored
                     }
-                    return members[0]
+                    return nil
                 }()
+                let savedProvenance = WorkspaceGroupAnchorProvenance(
+                    rawValue: groupSnapshot.anchorWorkspaceProvenance ?? ""
+                ) ?? .unknown
                 return WorkspaceGroup(
                     id: groupSnapshot.id,
                     name: groupSnapshot.name,
                     isCollapsed: groupSnapshot.isCollapsed,
                     isPinned: groupSnapshot.isPinned ?? false,
-                    anchor: .workspace(anchorId),
+                    anchor: .workspace(savedAnchorId ?? members[0]),
                     customColor: groupSnapshot.customColor,
                     iconSymbol: groupSnapshot.iconSymbol,
                     externalID: groupSnapshot.externalID,
-                    anchorWorkspaceProvenance: WorkspaceGroupAnchorProvenance(
-                        rawValue: groupSnapshot.anchorWorkspaceProvenance ?? ""
-                    ) ?? .unknown
+                    // Fork: ungrouping can remove a generated anchor, so its
+                    // replacement, one of the user's workspaces, is not one.
+                    anchorWorkspaceProvenance: savedAnchorId == nil && savedProvenance == .generated
+                        ? .user : savedProvenance
                 )
             }
         }()
