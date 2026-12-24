@@ -1,0 +1,30 @@
+import Foundation
+
+/// One open group as it was captured, and what a save needs to know about the capture.
+///
+/// It holds only values, so merging and comparing can run off the main thread.
+struct SavedWorkspaceGroupCapture: Sendable {
+    /// The group's details. Its `anchorMemberIndex` can count workspaces that
+    /// are not in `workspaces`, so only `anchorWorkspaceId` finds the header.
+    var group: SessionWorkspaceGroupSnapshot
+    /// Open workspaces that can be saved, in sidebar order.
+    var workspaces: [SessionWorkspaceSnapshot]
+    /// Stable ids seen in this group since launch that are not in it now.
+    var departedStableIds: Set<UUID>
+    /// The window without workspaces and Dock.
+    var shell: SessionWindowSnapshot
+    /// The workspace selected in the window. It can be one outside the group.
+    var selectedStableId: UUID?
+    /// Whether the window closes with the group. The copy then records its frame.
+    var closesWindow: Bool
+    /// Whether the capture includes what the terminals show.
+    var hasScrollback: Bool
+    /// Whether running agents were searched for just before the capture.
+    var hasFreshAgents: Bool
+    /// Save Group on a group that ignores its copy: nothing of the copy is kept.
+    var replacesCopy: Bool
+    /// Whether a workspace, or its Dock, has more tabs than a snapshot holds.
+    var exceedsTabLimit: Bool
+    /// When the capture was made, which becomes the copy's date.
+    var capturedAt: Date
+}

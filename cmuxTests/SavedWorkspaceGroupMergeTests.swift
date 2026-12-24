@@ -1,0 +1,562 @@
+import CMUXAgentLaunch
+import CmuxWorkspaces
+import Foundation
+import Testing
+
+#if canImport(cmux_DEV)
+@testable import cmux_DEV
+#elseif canImport(cmux)
+@testable import cmux
+#endif
+
+/// What a save of an open group writes over the copy that is already there.
+@Suite struct SavedWorkspaceGroupMergeTests {
+    struct DetailChange: Sendable, CustomTestStringConvertible {
+        let testDescription: String
+        let apply: @Sendable (inout SavedWorkspaceGroupCapture) -> Void
+        let isSaved: @Sendable (SavedSidebarGroup) -> Bool
+
+        /// A change to one of the group's own values.
+        static func detail<Value: Equatable & Sendable>(
+            _ name: String,
+            _ path: WritableKeyPath<SessionWorkspaceGroupSnapshot, Value> & Sendable,
+            _ value: Value
+        ) -> DetailChange {
+            DetailChange(
+                testDescription: name,
+                apply: { $0.group[keyPath: path] = value },
+                isSaved: { $0.snapshot.tabManager.workspaceGroups?.first?[keyPath: path] == value }
+            )
+        }
+    }
+
+    enum SavedTerminal: CaseIterable, Sendable {
+        case sameTabId, newTabId, inDock
+    }
+
+    private let groupId = UUID()
+    private let savedAt = Date(timeIntervalSinceReferenceDate: 800_000_000)
+    private let capturedAt = Date(timeIntervalSinceReferenceDate: 810_000_000)
+
+    // MARK: Which workspaces stay
+
+    @Test func closedWorkspaceLeavesTheCopy() throws {
+        let (a, b) = (workspace("A"), workspace("B"))
+
+        let merged = try capture([a], departed: [b]).merged(into: copy([a, b]))
+
+        #expect(try names(#require(merged)) == ["A"])
+        #expect(merged?.workspaceCount == 1)
+    }
+
+    @Test func workspaceNeverSeenStays() throws {
+        var a = workspace("A")
+        let b = workspace("B", terminals: [SessionTerminalPanelSnapshot(scrollback: "b", agent: agent())])
+        let earlier = copy([a, b])
+        a.customDescription = "changed"
+
+        let merged = try #require(try capture([a]).merged(into: earlier))
+
+        #expect(names(merged) == ["A", "B"])
+        #expect(merged.workspaceCount == 2)
+        #expect(try encoded(merged.snapshot.tabManager.workspaces[1]) == encoded(b))
+    }
+
+    /// It cannot be matched with an open one, so nothing shows that it was closed.
+    @Test func workspaceWithoutAStableIdStays() throws {
+        let a = workspace("A")
+        var old = workspace("Old")
+        old.stableId = nil
+
+        let merged = try capture([a, workspace("New")]).merged(into: copy([a, old]))
+
+        #expect(try names(#require(merged)) == ["A", "New", "Old"])
+    }
+
+    @Test func lastWorkspaceStays() throws {
+        let a = workspace("A")
+
+        #expect(try capture([], departed: [a]).merged(into: copy([a])) == nil)
+    }
+
+    @Test func emptyGroupKeepsTheHeaderOfItsCopy() throws {
+        let (a, b) = (workspace("A"), workspace("B"))
+        var earlier = copy([a, b])
+        earlier.snapshot.tabManager.workspaceGroups = [group(anchor: b, at: 1)]
+        var capture = capture([], departed: [a, b])
+        capture.group.name = "Renamed"
+
+        let merged = try #require(try capture.merged(into: earlier))
+
+        #expect(names(merged) == ["A", "B"])
+        let saved = try savedGroup(merged)
+        #expect(saved.name == "Renamed")
+        #expect(saved.anchorMemberIndex == 1)
+        #expect(saved.anchorWorkspaceId == b.workspaceId)
+        #expect(saved.anchorWorkspaceProvenance == WorkspaceGroupAnchorProvenance.generated.rawValue)
+        #expect(saved.anchorIsEmpty == nil)
+    }
+
+    @Test func nextWorkspaceReplacesTheClosedOne() throws {
+        let a = workspace("A")
+
+        let merged = try capture([workspace("C")], departed: [a]).merged(into: copy([a]))
+
+        #expect(try names(#require(merged)) == ["C"])
+    }
+
+    @Test func groupSavedEmptyStaysEmpty() throws {
+        #expect(try capture([]).merged(into: copy([])) == nil)
+    }
+
+    @Test func replacingKeepsNothing() throws {
+        let b = workspace("B", terminals: [SessionTerminalPanelSnapshot(scrollback: "old", agent: agent())])
+        var now = b
+        now.panels[0].terminal = SessionTerminalPanelSnapshot()
+        var capture = capture([now], hasScrollback: false, hasFreshAgents: false)
+        capture.replacesCopy = true
+
+        let merged = try #require(try capture.merged(into: copy([workspace("A"), b])))
+
+        #expect(names(merged) == ["B"])
+        let terminal = try #require(merged.snapshot.tabManager.workspaces[0].panels[0].terminal)
+        #expect(terminal.scrollback == nil)
+        #expect(terminal.agent == nil)
+    }
+
+    @Test func replacingAlwaysWrites() throws {
+        let a = workspace("A")
+        var capture = capture([a])
+        capture.replacesCopy = true
+
+        #expect(try capture.merged(into: copy([a]))?.savedAt == capturedAt)
+    }
+
+    @Test func firstSaveNeedsNoEarlierCopy() throws {
+        let merged = try #require(try capture([workspace("A")]).merged(into: nil))
+
+        #expect(merged.id == groupId)
+        #expect(merged.name == "Tribe")
+        #expect(merged.savedAt == capturedAt)
+        #expect(names(merged) == ["A"])
+        #expect(merged.snapshot.describesGroup(groupId))
+    }
+
+    // MARK: What counts as a change
+
+    @Test func outputAloneIsNotAChange() throws {
+        let (a, b) = (workspace("A"), workspace("B"))
+        var busy = a
+        busy.processTitle = "make"
+        busy.statusEntries = [SessionStatusEntrySnapshot(key: "build", value: "42%", icon: nil, color: nil, timestamp: 1)]
+        busy.panels[0].title = "make"
+        busy.panels[0].terminal?.scrollback = "new output"
+        var capture = capture([busy, b], hasScrollback: true)
+        capture.selectedStableId = b.stableId
+
+        #expect(try capture.merged(into: copy([a, b])) == nil)
+    }
+
+    @Test(arguments: [
+        DetailChange(
+            testDescription: "name",
+            apply: { $0.group.name = "Renamed" },
+            isSaved: { $0.name == "Renamed" && $0.snapshot.tabManager.workspaceGroups?.first?.name == "Renamed" }
+        ),
+        .detail("color", \SessionWorkspaceGroupSnapshot.customColor, "#112233"),
+        .detail("icon", \SessionWorkspaceGroupSnapshot.iconSymbol, "star.fill"),
+        .detail("pin", \SessionWorkspaceGroupSnapshot.isPinned, true),
+        .detail("collapsed", \SessionWorkspaceGroupSnapshot.isCollapsed, true),
+        .detail("sort setting", \SessionWorkspaceGroupSnapshot.keepsSortedByName, true),
+        DetailChange(
+            testDescription: "workspace order",
+            apply: { $0.workspaces.reverse() },
+            isSaved: { $0.snapshot.tabManager.workspaces.map(\.customTitle) == ["B", "A"] }
+        ),
+    ])
+    func groupDetailsAreChanges(_ change: DetailChange) throws {
+        let (a, b) = (workspace("A"), workspace("B"))
+        var capture = capture([a, b])
+        change.apply(&capture)
+
+        let merged = try #require(try capture.merged(into: copy([a, b])))
+
+        #expect(change.isSaved(merged))
+        #expect(merged.savedAt == capturedAt)
+    }
+
+    @Test func selectionIsRecordedWithTheNextChange() throws {
+        let (a, b) = (workspace("A"), workspace("B"))
+        var capture = capture([a, b])
+        capture.selectedStableId = b.stableId
+        capture.group.name = "Renamed"
+
+        let merged = try capture.merged(into: copy([a, b]))
+
+        #expect(merged?.snapshot.tabManager.selectedWorkspaceIndex == 1)
+    }
+
+    @Test func layoutSaveHasNoFrame() throws {
+        let merged = try #require(try capture([workspace("A")]).merged(into: copy([])))
+
+        #expect(!merged.closedItsWindow)
+        #expect(merged.snapshot.frame == nil)
+        #expect(merged.snapshot.display == nil)
+        #expect(merged.snapshot.configFrames == nil)
+    }
+
+    @Test func closingTheWindowAlwaysWrites() throws {
+        let a = workspace("A")
+        var capture = capture([a])
+        capture.closesWindow = true
+
+        let merged = try #require(try capture.merged(into: copy([a])))
+
+        #expect(merged.savedAt == capturedAt)
+        #expect(merged.closedItsWindow)
+        #expect(merged.snapshot.frame == capture.shell.frame)
+        #expect(merged.snapshot.display == capture.shell.display)
+        #expect(merged.snapshot.configFrames == capture.shell.configFrames)
+        #expect(merged.snapshot.dock == nil)
+    }
+
+    // MARK: Scrollback
+
+    @Test(arguments: SavedTerminal.allCases)
+    func scrollbackSurvivesALayoutSave(_ kind: SavedTerminal) throws {
+        let saved = SessionTerminalPanelSnapshot(scrollback: "$ make\r\nok")
+        var earlier = workspace("A", terminals: [kind == .inDock ? SessionTerminalPanelSnapshot() : saved])
+        if kind == .inDock { earlier.dock = dock([panel(saved)]) }
+        var now = earlier
+        now.customDescription = "changed"
+        now.panels[0].terminal?.scrollback = nil
+        now.dock?.panels[0].terminal?.scrollback = nil
+        if kind == .newTabId { now.panels[0].id = UUID() }
+
+        let merged = try #require(try capture([now], hasScrollback: false).merged(into: copy([earlier])))
+
+        let workspace = merged.snapshot.tabManager.workspaces[0]
+        let panel = kind == .inDock ? workspace.dock?.panels.first : workspace.panels.first
+        #expect(panel?.terminal?.scrollback == "$ make\r\nok")
+    }
+
+    /// Both tabs have the same ids here, so only where they are tells them apart.
+    @Test func dockAndPaneTerminalsKeepTheirOwnScrollback() throws {
+        var earlier = workspace("A", terminals: [SessionTerminalPanelSnapshot(scrollback: "pane")])
+        var docked = panel(SessionTerminalPanelSnapshot(scrollback: "dock"))
+        docked.id = earlier.panels[0].id
+        docked.stableSurfaceId = earlier.panels[0].stableSurfaceId
+        earlier.dock = dock([docked])
+        var now = earlier
+        now.customDescription = "changed"
+        now.panels[0].terminal?.scrollback = nil
+        now.dock?.panels[0].terminal?.scrollback = nil
+
+        let merged = try #require(try capture([now], hasScrollback: false).merged(into: copy([earlier])))
+
+        let workspace = merged.snapshot.tabManager.workspaces[0]
+        #expect(workspace.panels[0].terminal?.scrollback == "pane")
+        #expect(workspace.dock?.panels[0].terminal?.scrollback == "dock")
+    }
+
+    @Test func stableSurfaceIdDecidesBeforeTheTabId() throws {
+        let earlier = workspace("A", terminals: [
+            SessionTerminalPanelSnapshot(scrollback: "first"), SessionTerminalPanelSnapshot(scrollback: "second"),
+        ])
+        var now = earlier
+        now.panels = [earlier.panels[0]]
+        now.panels[0].id = earlier.panels[1].id
+        now.panels[0].terminal?.scrollback = nil
+
+        let merged = try capture([now], hasScrollback: false).merged(into: copy([earlier]))
+
+        #expect(merged?.snapshot.tabManager.workspaces[0].panels[0].terminal?.scrollback == "first")
+    }
+
+    @Test func newScrollbackWins() throws {
+        let earlier = workspace("A", terminals: [SessionTerminalPanelSnapshot(scrollback: "old")])
+        var now = earlier
+        now.customDescription = "changed"
+        now.panels[0].terminal?.scrollback = "new"
+
+        let merged = try capture([now], hasScrollback: true).merged(into: copy([earlier]))
+
+        #expect(merged?.snapshot.tabManager.workspaces[0].panels[0].terminal?.scrollback == "new")
+    }
+
+    // MARK: Agents
+
+    @Test(arguments: [false, true])
+    func staleCaptureKeepsTheAgent(inDock: Bool) throws {
+        let saved = agentTerminal()
+        var earlier = workspace("A", terminals: [inDock ? SessionTerminalPanelSnapshot() : saved])
+        if inDock { earlier.dock = dock([panel(saved)]) }
+        var now = earlier
+        now.customDescription = "changed"
+        if inDock {
+            now.dock?.panels[0].terminal = SessionTerminalPanelSnapshot(wasAgentRunning: false)
+        } else {
+            now.panels[0].terminal = SessionTerminalPanelSnapshot(wasAgentRunning: false)
+        }
+
+        let merged = try #require(try capture([now], hasFreshAgents: false).merged(into: copy([earlier])))
+
+        let workspace = merged.snapshot.tabManager.workspaces[0]
+        let terminal = try #require((inDock ? workspace.dock?.panels[0] : workspace.panels[0])?.terminal)
+        #expect(try encoded(terminal.agent) == encoded(saved.agent))
+        #expect(try encoded(terminal.hibernation) == encoded(saved.hibernation))
+        #expect(terminal.resumeBinding == saved.resumeBinding)
+        #expect(terminal.managedAgentResumeBinding == saved.managedAgentResumeBinding)
+        #expect(terminal.claudeBackgroundViewer == saved.claudeBackgroundViewer)
+        #expect(terminal.wasAgentRunning == true)
+    }
+
+    /// The viewer is read from the running process, so it is current even if the agents are not.
+    @Test func staleCaptureKeepsAViewerThatItFound() throws {
+        let viewer = ClaudeBackgroundSessionViewer(reference: "new", launchArguments: ["claude"], environment: nil)
+        let earlier = workspace("A", terminals: [agentTerminal()])
+        var now = earlier
+        now.panels[0].terminal = SessionTerminalPanelSnapshot(claudeBackgroundViewer: viewer)
+
+        let merged = try capture([now], hasFreshAgents: false).merged(into: copy([earlier]))
+
+        #expect(merged?.snapshot.tabManager.workspaces[0].panels[0].terminal?.claudeBackgroundViewer == viewer)
+    }
+
+    @Test func staleCaptureWithAnAgentIsSavedAsItIs() throws {
+        let earlier = workspace("A", terminals: [agentTerminal()])
+        var now = earlier
+        now.panels[0].terminal = SessionTerminalPanelSnapshot(agent: agent("other"), wasAgentRunning: true)
+
+        let merged = try capture([now], hasFreshAgents: false).merged(into: copy([earlier]))
+
+        let terminal = try #require(merged?.snapshot.tabManager.workspaces[0].panels[0].terminal)
+        #expect(terminal.agent?.sessionId == "other")
+        #expect(terminal.hibernation == nil)
+        #expect(terminal.resumeBinding == nil)
+    }
+
+    @Test func freshCaptureDropsAnAgentThatExited() throws {
+        let earlier = workspace("A", terminals: [agentTerminal()])
+        var now = earlier
+        now.panels[0].terminal = SessionTerminalPanelSnapshot()
+
+        let merged = try #require(try capture([now], hasFreshAgents: true).merged(into: copy([earlier])))
+
+        let terminal = try #require(merged.snapshot.tabManager.workspaces[0].panels[0].terminal)
+        #expect(terminal.agent == nil)
+        #expect(terminal.resumeBinding == nil)
+    }
+
+    // MARK: Limits
+
+    @Test func pastALimitThrows() throws {
+        let workspaces = (0..<129).map { workspace("\($0)", terminals: []) }
+        let atLimit = try capture([workspaces[0]]).merged(into: copy(Array(workspaces[1..<128])))
+        #expect(atLimit?.workspaceCount == 128)
+
+        #expect(errorDescription {
+            try capture([workspaces[0]]).merged(into: copy(Array(workspaces[1...])))
+        } == "tooManyWorkspaces(limit: 128)")
+
+        var tooManyTabs = capture([workspaces[0]])
+        tooManyTabs.exceedsTabLimit = true
+        #expect(errorDescription { try tooManyTabs.merged(into: nil) } == "tooManyTabs(limit: 512)")
+    }
+
+    // MARK: Header workspace
+
+    @Test func anchorIsRemappedOrBecomesTheUsers() throws {
+        let (a, b, c) = (workspace("A"), workspace("B"), workspace("C"))
+        // The index counted a workspace before it that cannot be saved.
+        var remapped = capture([a, b])
+        remapped.group = group(anchor: b, at: 2)
+
+        let found = try savedGroup(#require(try remapped.merged(into: copy([a, c]))))
+
+        #expect(found.anchorMemberIndex == 1)
+        #expect(found.anchorWorkspaceId == b.workspaceId)
+        #expect(found.anchorWorkspaceProvenance == WorkspaceGroupAnchorProvenance.generated.rawValue)
+
+        // The header workspace itself cannot be saved, but the copy still has it.
+        var kept = capture([a, b])
+        kept.group = group(anchor: c, at: 0)
+
+        #expect(try savedGroup(#require(try kept.merged(into: copy([a, c])))).anchorMemberIndex == 2)
+
+        var missing = capture([a, b])
+        missing.group = group(anchor: workspace("SSH"), at: 0)
+
+        let lost = try savedGroup(#require(try missing.merged(into: copy([a, c]))))
+
+        #expect(lost.anchorMemberIndex == nil)
+        #expect(lost.anchorWorkspaceId == nil)
+        #expect(lost.anchorIsEmpty == nil)
+        #expect(lost.anchorWorkspaceProvenance == WorkspaceGroupAnchorProvenance.user.rawValue)
+    }
+
+    /// A workspace can get a new id when it opens, which is not a change to the group.
+    @Test func newWorkspaceIdOfTheHeaderAloneChangesNoGroupDetail() throws {
+        let a = workspace("A")
+        var earlier = copy([a])
+        earlier.snapshot.tabManager.workspaceGroups?[0].anchorWorkspaceId = UUID()
+
+        #expect(try capture([a]).merged(into: earlier) == nil)
+    }
+
+    // MARK: Fixtures
+
+    private func workspace(
+        _ name: String,
+        stableId: UUID = UUID(),
+        terminals: [SessionTerminalPanelSnapshot] = [SessionTerminalPanelSnapshot()]
+    ) -> SessionWorkspaceSnapshot {
+        let panels = terminals.map { panel($0) }
+        return SessionWorkspaceSnapshot(
+            workspaceId: UUID(),
+            stableId: stableId,
+            processTitle: "zsh",
+            customTitle: name,
+            isPinned: false,
+            groupId: groupId,
+            currentDirectory: "/tmp",
+            focusedPanelId: panels.first?.id,
+            layout: layout(panels),
+            panels: panels,
+            statusEntries: [],
+            logEntries: []
+        )
+    }
+
+    private func panel(_ terminal: SessionTerminalPanelSnapshot) -> SessionPanelSnapshot {
+        SessionPanelSnapshot(
+            id: UUID(),
+            stableSurfaceId: UUID(),
+            type: .terminal,
+            isPinned: false,
+            isManuallyUnread: false,
+            listeningPorts: [],
+            terminal: terminal
+        )
+    }
+
+    private func dock(_ panels: [SessionPanelSnapshot]) -> SessionSplitContainerSnapshot {
+        SessionSplitContainerSnapshot(focusedPanelId: panels.first?.id, layout: layout(panels), panels: panels)
+    }
+
+    private func layout(_ panels: [SessionPanelSnapshot]) -> SessionWorkspaceLayoutSnapshot {
+        .pane(SessionPaneLayoutSnapshot(panelIds: panels.map(\.id), selectedPanelId: panels.first?.id))
+    }
+
+    private func agent(_ sessionId: String = "saved-session") -> SessionRestorableAgentSnapshot {
+        SessionRestorableAgentSnapshot(kind: .claude, sessionId: sessionId)
+    }
+
+    /// A terminal with every value that describes an agent.
+    private func agentTerminal() -> SessionTerminalPanelSnapshot {
+        SessionTerminalPanelSnapshot(
+            agent: agent(),
+            hibernation: SessionAgentHibernationSnapshot(hibernatedAt: 10, lastActivityAt: 5),
+            resumeBinding: SurfaceResumeBindingSnapshot(kind: "ssh", command: "ssh example", updatedAt: 1),
+            managedAgentResumeBinding: SurfaceResumeBindingSnapshot(
+                kind: "claude", command: "claude --resume saved-session", source: "agent-hook", updatedAt: 2
+            ),
+            wasAgentRunning: true,
+            claudeBackgroundViewer: ClaudeBackgroundSessionViewer(
+                reference: "saved", launchArguments: ["claude"], environment: nil
+            )
+        )
+    }
+
+    private func group(anchor: SessionWorkspaceSnapshot?, at index: Int?) -> SessionWorkspaceGroupSnapshot {
+        SessionWorkspaceGroupSnapshot(
+            id: groupId,
+            name: "Tribe",
+            isCollapsed: false,
+            anchorWorkspaceId: anchor?.workspaceId ?? groupId,
+            anchorMemberIndex: index,
+            anchorIsEmpty: anchor == nil ? true : nil,
+            isPinned: false,
+            anchorWorkspaceProvenance: anchor == nil
+                ? WorkspaceGroupAnchorProvenance.unknown.rawValue
+                : WorkspaceGroupAnchorProvenance.generated.rawValue
+        )
+    }
+
+    /// A saved copy whose first workspace is the header and is selected.
+    private func copy(_ workspaces: [SessionWorkspaceSnapshot]) -> SavedSidebarGroup {
+        var snapshot = shell()
+        snapshot.tabManager = SessionTabManagerSnapshot(
+            selectedWorkspaceIndex: workspaces.isEmpty ? nil : 0,
+            workspaces: workspaces,
+            workspaceGroups: [group(anchor: workspaces.first, at: workspaces.isEmpty ? nil : 0)]
+        )
+        return SavedSidebarGroup(
+            id: groupId,
+            name: "Tribe",
+            workspaceCount: workspaces.count,
+            savedAt: savedAt,
+            closedItsWindow: true,
+            snapshot: snapshot
+        )
+    }
+
+    /// An open group whose first workspace is the header and is selected.
+    private func capture(
+        _ workspaces: [SessionWorkspaceSnapshot],
+        departed: [SessionWorkspaceSnapshot] = [],
+        hasScrollback: Bool = false,
+        hasFreshAgents: Bool = true
+    ) -> SavedWorkspaceGroupCapture {
+        SavedWorkspaceGroupCapture(
+            group: group(anchor: workspaces.first, at: workspaces.isEmpty ? nil : 0),
+            workspaces: workspaces,
+            departedStableIds: Set(departed.compactMap(\.stableId)),
+            shell: shell(),
+            selectedStableId: workspaces.first?.stableId,
+            closesWindow: false,
+            hasScrollback: hasScrollback,
+            hasFreshAgents: hasFreshAgents,
+            replacesCopy: false,
+            exceedsTabLimit: false,
+            capturedAt: capturedAt
+        )
+    }
+
+    private func shell() -> SessionWindowSnapshot {
+        let frame = SessionRectSnapshot(x: 10, y: 20, width: 900, height: 600)
+        let display = SessionDisplaySnapshot(displayID: 1, stableID: "display", frame: frame, visibleFrame: frame)
+        return SessionWindowSnapshot(
+            frame: frame,
+            display: display,
+            tabManager: SessionTabManagerSnapshot(selectedWorkspaceIndex: nil, workspaces: []),
+            sidebar: SessionSidebarSnapshot(isVisible: true, selection: .tabs, width: 240),
+            configFrames: [
+                SessionConfigFrameEntry(signature: "one", frame: frame, display: display, lastUsedAt: 1),
+            ]
+        )
+    }
+
+    private func names(_ copy: SavedSidebarGroup) -> [String?] {
+        copy.snapshot.tabManager.workspaces.map(\.customTitle)
+    }
+
+    private func savedGroup(_ copy: SavedSidebarGroup) throws -> SessionWorkspaceGroupSnapshot {
+        try #require(copy.snapshot.tabManager.workspaceGroups?.first)
+    }
+
+    private func encoded(_ value: some Encodable) throws -> Data {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        return try encoder.encode(value)
+    }
+
+    private func errorDescription(_ body: () throws -> SavedSidebarGroup?) -> String? {
+        do {
+            _ = try body()
+            return nil
+        } catch {
+            return String(describing: error)
+        }
+    }
+}

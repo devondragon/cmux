@@ -1,0 +1,172 @@
+import CmuxWorkspaces
+import Foundation
+
+extension SavedWorkspaceGroupCapture {
+    /// Builds the copy to write over an earlier one.
+    ///
+    /// The captured workspaces come first, then the earlier ones that must stay.
+    /// What the capture could not see, such as scrollback in an automatic save,
+    /// comes from the earlier copy.
+    ///
+    /// - Parameter earlier: The copy on disk, or `nil` if there is none.
+    /// - Returns: The copy to write, or `nil` if the earlier one already says the
+    ///   same. Never `nil` when `closesWindow` or `replacesCopy` is true.
+    /// - Throws: ``SavedWorkspaceGroupError/tooManyTabs(limit:)`` or
+    ///   ``SavedWorkspaceGroupError/tooManyWorkspaces(limit:)`` past a limit, and
+    ///   ``SavedWorkspaceGroupError/storage(_:)`` if the copies cannot be compared.
+    func merged(into earlier: SavedSidebarGroup?) throws(SavedWorkspaceGroupError) -> SavedSidebarGroup? {
+        guard !exceedsTabLimit else {
+            throw .tooManyTabs(limit: SessionPersistencePolicy.maxPanelsPerWorkspace)
+        }
+        let earlier = replacesCopy ? nil : earlier
+        let copy = try makeCopy(keepingFrom: earlier)
+        guard let earlier, !closesWindow else { return copy }
+        let isUnchanged = try copy.snapshot.tabManager.savedGroupContents()
+            == earlier.snapshot.tabManager.savedGroupContents()
+        return isUnchanged ? nil : copy
+    }
+
+    private func makeCopy(
+        keepingFrom earlier: SavedSidebarGroup?
+    ) throws(SavedWorkspaceGroupError) -> SavedSidebarGroup {
+        let keptWorkspaces = earlier?.workspacesToKeep(
+            capturedStableIds: Set(workspaces.compactMap(\.stableId)),
+            departedStableIds: departedStableIds
+        ) ?? []
+        let allWorkspaces = capturedWorkspaces(fillingGapsFrom: earlier) + keptWorkspaces
+        let limit = SessionPersistencePolicy.maxWorkspacesPerWindow
+        guard allWorkspaces.count <= limit else { throw .tooManyWorkspaces(limit: limit) }
+
+        var snapshot = shell
+        snapshot.dock = nil
+        if !closesWindow {
+            snapshot.frame = nil
+            snapshot.display = nil
+            snapshot.configFrames = nil
+        }
+        snapshot.tabManager = SessionTabManagerSnapshot(
+            selectedWorkspaceIndex: selectedStableId.flatMap { id in
+                allWorkspaces.firstIndex { $0.stableId == id }
+            },
+            workspaces: allWorkspaces,
+            workspaceGroups: [groupDetails(for: allWorkspaces, earlier: earlier)]
+        )
+        return SavedSidebarGroup(
+            id: group.id,
+            name: group.name,
+            workspaceCount: allWorkspaces.count,
+            savedAt: capturedAt,
+            closedItsWindow: closesWindow,
+            snapshot: snapshot
+        )
+    }
+
+    /// The captured workspaces, with what this capture could not see taken from the earlier copy.
+    private func capturedWorkspaces(fillingGapsFrom earlier: SavedSidebarGroup?) -> [SessionWorkspaceSnapshot] {
+        guard let earlier, !hasScrollback || !hasFreshAgents else { return workspaces }
+        let earlierById = Dictionary(
+            earlier.snapshot.tabManager.workspaces.compactMap { workspace in
+                workspace.stableId.map { ($0, workspace) }
+            },
+            uniquingKeysWith: { first, _ in first }
+        )
+        return workspaces.map { workspace in
+            guard let saved = workspace.stableId.flatMap({ earlierById[$0] }) else { return workspace }
+            var filled = workspace
+            filled.panels = terminals(in: workspace.panels, fillingGapsFrom: saved.panels)
+            if let dock = workspace.dock, let savedDock = saved.dock {
+                filled.dock?.panels = terminals(in: dock.panels, fillingGapsFrom: savedDock.panels)
+            }
+            return filled
+        }
+    }
+
+    /// Fills the terminals of one workspace, or of its Dock. A tab can get a new
+    /// id when its group opens, but it keeps its stable id.
+    private func terminals(
+        in panels: [SessionPanelSnapshot], fillingGapsFrom savedPanels: [SessionPanelSnapshot]
+    ) -> [SessionPanelSnapshot] {
+        let savedByStableId = Dictionary(
+            savedPanels.compactMap { panel in panel.stableSurfaceId.map { ($0, panel) } },
+            uniquingKeysWith: { first, _ in first }
+        )
+        let savedById = Dictionary(savedPanels.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return panels.map { panel in
+            let savedPanel = panel.stableSurfaceId.flatMap { savedByStableId[$0] } ?? savedById[panel.id]
+            guard var terminal = panel.terminal, let saved = savedPanel?.terminal else { return panel }
+            if !hasScrollback { terminal.scrollback = saved.scrollback }
+            if !hasFreshAgents { terminal.keepAgentIfMissing(from: saved) }
+            var filled = panel
+            filled.terminal = terminal
+            return filled
+        }
+    }
+
+    /// The group's details, with its header found among the workspaces of the copy.
+    ///
+    /// An open group without workspaces has no header, so the earlier copy's
+    /// header stays along with its workspaces.
+    private func groupDetails(
+        for allWorkspaces: [SessionWorkspaceSnapshot], earlier: SavedSidebarGroup?
+    ) -> SessionWorkspaceGroupSnapshot {
+        var details = group
+        guard !allWorkspaces.isEmpty else {
+            details.anchorMemberIndex = nil
+            details.anchorIsEmpty = true
+            return details
+        }
+        let headerSource = workspaces.isEmpty
+            ? earlier?.snapshot.tabManager.workspaceGroups?.first ?? group
+            : group
+        let anchorIndex = headerSource.anchorWorkspaceId.flatMap { id in
+            allWorkspaces.firstIndex { $0.workspaceId == id }
+        }
+        details.anchorMemberIndex = anchorIndex
+        details.anchorIsEmpty = nil
+        // Without the header, opening picks another one, which is the user's own workspace.
+        details.anchorWorkspaceId = anchorIndex == nil ? nil : headerSource.anchorWorkspaceId
+        details.anchorWorkspaceProvenance = anchorIndex == nil
+            ? WorkspaceGroupAnchorProvenance.user.rawValue
+            : headerSource.anchorWorkspaceProvenance
+        return details
+    }
+}
+
+extension SavedSidebarGroup {
+    /// The workspaces of this copy that a save must keep, in their saved order.
+    ///
+    /// A workspace leaves the copy only if it was seen open in the group and is
+    /// not in it any more. One that is open but was not captured is in neither
+    /// set, so it stays. A save without workspaces never empties the copy.
+    ///
+    /// - Parameters:
+    ///   - capturedStableIds: The workspaces that the save already has.
+    ///   - departedStableIds: The workspaces that left the group since launch.
+    func workspacesToKeep(
+        capturedStableIds: Set<UUID>, departedStableIds: Set<UUID>
+    ) -> [SessionWorkspaceSnapshot] {
+        let workspaces = snapshot.tabManager.workspaces
+        let kept = workspaces.filter { workspace in
+            guard let id = workspace.stableId else { return true }
+            return !capturedStableIds.contains(id) && !departedStableIds.contains(id)
+        }
+        return capturedStableIds.isEmpty && kept.isEmpty ? workspaces : kept
+    }
+}
+
+private extension SessionTerminalPanelSnapshot {
+    /// Takes the agent, or another command to resume, from the terminal's
+    /// earlier copy if the capture found none.
+    mutating func keepAgentIfMissing(from saved: SessionTerminalPanelSnapshot) {
+        let savedHasAgent = saved.agent != nil || saved.resumeBinding != nil
+            || saved.managedAgentResumeBinding != nil || saved.claudeBackgroundViewer != nil
+        guard agent == nil, resumeBinding == nil, savedHasAgent else { return }
+        agent = saved.agent
+        hibernation = saved.hibernation
+        resumeBinding = saved.resumeBinding
+        managedAgentResumeBinding = saved.managedAgentResumeBinding
+        // Read from the running process, so one that was found is current.
+        claudeBackgroundViewer = claudeBackgroundViewer ?? saved.claudeBackgroundViewer
+        wasAgentRunning = saved.wasAgentRunning
+    }
+}

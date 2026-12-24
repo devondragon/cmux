@@ -81,17 +81,41 @@ extension Collection where Element == SessionWorkspaceSnapshot {
     /// busy group could otherwise never close.
     ///
     /// - Throws: ``SavedWorkspaceGroupError/storage(_:)`` if the workspaces cannot be encoded.
-    func savedGroupContents() throws -> Data {
-        let workspaces = map(\.withoutAutomaticChanges)
+    func savedGroupContents() throws(SavedWorkspaceGroupError) -> Data {
+        try map(\.withoutAutomaticChanges).savedGroupComparisonData()
+    }
+}
+
+extension SessionTabManagerSnapshot {
+    /// Encodes what an open group and its saved copy must have in common: the
+    /// workspaces, as in `savedGroupContents()` above, and the group's own details.
+    ///
+    /// The selected workspace is left out, because selecting one is not a change
+    /// to the group.
+    ///
+    /// - Throws: ``SavedWorkspaceGroupError/storage(_:)`` if the snapshot cannot be encoded.
+    func savedGroupContents() throws(SavedWorkspaceGroupError) -> Data {
+        let details = (workspaceGroups ?? []).map { group in
+            var details = group
+            // A workspace can get a new id when it opens. The header's position stays.
+            details.anchorWorkspaceId = nil
+            return details
+        }
+        return try workspaces.savedGroupContents() + details.savedGroupComparisonData()
+    }
+}
+
+private extension Array where Element: Encodable {
+    func savedGroupComparisonData() throws(SavedWorkspaceGroupError) -> Data {
         do {
             return try SessionSnapshotCodingStack().run {
                 let encoder = JSONEncoder()
                 // Dictionaries have no order of their own.
                 encoder.outputFormatting = .sortedKeys
-                return try encoder.encode(workspaces)
+                return try encoder.encode(self)
             }
         } catch {
-            throw SavedWorkspaceGroupError.storage(.writeFailed(error.localizedDescription))
+            throw .storage(.writeFailed(error.localizedDescription))
         }
     }
 }
