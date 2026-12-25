@@ -11,7 +11,11 @@ It never changes your checkout and never commits. To take a fix, run
 `git cherry-pick -x <sha>` on a branch off `classic`. To stop seeing a fix you
 decided not to take, add its SHA to scripts/dmux/upstream-skipped.txt.
 
-Usage: scripts/dmux/find-upstream-fixes.py [--no-fetch] [--since DATE] [--json]
+Many upstream fixes have titles that do not say "fix" ("Keep Claude background
+subagents running after parent stop"). The table says how many app commits it
+left out for that reason; `--all-app` lists them too, with features.
+
+Usage: scripts/dmux/find-upstream-fixes.py [--no-fetch] [--since DATE] [--all-app] [--json]
 """
 
 from __future__ import annotations
@@ -23,6 +27,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
@@ -34,6 +39,7 @@ FIX_TITLE = re.compile(r"\b(bug|hot)?fix(e[sd])?\b", re.IGNORECASE)
 CHERRY_PICKED = re.compile(r"cherry picked from commit ([0-9a-f]{7,40})")
 SHA = re.compile(r"^[0-9a-f]{7,40}$")
 GITLINK_MODE = "160000"
+DEFAULT_JOBS = 4
 
 
 @dataclass
@@ -45,6 +51,7 @@ class Candidate:
     added_files: int
     touches_app_code: bool
     touches_submodule: bool
+    fix_title: bool
     # "clean", "conflict", or "already-applied" (the pick changes nothing).
     status: str = ""
 
@@ -126,27 +133,22 @@ def commit_changes(repo: Path, sha: str) -> tuple[list[tuple[str, str]], bool]:
     return changes, touches_submodule
 
 
-def try_cherry_picks(repo: Path, base: str, candidates: list[Candidate]) -> None:
-    """Set `status` on each candidate using a throwaway worktree of `base`."""
+def try_cherry_picks(repo: Path, base: str, candidates: list[Candidate], jobs: int = DEFAULT_JOBS) -> None:
+    """Set `status` on each candidate, using `jobs` throwaway worktrees of `base`."""
     if not candidates:
         return
     parent = Path(tempfile.mkdtemp(prefix="dmux-upstream-fixes-"))
-    worktree = parent / "classic"
+    worktrees = [parent / f"classic-{number}" for number in range(max(1, min(jobs, len(candidates))))]
     try:
-        git(repo, "worktree", "add", "--quiet", "--detach", str(worktree), base)
-        for candidate in candidates:
-            result = git(worktree, "cherry-pick", "--no-commit", candidate.sha, check=False)
-            if result.returncode != 0:
-                candidate.status = "conflict"
-            elif git(worktree, "diff", "--cached", "--quiet", "HEAD", check=False).returncode == 0:
-                candidate.status = "already-applied"
-            else:
-                candidate.status = "clean"
-            git(worktree, "cherry-pick", "--quit", check=False)
-            git(worktree, "reset", "--quiet", "--hard", "HEAD")
-            git(worktree, "clean", "-fdq")
+        for worktree in worktrees:  # one at a time: adding a worktree locks the repository
+            git(repo, "worktree", "add", "--quiet", "--detach", str(worktree), base)
+        with ThreadPoolExecutor(len(worktrees)) as pool:
+            shares = [candidates[number::len(worktrees)] for number in range(len(worktrees))]
+            list(pool.map(try_in_worktree, worktrees, shares))
     finally:
-        if worktree.exists():
+        for worktree in worktrees:
+            if not worktree.exists():
+                continue
             removed = git(repo, "worktree", "remove", "--force", str(worktree), check=False)
             if removed.returncode != 0:
                 print(f"warning: could not remove temporary worktree {worktree}: {removed.stderr.strip()}", file=sys.stderr)
@@ -154,37 +156,64 @@ def try_cherry_picks(repo: Path, base: str, candidates: list[Candidate]) -> None
         shutil.rmtree(parent, ignore_errors=True)
 
 
+def try_in_worktree(worktree: Path, candidates: list[Candidate]) -> None:
+    for candidate in candidates:
+        result = git(worktree, "cherry-pick", "--no-commit", candidate.sha, check=False)
+        if result.returncode != 0:
+            candidate.status = "conflict"
+        elif git(worktree, "diff", "--cached", "--quiet", "HEAD", check=False).returncode == 0:
+            candidate.status = "already-applied"
+        else:
+            candidate.status = "clean"
+        git(worktree, "cherry-pick", "--quit", check=False)
+        git(worktree, "reset", "--quiet", "--hard", "HEAD")
+        git(worktree, "clean", "-fdq")
+
+
 def find_candidates(
-    repo: Path, base: str, upstream: str, skip_file: Path, since: str | None
-) -> list[Candidate]:
+    repo: Path, base: str, upstream: str, skip_file: Path, since: str | None,
+    all_app: bool = False, jobs: int = DEFAULT_JOBS,
+) -> tuple[list[Candidate], int]:
+    """The candidates, and how many app commits were left out because their
+    title does not say "fix" (0 with `all_app`)."""
     fork_point = git(repo, "merge-base", base, upstream).stdout.strip()
     classic_files = set(git(repo, "ls-tree", "-r", "--name-only", base).stdout.splitlines())
     skipped = read_skip_list(skip_file)
     present = already_on_base(repo, base, upstream)
     candidates = []
+    left_out = 0
     for sha, date, title in upstream_commits(repo, fork_point, upstream, since):
-        if not is_fix_title(title) or matches_any(sha, present) or matches_any(sha, skipped):
+        if matches_any(sha, present) or matches_any(sha, skipped):
             continue
         changes, touches_submodule = commit_changes(repo, sha)
         if not is_candidate(changes, classic_files):
             continue
         paths = [path for _, path in changes]
+        touches_app_code = any(path.startswith(APP_PREFIXES) for path in paths)
+        fix_title = is_fix_title(title)
+        if not fix_title and not (all_app and touches_app_code):
+            left_out += touches_app_code
+            continue
         candidates.append(Candidate(
             sha=sha,
             date=date,
             title=title,
             files=paths,
             added_files=sum(1 for status, _ in changes if status == "A"),
-            touches_app_code=any(path.startswith(APP_PREFIXES) for path in paths),
+            touches_app_code=touches_app_code,
             touches_submodule=touches_submodule,
+            fix_title=fix_title,
         ))
-    try_cherry_picks(repo, base, candidates)
+    try_cherry_picks(repo, base, candidates, jobs)
     order = {"clean": 0, "conflict": 1, "already-applied": 2}
-    candidates.sort(key=lambda c: (not c.touches_app_code, order.get(c.status, 3), c.date))
-    return candidates
+    candidates.sort(key=lambda c: (not c.touches_app_code, not c.fix_title, order.get(c.status, 3), c.date))
+    return candidates, left_out
 
 
-def print_table(candidates: list[Candidate]) -> None:
+def print_table(candidates: list[Candidate], left_out: int = 0) -> None:
+    if left_out:
+        noun = "commit does" if left_out == 1 else "commits do"
+        print(f"{left_out} other app {noun} not say \"fix\" in the title. List them with --all-app.")
     if not candidates:
         print("No upstream fix candidates.")
         return
@@ -194,7 +223,7 @@ def print_table(candidates: list[Candidate]) -> None:
     print(f"{'SHA':<12} {'DATE':<10} {'STATUS':<15} {'FILES':>9}  TITLE")
     for c in candidates:
         files = f"{len(c.files)}" + (f" (+{c.added_files} new)" if c.added_files else "")
-        flags = ("" if c.touches_app_code else "  [tooling]") + ("  [submodule]" if c.touches_submodule else "")
+        flags = ("" if c.touches_app_code else "  [tooling]") + ("" if c.fix_title else "  [not called a fix]") + ("  [submodule]" if c.touches_submodule else "")
         print(f"{c.sha[:12]:<12} {c.date:<10} {c.status:<15} {files:>9}  {c.title}{flags}")
 
 
@@ -203,6 +232,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--no-fetch", action="store_true", help="use the existing upstream ref without fetching")
     parser.add_argument("--since", help="only commits after this date (git date syntax)")
     parser.add_argument("--json", action="store_true", help="print JSON instead of a table")
+    parser.add_argument("--all-app", action="store_true", help='also list app commits whose title does not say "fix"')
+    parser.add_argument("--jobs", type=int, default=DEFAULT_JOBS, help=f"worktrees to try commits in at once (default {DEFAULT_JOBS})")
     parser.add_argument("--repo", type=Path, default=REPO_ROOT, help=argparse.SUPPRESS)
     parser.add_argument("--upstream-ref", default="upstream/main", help="upstream ref (default upstream/main)")
     parser.add_argument("--base-branch", default="classic", help="branch fixes would land on (default classic)")
@@ -213,7 +244,8 @@ def main(argv: list[str] | None = None) -> int:
         if not args.no_fetch and "/" in args.upstream_ref:
             remote = args.upstream_ref.split("/", 1)[0]
             git(args.repo, "fetch", "--quiet", remote)
-        candidates = find_candidates(args.repo, args.base_branch, args.upstream_ref, args.skip_file, args.since)
+        candidates, left_out = find_candidates(
+            args.repo, args.base_branch, args.upstream_ref, args.skip_file, args.since, args.all_app, args.jobs)
     except subprocess.CalledProcessError as error:
         command = " ".join(error.cmd if isinstance(error.cmd, list) else [str(error.cmd)])
         print(f"error: `{command}` failed: {(error.stderr or '').strip()}", file=sys.stderr)
@@ -221,7 +253,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.json:
         print(json.dumps([asdict(c) for c in candidates], indent=2))
     else:
-        print_table(candidates)
+        print_table(candidates, left_out)
     return 0
 
 
