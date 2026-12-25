@@ -21,12 +21,32 @@ final class SavedWorkspaceGroupAutosaveTests {
         case noSource, staleAgents, inProgress, notSaved, ignoringItsCopy
     }
 
-    /// How a session that is not this app's last one gets into windows.
-    enum OlderSession: CaseIterable, Sendable { case previousLaunch, startup, imported }
+    /// How a session that can be older than a copy gets into windows.
+    enum OlderSession: CaseIterable, Sendable {
+        case previousLaunch, backupAtStartup, imported
+        /// A normal start.
+        case lastSession
 
-    /// The app's side of ``OlderSession``, and a normal start.
+        /// How many seconds newer than the session a copy is that must win.
+        var newerCopy: TimeInterval { self == .lastSession ? 180 : 11 }
+    }
+
+    /// The app's side of ``OlderSession``.
     enum AppRoute: CaseIterable, Sendable {
         case previousLaunch, importedFile, backupAtStartup, archiveAtStartup, lastSessionAtStartup
+        /// A normal start after the saves of the session failed or were held back.
+        case staleLastSessionAtStartup
+
+        /// When the session was captured, in seconds from now.
+        var capturedAt: TimeInterval {
+            switch self {
+            // An import does not depend on the dates.
+            case .importedFile: 60
+            case .previousLaunch, .backupAtStartup, .archiveAtStartup: -60
+            case .lastSessionAtStartup: -90
+            case .staleLastSessionAtStartup: -180
+            }
+        }
     }
 
     enum Unsavable: CaseIterable, Sendable {
@@ -435,7 +455,7 @@ final class SavedWorkspaceGroupAutosaveTests {
         let older = session()
         manager.tabs[1].setCustomTitle("Newer")
         try await saveCopy(of: id, in: manager)
-        try setFileDate(of: id, to: older.createdAt + 11)
+        try setFileDate(of: id, to: older.createdAt + route.newerCopy)
         host.openManagers = []
         let controller = SavedWorkspaceGroupController(store: store, host: host)
         let saver = controller.saver
@@ -460,7 +480,11 @@ final class SavedWorkspaceGroupAutosaveTests {
     }
 
     /// A quit writes the copies up to a few seconds after it captured the session.
-    @Test(arguments: [OlderSession.previousLaunch, .startup], [-60, 9])
+    /// While the app runs, a copy can be saved more than a minute after the session was.
+    @Test(arguments: [
+        (OlderSession.previousLaunch, -60), (.previousLaunch, 9), (.backupAtStartup, -60), (.backupAtStartup, 9),
+        (.lastSession, -60), (.lastSession, 90),
+    ])
     func restoredGroupFollowsACopyThatIsNotNewer(route: OlderSession, seconds: TimeInterval) async throws {
         let (_, id) = try await makeSavedGroup(["A", "B"])
         let older = session(createdAt: 1_000_000)
@@ -781,8 +805,7 @@ final class SavedWorkspaceGroupAutosaveTests {
         // Closing the last window would quit the app.
         _ = app.createMainWindow(shouldActivate: false)
         let (_, id) = try await makeSavedGroup(["A", "B"])
-        // An import does not depend on the dates.
-        let session = session(createdAt: Date().timeIntervalSince1970 + (route == .importedFile ? 60 : -60))
+        let session = session(createdAt: Date().timeIntervalSince1970 + route.capturedAt)
         host.openManagers = []
         try await controller.store.save(try await store.load(id: id))
         #expect(!saver.presence.writtenSinceLaunch.contains(id))
@@ -847,7 +870,7 @@ final class SavedWorkspaceGroupAutosaveTests {
             )
             try data.write(to: file)
             atStartup = app.loadStartupSessionSnapshotPruningCrashDiagnostics(primaryOutcome: .unusable)
-        case .lastSessionAtStartup:
+        case .lastSessionAtStartup, .staleLastSessionAtStartup:
             atStartup = app.loadStartupSessionSnapshotPruningCrashDiagnostics(primaryOutcome: .loaded(session))
         }
         for window in try #require(atStartup).windows {
@@ -860,7 +883,8 @@ final class SavedWorkspaceGroupAutosaveTests {
     ) -> AppSessionSnapshot {
         switch route {
         case .previousLaunch: saver.preparingToRestorePreviousLaunch(session)
-        case .startup: saver.preparingToStartFromOlderLaunch(session)
+        case .backupAtStartup: saver.preparingToStart(with: session, isLastSession: false)
+        case .lastSession: saver.preparingToStart(with: session, isLastSession: true)
         // The app restores what it imports like the previous launch.
         case .imported: saver.preparingToRestorePreviousLaunch(saver.preparingToImport(session))
         }

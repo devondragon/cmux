@@ -11,9 +11,14 @@ import Observation
 @MainActor
 @Observable
 final class SavedWorkspaceGroupSaver {
-    /// How much newer than a session a copy can be and still have the same
-    /// contents. A quit writes the copies just after it captured the session.
-    private static let writeDelayAfterCapture: TimeInterval = 10
+    /// How much newer than an earlier launch's session its copies can be. A quit
+    /// writes the copies just after it captured the session, and waits 2 seconds at most.
+    private static let quitWriteDelay: TimeInterval = 10
+    /// How much newer than the app's own last session a copy can be, for example
+    /// after Save Group and then a crash. The autosave runs every 8 seconds and
+    /// skips an unchanged session for up to 60, and an announced power-off pauses
+    /// it for 60. The rest is for the search for agents and pauses while the user types.
+    private static let sessionSaveDelay: TimeInterval = 120
 
     let queue: SavedWorkspaceGroupWriteQueue
     @ObservationIgnored private let store: SavedWorkspaceGroupStore<SessionWindowSnapshot>
@@ -183,16 +188,21 @@ final class SavedWorkspaceGroupSaver {
     func preparingToRestorePreviousLaunch(_ session: AppSessionSnapshot) -> AppSessionSnapshot {
         noteOpenGroups()
         let ids = openIds.union(presence.writtenSinceLaunch).union(queue.pendingIds)
-        return ignoringCopies(of: ids.union(idsOfNewerCopies(than: session)), in: session)
+        return ignoringCopies(
+            of: ids.union(idsOfCopies(newerThan: session, by: Self.quitWriteDelay)), in: session
+        )
     }
 
-    /// Flags groups whose copy is newer than the session.
+    /// Flags groups whose copy is newer than the session that the app starts with.
     ///
-    /// Call it when the app starts with the backup or an archived launch, because
-    /// its own last session cannot be used. The last session gets no flags: a
-    /// copy is normally at most a little newer than it, and the merge handles that.
-    func preparingToStartFromOlderLaunch(_ session: AppSessionSnapshot) -> AppSessionSnapshot {
-        ignoringCopies(of: idsOfNewerCopies(than: session), in: session)
+    /// The merge handles a copy that is a little newer than the last session. It
+    /// can be much newer if saves of the session failed or were held back.
+    ///
+    /// - Parameter isLastSession: Whether it is the app's own last session. Pass
+    ///   `false` for the backup or an archived launch.
+    func preparingToStart(with session: AppSessionSnapshot, isLastSession: Bool) -> AppSessionSnapshot {
+        let margin = isLastSession ? Self.sessionSaveDelay : Self.quitWriteDelay
+        return ignoringCopies(of: idsOfCopies(newerThan: session, by: margin), in: session)
     }
 
     /// Flags every group that has a copy, and those that are open now.
@@ -217,10 +227,8 @@ final class SavedWorkspaceGroupSaver {
     }
 
     /// Reads the dates of the files, not their contents.
-    private func idsOfNewerCopies(than session: AppSessionSnapshot) -> Set<UUID> {
-        store.savedIds(
-            modifiedAfter: Date(timeIntervalSince1970: session.createdAt + Self.writeDelayAfterCapture)
-        )
+    private func idsOfCopies(newerThan session: AppSessionSnapshot, by margin: TimeInterval) -> Set<UUID> {
+        store.savedIds(modifiedAfter: Date(timeIntervalSince1970: session.createdAt + margin))
     }
 
     private func ignoringCopies(of ids: Set<UUID>, in session: AppSessionSnapshot) -> AppSessionSnapshot {

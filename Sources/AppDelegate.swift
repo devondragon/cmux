@@ -3956,7 +3956,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             if let prunedSnapshot = SessionPersistencePolicy
                 .pruningCmuxCrashDiagnosticWindows(from: snapshot)
                 .snapshot {
-                return prunedSnapshot
+                return savedWorkspaceGroupController.saver.preparingToStart(with: prunedSnapshot, isLastSession: true) // Fork
             }
             return loadManualRestoreSessionSnapshotPruningCrashDiagnostics()
         case .missing:
@@ -3987,14 +3987,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
                     launchDate: overwriteGuard.launchDate
                 )
             }
-            return savedWorkspaceGroupController.saver.preparingToStartFromOlderLaunch(recovered) // Fork
+            return savedWorkspaceGroupController.saver.preparingToStart(with: recovered, isLastSession: false) // Fork
         }
     }
 
     private func loadManualRestoreSessionSnapshotPruningCrashDiagnostics() -> AppSessionSnapshot? {
         sessionSnapshotStore.loadReopenSessionSnapshot(fileURL: nil).flatMap {
             SessionPersistencePolicy.pruningCmuxCrashDiagnosticWindows(from: $0).snapshot
-        }.map { savedWorkspaceGroupController.saver.preparingToStartFromOlderLaunch($0) } // Fork
+        }.map { savedWorkspaceGroupController.saver.preparingToStart(with: $0, isLastSession: false) } // Fork
     }
 
     private func persistedWindowGeometry(defaults: UserDefaults = .standard) -> PersistedWindowGeometry? {

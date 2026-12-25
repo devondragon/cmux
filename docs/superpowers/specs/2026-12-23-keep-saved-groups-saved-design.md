@@ -168,9 +168,12 @@ call).
   that capture, so a smaller difference says nothing. The file's date decides,
   and the copy is not read.
 - The same rule for the dates applies when the app starts with the backup or an
-  archived launch because its last session is missing or cannot be used. A
-  normal start restores the last session and changes nothing: a copy can be a
-  few seconds newer then, and the rules above handle that.
+  archived launch because its last session is missing or cannot be used.
+- A normal start uses the same rule with 2 minutes instead of 10 seconds. An
+  unchanged session is written again only after about a minute, so a copy can be
+  that much newer, for example after Save Group and then a crash. The rules above
+  handle that. A larger difference means that saves of the session failed or were
+  held back, and then the copy wins.
 - `cmux restore-session --from` opens a session from another install or a file.
   Group ids can be the same there, and the dates say nothing about the copies
   here. So every group that has a copy counts as not saved, and so does one that
