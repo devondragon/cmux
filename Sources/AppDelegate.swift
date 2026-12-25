@@ -3947,7 +3947,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         scheduleInitialMainWindowBootstrap(debugSource: debugSource)
     }
 
-    private func loadStartupSessionSnapshotPruningCrashDiagnostics(
+    func loadStartupSessionSnapshotPruningCrashDiagnostics( // Fork: tests call it.
         primaryOutcome: SessionSnapshotLoadOutcome<AppSessionSnapshot>? = nil
     ) -> AppSessionSnapshot? {
         guard let primaryURL = sessionSnapshotStore.defaultSnapshotFileURL() else { return nil }
@@ -3987,14 +3987,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
                     launchDate: overwriteGuard.launchDate
                 )
             }
-            return recovered
+            return savedWorkspaceGroupController.saver.preparingToStartFromOlderLaunch(recovered) // Fork
         }
     }
 
     private func loadManualRestoreSessionSnapshotPruningCrashDiagnostics() -> AppSessionSnapshot? {
         sessionSnapshotStore.loadReopenSessionSnapshot(fileURL: nil).flatMap {
             SessionPersistencePolicy.pruningCmuxCrashDiagnosticWindows(from: $0).snapshot
-        }
+        }.map { savedWorkspaceGroupController.saver.preparingToStartFromOlderLaunch($0) } // Fork
     }
 
     private func persistedWindowGeometry(defaults: UserDefaults = .standard) -> PersistedWindowGeometry? {

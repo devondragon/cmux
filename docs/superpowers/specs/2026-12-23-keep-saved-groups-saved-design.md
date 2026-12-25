@@ -158,9 +158,23 @@ shell, and one that exited then can come back asleep (my call).
 
 **Restore Previous Launch** can bring back an older version of a group. It
 updates the copy only if the group is not already open and its copy was not
-written since this launch. Otherwise the restored group counts as not saved: it
-gets no automatic saves, closing its window puts it in Recently Closed, and Save
-Group replaces the copy with it (my call).
+written since this launch or after the session that is restored. Otherwise the
+restored group counts as not saved: it gets no automatic saves, closing its
+window puts it in Recently Closed, and Save Group replaces the copy with it (my
+call).
+
+- A copy counts as written after the session if its file changed more than 10
+  seconds after the session was captured. A quit writes the copies just after
+  that capture, so a smaller difference says nothing. The file's date decides,
+  and the copy is not read.
+- The same rule for the dates applies when the app starts with the backup or an
+  archived launch because its last session is missing or cannot be used. A
+  normal start restores the last session and changes nothing: a copy can be a
+  few seconds newer then, and the rules above handle that.
+- `cmux restore-session --from` opens a session from another install or a file.
+  Group ids can be the same there, and the dates say nothing about the copies
+  here. So every group that has a copy counts as not saved, and so does one that
+  is open. A window from Recently Closed follows the same rule.
 
 ### When a group ends
 
@@ -293,8 +307,8 @@ Automated tests cover:
   saved groups in one window, tabs in the window's Dock, and the dialog text for
   SSH workspaces. The dialog appears once for the red button and for Close
   Window.
-- Restore Previous Launch with a group that is open, and with one whose copy is
-  newer.
+- Restore Previous Launch, a start with an earlier session and an import, with a
+  group that is open and with one whose copy is newer.
 - An agent that the window-close capture misses but the copy has.
 - Delete Group and its CLI form for saved and unsaved groups.
 - The picker rows, their order, and switching to an open group.

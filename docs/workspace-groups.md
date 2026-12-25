@@ -89,7 +89,14 @@ The copy follows the group. A few seconds after you add, close, move or rename s
 - If an automatic save fails, the earlier copy stays and cmux tries again.
 - A group that grows past a limit keeps its last copy until it is within the limit again.
 
-A group that comes back with **Restore Previous Launch**, or in a window from Recently Closed, can be older than its copy. Such a group can count as not saved: the copy stays as it is and does not follow the group. Choose Save Group to replace the copy with the open group.
+A group can come back in an older version than its copy. It then counts as not saved: the copy stays as it is and does not follow the group. This applies to:
+
+- a group from **Restore Previous Launch**, if the group is already open, or if its copy was saved after that session or since cmux started;
+- a group from an earlier session that cmux starts with because it can't use the last one, for example after a crash, if the copy was saved after that session;
+- a group from another session file or install, with `cmux restore-session --from`, if the group has a copy or is already open;
+- a group in a window from Recently Closed, if the group has a copy or is already open.
+
+Choose Save Group to replace the copy with the open group.
 
 ### Closing a saved group
 

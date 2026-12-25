@@ -11,7 +11,12 @@ import Observation
 @MainActor
 @Observable
 final class SavedWorkspaceGroupSaver {
+    /// How much newer than a session a copy can be and still have the same
+    /// contents. A quit writes the copies just after it captured the session.
+    private static let writeDelayAfterCapture: TimeInterval = 10
+
     let queue: SavedWorkspaceGroupWriteQueue
+    @ObservationIgnored private let store: SavedWorkspaceGroupStore<SessionWindowSnapshot>
     /// Changes with every automatic save, so it is not observed.
     @ObservationIgnored private(set) var presence: SavedWorkspaceGroupPresence {
         didSet {
@@ -42,6 +47,7 @@ final class SavedWorkspaceGroupSaver {
 
     init(store: SavedWorkspaceGroupStore<SessionWindowSnapshot>, host: any SavedWorkspaceGroupHosting) {
         self.host = host
+        self.store = store
         queue = SavedWorkspaceGroupWriteQueue(store: store)
         let savedIds = store.savedIds()
         self.savedIds = savedIds
@@ -161,16 +167,33 @@ final class SavedWorkspaceGroupSaver {
         }
     }
 
-    /// Flags groups that are open, or whose copy was written since launch, so
-    /// that an older version of them does not replace a newer copy.
+    /// Flags groups that are open, or whose copy was written since launch or is
+    /// newer than the session, so that an older version of them does not replace
+    /// a newer copy.
     ///
     /// Call it right before the windows of the previous launch open.
     func preparingToRestorePreviousLaunch(_ session: AppSessionSnapshot) -> AppSessionSnapshot {
         noteOpenGroups()
         let ids = openIds.union(presence.writtenSinceLaunch).union(queue.pendingIds)
-        var prepared = session
-        prepared.windows = session.windows.map { $0.ignoringSavedCopies(of: ids) }
-        return prepared
+        return ignoringCopies(of: ids.union(idsOfNewerCopies(than: session)), in: session)
+    }
+
+    /// Flags groups whose copy is newer than the session.
+    ///
+    /// Call it when the app starts with the backup or an archived launch, because
+    /// its own last session cannot be used. The last session gets no flags: a
+    /// copy is normally at most a little newer than it, and the merge handles that.
+    func preparingToStartFromOlderLaunch(_ session: AppSessionSnapshot) -> AppSessionSnapshot {
+        ignoringCopies(of: idsOfNewerCopies(than: session), in: session)
+    }
+
+    /// Flags every group that has a copy, and those that are open now.
+    ///
+    /// Call it before a session from a file or another install opens. Its groups
+    /// can have the ids of groups here, and its date says nothing about the copies here.
+    func preparingToImport(_ session: AppSessionSnapshot) -> AppSessionSnapshot {
+        noteOpenGroups()
+        return ignoringCopies(of: idsWithCopyOrOpen, in: session)
     }
 
     /// Flags every group that has a copy, because the entry in Recently Closed
@@ -178,7 +201,24 @@ final class SavedWorkspaceGroupSaver {
     /// group is saved, only the version that is open now follows the copy.
     func preparingToReopenClosedWindow(_ window: SessionWindowSnapshot) -> SessionWindowSnapshot {
         noteOpenGroups()
-        return window.ignoringSavedCopies(of: presence.savedIds.union(openIds).union(queue.pendingIds))
+        return window.ignoringSavedCopies(of: idsWithCopyOrOpen)
+    }
+
+    private var idsWithCopyOrOpen: Set<UUID> {
+        presence.savedIds.union(store.savedIds()).union(openIds).union(queue.pendingIds)
+    }
+
+    /// Reads the dates of the files, not their contents.
+    private func idsOfNewerCopies(than session: AppSessionSnapshot) -> Set<UUID> {
+        store.savedIds(
+            modifiedAfter: Date(timeIntervalSince1970: session.createdAt + Self.writeDelayAfterCapture)
+        )
+    }
+
+    private func ignoringCopies(of ids: Set<UUID>, in session: AppSessionSnapshot) -> AppSessionSnapshot {
+        var prepared = session
+        prepared.windows = session.windows.map { $0.ignoringSavedCopies(of: ids) }
+        return prepared
     }
 
     /// The groups that are open in any window.

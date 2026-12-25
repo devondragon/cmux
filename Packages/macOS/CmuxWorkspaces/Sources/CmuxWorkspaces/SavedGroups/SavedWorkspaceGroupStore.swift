@@ -74,6 +74,20 @@ public actor SavedWorkspaceGroupStore<Snapshot: SavedWorkspaceGroupContents> {
         return Set(names.compactMap(groupId(fileName:)))
     }
 
+    /// Returns the ids of the groups whose file was written after a date.
+    ///
+    /// Like ``savedIds()``, this opens no file and does not wait for the store.
+    ///
+    /// - Parameter date: Only files that are newer than this count.
+    /// - Returns: The ids from the file names, or an empty set when the folder
+    ///   cannot be listed. A file whose date cannot be read counts as newer.
+    public nonisolated func savedIds(modifiedAfter date: Date) -> Set<UUID> {
+        savedIds().filter { id in
+            guard let modified = attributes(id)?[.modificationDate] as? Date else { return true }
+            return modified > date
+        }
+    }
+
     /// Reads one saved group.
     ///
     /// - Parameter id: The group's id.
@@ -239,7 +253,7 @@ public actor SavedWorkspaceGroupStore<Snapshot: SavedWorkspaceGroupContents> {
         }
     }
 
-    private func fileURL(_ id: UUID) -> URL {
+    private nonisolated func fileURL(_ id: UUID) -> URL {
         directory.appendingPathComponent("\(id.uuidString).json", isDirectory: false)
     }
 
@@ -249,7 +263,7 @@ public actor SavedWorkspaceGroupStore<Snapshot: SavedWorkspaceGroupContents> {
         return UUID(uuidString: String(fileName.dropLast(".json".count)))
     }
 
-    private func attributes(_ id: UUID) -> [FileAttributeKey: Any]? {
+    private nonisolated func attributes(_ id: UUID) -> [FileAttributeKey: Any]? {
         try? FileManager.default.attributesOfItem(atPath: fileURL(id).path)
     }
 

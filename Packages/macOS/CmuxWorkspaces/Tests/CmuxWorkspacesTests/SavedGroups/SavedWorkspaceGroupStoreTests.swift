@@ -287,10 +287,29 @@ struct SavedWorkspaceGroupStoreTests {
         #expect(store.savedIds() == [saved.id, damagedID])
     }
 
+    @Test func savedIdsModifiedAfterADateReadNoContents() async throws {
+        let date = Date(timeIntervalSince1970: 1_000_000)
+        #expect(store.savedIds(modifiedAfter: date).isEmpty)
+        let older = group()
+        try await store.save(older)
+        let newerID = UUID()
+        _ = try writeRaw("not json", id: newerID)
+        for (id, modified) in [(older.id, date), (newerID, date.addingTimeInterval(1))] {
+            try FileManager.default.setAttributes(
+                [.modificationDate: modified, .posixPermissions: 0o000], ofItemAtPath: fileURL(id).path
+            )
+        }
+
+        #expect(store.savedIds(modifiedAfter: date) == [newerID])
+        #expect(store.savedIds(modifiedAfter: date.addingTimeInterval(-1)) == [older.id, newerID])
+        #expect(store.savedIds(modifiedAfter: date.addingTimeInterval(1)).isEmpty)
+    }
+
     @Test func savedIdsAreEmptyWhenTheFolderCannotBeListed() throws {
         try Data("file".utf8).write(to: directory)
 
         #expect(store.savedIds().isEmpty)
+        #expect(store.savedIds(modifiedAfter: .distantPast).isEmpty)
     }
 
     @Test func newerFormatIsNotOpenedOrReplaced() async throws {

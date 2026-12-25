@@ -1,5 +1,6 @@
 import AppKit
 import CMUXAgentLaunch
+import CmuxControlSocket
 import CmuxCore
 import CmuxSettings
 import CmuxWorkspaces
@@ -18,6 +19,14 @@ import Testing
 final class SavedWorkspaceGroupAutosaveTests {
     enum Refusal: CaseIterable, Sendable {
         case noSource, staleAgents, inProgress, notSaved, ignoringItsCopy
+    }
+
+    /// How a session that is not this app's last one gets into windows.
+    enum OlderSession: CaseIterable, Sendable { case previousLaunch, startup, imported }
+
+    /// The app's side of ``OlderSession``, and a normal start.
+    enum AppRoute: CaseIterable, Sendable {
+        case previousLaunch, importedFile, backupAtStartup, archiveAtStartup, lastSessionAtStartup
     }
 
     enum Unsavable: CaseIterable, Sendable {
@@ -406,6 +415,7 @@ final class SavedWorkspaceGroupAutosaveTests {
     @Test func restoredGroupFollowsAnUntouchedCopy() async throws {
         let (manager, id) = try await makeSavedGroup(["A", "B"])
         let previousLaunch = session()
+        try setFileDate(of: id, to: 0)
         host.openManagers.removeAll { $0 === manager }
         let saver = makeSaver()
 
@@ -415,6 +425,72 @@ final class SavedWorkspaceGroupAutosaveTests {
 
         #expect(saver.isSaved(id, in: restored))
         #expect(try await names(id) == ["A", "Renamed"])
+    }
+
+    /// An earlier launch wrote the copy after this session was captured, so
+    /// nothing was written since this launch and the group is not open.
+    @Test(arguments: OlderSession.allCases)
+    func olderSessionDoesNotOverwriteANewerCopy(_ route: OlderSession) async throws {
+        let (manager, id) = try await makeSavedGroup(["A", "B"])
+        let older = session()
+        manager.tabs[1].setCustomTitle("Newer")
+        try await saveCopy(of: id, in: manager)
+        try setFileDate(of: id, to: older.createdAt + 11)
+        host.openManagers = []
+        let controller = SavedWorkspaceGroupController(store: store, host: host)
+        let saver = controller.saver
+        #expect(saver.presence.writtenSinceLaunch.isEmpty)
+        let before = bytes(id)
+
+        let restored = restore(prepare(older, for: route, with: saver))
+        saver.noteOpenGroups()
+        try workspace("B", in: restored).setCustomTitle("Older")
+        await capture(with: saver)
+        #expect(bytes(id) == before)
+
+        var recentlyClosed: SessionWindowSnapshot?
+        saver.windowWillClose(session().windows[0], manager: restored, agentIndex: .empty) { recentlyClosed = $0 }
+        await finish(saver)
+        #expect(bytes(id) == before)
+        #expect(recentlyClosed?.tabManager.workspaceGroups?.map(\.id) == [id])
+
+        _ = try await controller.save(groupId: id, in: restored)
+        #expect(try await names(id) == ["A", "Older"])
+        #expect(saver.isSaved(id, in: restored))
+    }
+
+    /// A quit writes the copies up to a few seconds after it captured the session.
+    @Test(arguments: [OlderSession.previousLaunch, .startup], [-60, 9])
+    func restoredGroupFollowsACopyThatIsNotNewer(route: OlderSession, seconds: TimeInterval) async throws {
+        let (_, id) = try await makeSavedGroup(["A", "B"])
+        let older = session(createdAt: 1_000_000)
+        try setFileDate(of: id, to: older.createdAt + seconds)
+        host.openManagers = []
+        let saver = makeSaver()
+
+        let restored = restore(prepare(older, for: route, with: saver))
+        try workspace("B", in: restored).setCustomTitle("Renamed")
+        await capture(with: saver)
+
+        #expect(saver.isSaved(id, in: restored))
+        #expect(try await names(id) == ["A", "Renamed"])
+    }
+
+    /// Its date is that of another install, or of a file that someone kept.
+    @Test func importIgnoresAnOlderCopyToo() async throws {
+        let (_, id) = try await makeSavedGroup(["A", "B"])
+        let imported = session(createdAt: 1_000_000)
+        try setFileDate(of: id, to: 0)
+        host.openManagers = []
+        let saver = makeSaver()
+        let before = bytes(id)
+
+        let restored = restore(prepare(imported, for: .imported, with: saver))
+        try workspace("B", in: restored).setCustomTitle("Imported")
+        await capture(with: saver)
+
+        #expect(!saver.isSaved(id, in: restored))
+        #expect(bytes(id) == before)
     }
 
     /// An unsaved group that is open can be saved later, and only the open one may follow that copy.
@@ -691,7 +767,107 @@ final class SavedWorkspaceGroupAutosaveTests {
         #expect(await saver.queue.delete(id, revision: nil).value == nil)
     }
 
+    /// The saver did not write the copy, so only what the app passes to it can tell that it is newer.
+    @Test(.exclusiveAppContext, .cleansRecentlyClosed, .timeLimit(.minutes(2)), arguments: AppRoute.allCases)
+    func appFlagsTheGroupsOfOlderSessions(_ route: AppRoute) async throws {
+        let app = try #require(AppDelegate.shared)
+        let controller = app.savedWorkspaceGroupController
+        let saver = controller.saver
+        let windowsBefore = Set(app.mainWindowContexts.values.map(\.windowId))
+        defer { closeWindows(of: app, except: windowsBefore) }
+        // Closing the last window would quit the app.
+        _ = app.createMainWindow(shouldActivate: false)
+        let (_, id) = try await makeSavedGroup(["A", "B"])
+        // An import does not depend on the dates.
+        let session = session(createdAt: Date().timeIntervalSince1970 + (route == .importedFile ? 60 : -60))
+        host.openManagers = []
+        try await controller.store.save(try await store.load(id: id))
+        #expect(!saver.presence.writtenSinceLaunch.contains(id))
+        let revision = await controller.store.revision(of: id)
+
+        try open(session, by: route, in: app)
+
+        let restored = try #require(app.liveManagers().first { $0.workspaceGroups.contains { $0.id == id } })
+        #expect(restored.workspaceGroups.first { $0.id == id }?.ignoresSavedCopy == (route != .lastSessionAtStartup))
+        // From here on the saver knows of the copy, as after a launch.
+        saver.didWriteCopy(of: id)
+        #expect(saver.isSaved(id, in: restored) == (route == .lastSessionAtStartup))
+        if route != .lastSessionAtStartup {
+            try workspace("B", in: restored).setCustomTitle("Older")
+            await capture(with: saver, session: try #require(app.sessionSnapshotForTesting()))
+            #expect(app.closeMainWindow(windowId: try #require(restored.windowId)))
+            saver.noteOpenGroups()
+            await finish(saver)
+            #expect(await controller.store.revision(of: id) == revision)
+        }
+        #expect(await saver.queue.delete(id, revision: nil).value == nil)
+    }
+
     // MARK: Fixtures
+
+    /// Opens the session's windows as the app does.
+    ///
+    /// The test app has its own bundle id, so its session files are not the
+    /// user's. They are put back all the same.
+    private func open(_ session: AppSessionSnapshot, by route: AppRoute, in app: AppDelegate) throws {
+        let data = try JSONEncoder().encode(session)
+        let atStartup: AppSessionSnapshot?
+        switch route {
+        case .previousLaunch:
+            #expect(app.restorePreviousSessionSnapshot(session, shouldActivate: false))
+            return
+        case .importedFile:
+            let file = folder.appendingPathComponent("export.json")
+            try data.write(to: file)
+            guard case .restored = TerminalController.shared.controlSessionImport(source: .file(path: file.path)) else {
+                Issue.record("The file was not imported")
+                return
+            }
+            return
+        case .backupAtStartup, .archiveAtStartup:
+            let bundleId = try #require(Bundle.main.bundleIdentifier)
+            try #require(bundleId.hasPrefix("com.cmuxterm.app.debug"))
+            let backup = try #require(app.sessionSnapshotStore.manualRestoreSnapshotFileURL())
+            let backupBefore = try? Data(contentsOf: backup)
+            // The newest archive counts, so it gets a date after all others.
+            let archive = backup.deletingLastPathComponent()
+                .appendingPathComponent("session-history/session-\(bundleId)-9999999999999-w3-p3.json")
+            defer {
+                try? FileManager.default.removeItem(at: archive)
+                try? FileManager.default.removeItem(at: backup)
+                try? backupBefore?.write(to: backup)
+            }
+            try? FileManager.default.removeItem(at: backup)
+            let file = route == .backupAtStartup ? backup : archive
+            try FileManager.default.createDirectory(
+                at: file.deletingLastPathComponent(), withIntermediateDirectories: true
+            )
+            try data.write(to: file)
+            atStartup = app.loadStartupSessionSnapshotPruningCrashDiagnostics(primaryOutcome: .unusable)
+        case .lastSessionAtStartup:
+            atStartup = app.loadStartupSessionSnapshotPruningCrashDiagnostics(primaryOutcome: .loaded(session))
+        }
+        for window in try #require(atStartup).windows {
+            _ = app.createMainWindow(sessionWindowSnapshot: window, shouldActivate: false)
+        }
+    }
+
+    private func prepare(
+        _ session: AppSessionSnapshot, for route: OlderSession, with saver: SavedWorkspaceGroupSaver
+    ) -> AppSessionSnapshot {
+        switch route {
+        case .previousLaunch: saver.preparingToRestorePreviousLaunch(session)
+        case .startup: saver.preparingToStartFromOlderLaunch(session)
+        // The app restores what it imports like the previous launch.
+        case .imported: saver.preparingToRestorePreviousLaunch(saver.preparingToImport(session))
+        }
+    }
+
+    private func setFileDate(of id: UUID, to seconds: TimeInterval) throws {
+        try FileManager.default.setAttributes(
+            [.modificationDate: Date(timeIntervalSince1970: seconds)], ofItemAtPath: file(id).path
+        )
+    }
 
     private func makeSaver() -> SavedWorkspaceGroupSaver {
         SavedWorkspaceGroupSaver(store: store, host: host)
@@ -806,10 +982,12 @@ final class SavedWorkspaceGroupAutosaveTests {
         return (inDock ? workspace.dock?.panels : workspace.panels)?.first?.terminal?.resumeBinding?.command
     }
 
-    private func session(resumeBindings: SurfaceResumeBindingIndex? = nil) -> AppSessionSnapshot {
+    private func session(
+        createdAt: TimeInterval = 1, resumeBindings: SurfaceResumeBindingIndex? = nil
+    ) -> AppSessionSnapshot {
         AppSessionSnapshot(
             version: SessionSnapshotSchema.currentVersion,
-            createdAt: 1,
+            createdAt: createdAt,
             windows: host.openManagers.map { manager in
                 var window = host.windowShell(for: manager, keepingFrame: true)
                 window.windowId = manager.windowId
@@ -859,7 +1037,10 @@ final class SavedWorkspaceGroupAutosaveTests {
     private func restorePreviousLaunch(
         _ session: AppSessionSnapshot, with saver: SavedWorkspaceGroupSaver
     ) -> TabManager {
-        let prepared = saver.preparingToRestorePreviousLaunch(session)
+        restore(saver.preparingToRestorePreviousLaunch(session))
+    }
+
+    private func restore(_ prepared: AppSessionSnapshot) -> TabManager {
         let stableIds = host.openManagers.reduce(into: Set<UUID>()) { $0.formUnion($1.liveStableIdentitySet()) }
         let workspaceIds = host.openManagers.reduce(into: Set<UUID>()) { $0.formUnion($1.liveWorkspaceIdSet()) }
         let restored = makeWindow()
