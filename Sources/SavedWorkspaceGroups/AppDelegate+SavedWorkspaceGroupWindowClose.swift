@@ -21,10 +21,12 @@ extension AppDelegate {
     ///   their Dock can still be busy, and nothing goes to Recently Closed.
     /// - Returns: The answer, or `nil` if there was nothing to ask.
     func confirmClosingSavedGroups(in window: NSWindow, windowIdsWithoutHistory: Set<UUID>) -> Bool? {
-        guard !isTerminatingApp, !hasCommittedMainWindowClose(window),
-              // Nobody could answer the dialog in a test.
-              !isRunningUnderXCTest(ProcessInfo.processInfo.environment)
-                || debugCloseMainWindowConfirmationHandler != nil else { return nil }
+        guard !isTerminatingApp, !hasCommittedMainWindowClose(window) else { return nil }
+        #if DEBUG
+        // Nobody could answer the dialog in a test. The handler exists only in debug builds.
+        if isRunningUnderXCTest(ProcessInfo.processInfo.environment),
+           debugCloseMainWindowConfirmationHandler == nil { return nil }
+        #endif
         let routes = mainWindowSessionPersistenceRoutes()
         guard routes.count > 1, let route = routes.first(where: { $0.window === window }) else { return nil }
         let review = savedWorkspaceGroupController.saver.windowCloseReview(of: route.tabManager, isLastWindow: false)
