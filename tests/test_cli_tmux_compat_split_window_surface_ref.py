@@ -12,7 +12,7 @@ import tempfile
 import threading
 from pathlib import Path
 
-from claude_teams_test_utils import resolve_cmux_cli
+from claude_teams_test_utils import resolve_cmux_cli, stable_tmux_numeric_id
 from fake_socket_env import cli_environment, unwrap_capability
 
 WORKSPACE_ID = "11111111-1111-4111-8111-111111111111"
@@ -24,6 +24,10 @@ NEW_SURFACE_ID = "77777777-7777-4777-8777-777777777777"
 
 class FakeCmuxState:
     def __init__(self) -> None:
+        self.split_created = False
+
+    def close_teammate_without_cli(self) -> None:
+        """Model a tab close, which bypasses tmux-compat cleanup."""
         self.split_created = False
 
     def handle(self, method: str, params: dict[str, object]) -> dict[str, object]:
@@ -172,12 +176,17 @@ def assert_successful_split(
     socket_path: Path,
     fake_home: Path,
     label: str,
+    target: str | None = None,
 ) -> None:
+    split_args = ["__tmux-compat", "split-window"]
+    if target is not None:
+        split_args.extend(["-t", target])
+    split_args.extend(["-h", "-P", "-F", "#{pane_id}"])
     proc = run_cli(
         cli_path,
         socket_path,
         fake_home,
-        ["__tmux-compat", "split-window", "-h", "-P", "-F", "#{pane_id}"],
+        split_args,
     )
     if proc.returncode != 0:
         raise AssertionError(
@@ -185,9 +194,11 @@ def assert_successful_split(
             f"stdout={proc.stdout.strip()}\n"
             f"stderr={proc.stderr.strip()}"
         )
-    if proc.stdout.strip() != f"%{NEW_PANE_ID}":
+    # The CLI reports numeric tmux IDs, as real tmux does.
+    expected = f"%{stable_tmux_numeric_id(NEW_PANE_ID)}"
+    if proc.stdout.strip() != expected:
         raise AssertionError(
-            f"{label} expected %{NEW_PANE_ID}, got {proc.stdout.strip()!r}"
+            f"{label} expected {expected}, got {proc.stdout.strip()!r}"
         )
 
 
@@ -195,23 +206,21 @@ def assert_resplit_after_close(
     cli_path: str,
     socket_path: Path,
     fake_home: Path,
+    state: FakeCmuxState,
 ) -> None:
     assert_successful_split(cli_path, socket_path, fake_home, "initial split-window")
 
-    closed = run_cli(
+    # A tab x closes the surface without going through the tmux shim. The
+    # persisted column anchor is therefore stale when the next spawn arrives.
+    state.close_teammate_without_cli()
+
+    assert_successful_split(
         cli_path,
         socket_path,
         fake_home,
-        ["close-surface", "--workspace", "workspace:1", "--surface", "surface:2"],
+        "second split-window",
+        target="surface:2",
     )
-    if closed.returncode != 0:
-        raise AssertionError(
-            "close-surface returned non-zero\n"
-            f"stdout={closed.stdout.strip()}\n"
-            f"stderr={closed.stderr.strip()}"
-        )
-
-    assert_successful_split(cli_path, socket_path, fake_home, "second split-window")
 
 
 def main() -> int:
@@ -233,7 +242,7 @@ def main() -> int:
             fake_home.mkdir(parents=True, exist_ok=True)
 
             try:
-                assert_resplit_after_close(cli_path, socket_path, fake_home)
+                assert_resplit_after_close(cli_path, socket_path, fake_home, state)
             finally:
                 server.shutdown()
                 server.server_close()
