@@ -92,13 +92,13 @@ The copy follows the group. A few seconds after you add, close, move or rename s
 A group can come back in an older version than its copy. It then counts as not saved: the copy stays as it is and does not follow the group. This applies to:
 
 - a group from **Restore Previous Launch**, if the group is already open, or if its copy was saved after that session or since cmux started;
-- a group from the session that cmux starts with, if the copy was saved well after that session. This can happen after a crash, when cmux could not save its last session or has to start with an earlier one;
+- a group from the session that cmux starts with, if the copy was saved well after that session. This can happen when cmux could not save its last session or has to start with an earlier one, usually after a crash;
 - a group from another session file or install, with `cmux restore-session --from`, if the group has a copy or is already open;
 - a group in a window from Recently Closed, if the group has a copy or is already open.
 
 Choose Save Group to replace the copy with the open group. Close and Save Group replaces it too.
 
-To get at the copy instead, close the group's window or ungroup it, and then open the group from the [list of saved groups](#opening-a-saved-group). While the older version is open, choosing the group in the list only switches to it.
+To get at the copy instead, close the group's window or all of its workspaces, and then open the group from the [list of saved groups](#opening-a-saved-group). While the older version is open, choosing the group in the list only switches to it.
 
 ### Closing a saved group
 
