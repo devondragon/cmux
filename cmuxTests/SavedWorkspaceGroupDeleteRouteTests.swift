@@ -169,7 +169,7 @@ final class SavedWorkspaceGroupDeleteRouteTests {
     /// alert without a window would stop the main queue until someone clicks.
     @Test(arguments: Route.allCases, [false, true])
     func copyThatIsLeftNeverStopsTheApp(route: Route, windowHasASheet: Bool) async throws {
-        let window = NSWindow(
+        let window = SheetWindow(
             contentRect: NSRect(x: 0, y: 0, width: 500, height: 320),
             styleMask: [.titled, .closable], backing: .buffered, defer: false
         )
@@ -192,15 +192,20 @@ final class SavedWorkspaceGroupDeleteRouteTests {
         if let earlierSheet { window.beginSheet(earlierSheet, completionHandler: nil) }
         folder = try copyFolder(of: id)
         try setMode(0o500, of: #require(folder))
+        // The app asks for the sheet right before it shows the message, or decides not to.
+        // AppKit can ask too, but the group is in progress until then.
+        let decisions = AsyncStream.makeStream(of: Void.self)
+        window.willReturnSheet = { [manager, saver = controller.saver] in
+            guard manager.workspaceGroups.isEmpty, !saver.groupsInProgress.contains(id) else { return }
+            decisions.continuation.yield()
+        }
 
         let reply = try await delete(id, route, #","force":true"#)
 
         #expect(reply.code == nil)
         #expect(manager.workspaceGroups.isEmpty)
-        #expect(await controller.saver.queue.waitForAll(within: .seconds(30)))
-        for _ in 0..<50 where windowHasASheet || window.attachedSheet == nil {
-            try await Task.sleep(for: .milliseconds(10))
-        }
+        for await _ in decisions.stream { break }
+        window.willReturnSheet = {}
         #expect(alerts.count == 0)
         #expect(window.attachedSheet != nil)
         #expect((window.attachedSheet === earlierSheet) == windowHasASheet)
@@ -209,6 +214,16 @@ final class SavedWorkspaceGroupDeleteRouteTests {
     }
 
     // MARK: Helpers
+
+    /// Tells when it is asked for its sheet.
+    private final class SheetWindow: NSWindow {
+        var willReturnSheet: () -> Void = {}
+
+        override var attachedSheet: NSWindow? {
+            willReturnSheet()
+            return super.attachedSheet
+        }
+    }
 
     /// Counts alerts that block the app, and ends each one.
     @MainActor

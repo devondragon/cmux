@@ -100,11 +100,13 @@ Items marked "(my call)" were not discussed with Devon.
 - Automatic saves do not capture scrollback, because that is slow and runs on
   the main thread. They keep the scrollback that the copy already has for each
   terminal that is still there. A tab can get a new id when a group opens, and
-  its scrollback must survive that too.
+  its scrollback must survive that too. It also follows a tab that moves to
+  another workspace of the group, or into or out of a Dock.
 - Scrollback is captured on Save Group, Close and Save Group, window close and
   a normal quit.
 - A failed automatic save leaves the earlier copy, is logged, and is tried
-  again on the next autosave. There is no dialog (my call).
+  again on the next autosave. There is no dialog (my call). A copy that this
+  build cannot read is read again only after the file or the group changed.
 - A group that grows past a limit stops updating and keeps its last copy until
   it is back within the limit (my call).
 

@@ -25,6 +25,8 @@ final class SavedWorkspaceGroupWriteQueue {
     var didRemove: @MainActor (UUID) -> Void = { _ in }
 
     private let store: SavedWorkspaceGroupStore<SessionWindowSnapshot>
+    /// Its only sleep is the time limit of ``waitForAll(within:)``, because a quit cannot wait for a slow disk.
+    private let clock: any Clock<Duration>
     /// The newest work of each group that has any.
     private var newestWork: [UUID: Work] = [:]
     /// How much work was ever added, for any group.
@@ -36,8 +38,11 @@ final class SavedWorkspaceGroupWriteQueue {
     /// is not logged again on every autosave.
     private var loggedFailures: [UUID: String] = [:]
 
-    init(store: SavedWorkspaceGroupStore<SessionWindowSnapshot>) {
+    init(
+        store: SavedWorkspaceGroupStore<SessionWindowSnapshot>, clock: any Clock<Duration> = ContinuousClock()
+    ) {
         self.store = store
+        self.clock = clock
     }
 
     /// The groups whose copy may still change.
@@ -149,8 +154,8 @@ final class SavedWorkspaceGroupWriteQueue {
             for task in tasks { await task.value }
             continuation.yield(true)
         }
-        let deadline = Task {
-            guard (try? await ContinuousClock().sleep(for: limit)) != nil else { return }
+        let deadline = Task { [clock] in
+            guard (try? await clock.sleep(for: limit)) != nil else { return }
             continuation.yield(false)
         }
         defer {

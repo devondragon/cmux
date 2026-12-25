@@ -447,7 +447,10 @@ final class SavedWorkspaceGroupWindowCloseTests {
         let (manager, id) = try await makeWindowWithOnlyASavedGroup(["A"])
         let other = makeWindow()
         let member = try workspace("A", in: manager)
-        let process = try startProcess()
+        // It exits a second after it gets a line, which is long after an open that does not wait for it.
+        let input = Pipe()
+        let process = try startProcess("/bin/sh", ["-c", "read -r line; exec /bin/sleep 1"], input: input)
+        let identity = try #require(AgentPIDProcessIdentity(pid: process.processIdentifier))
         let index = try agentIndex("running", in: member, process: process)
         #expect(launchGuard.claimResumeLaunch(kind: "codex", sessionId: "running"))
         member.setCustomTitle("Renamed")
@@ -461,13 +464,11 @@ final class SavedWorkspaceGroupWindowCloseTests {
         #expect(!launchGuard.claimResumeLaunch(kind: "codex", sessionId: "running"))
         release()
         await finish()
-        try await Task.sleep(for: .milliseconds(200))
-        #expect(other.workspaceGroups.isEmpty, "The old process still runs")
-        process.terminate()
+        try input.fileHandleForWriting.write(contentsOf: Data("exit\n".utf8))
         let result = try await opening.value
 
+        #expect(AgentPIDProcessIdentity(pid: identity.pid) != identity, "It opened while the old process still ran")
         #expect(result.openedGroupIds == [id])
-        #expect(!process.isRunning)
         #expect(other.tabs.contains { $0.groupId == id && $0.customTitle == "Renamed" })
         #expect(launchGuard.claimResumeLaunch(kind: "codex", sessionId: "running"))
     }
@@ -1382,10 +1383,13 @@ final class SavedWorkspaceGroupWindowCloseTests {
     }
 
     /// Stands in for an agent. The test ends it.
-    private func startProcess() throws -> Process {
+    private func startProcess(
+        _ path: String = "/bin/sleep", _ arguments: [String] = ["60"], input: Pipe? = nil
+    ) throws -> Process {
         let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/bin/sleep")
-        process.arguments = ["60"]
+        process.executableURL = URL(fileURLWithPath: path)
+        process.arguments = arguments
+        if let input { process.standardInput = input }
         try process.run()
         processes.append(process)
         return process

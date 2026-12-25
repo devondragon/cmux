@@ -44,7 +44,14 @@ struct SavedWorkspaceGroupUpdate: Sendable {
         } catch SavedWorkspaceGroupStoreError.notFound {
             return Finished(outcome: .success(nil), applied: nil, copyIsGone: true)
         } catch let error as SavedWorkspaceGroupStoreError {
-            return Finished(outcome: .failure(.storage(error)), applied: nil)
+            let failure = SavedWorkspaceGroupError.storage(error)
+            switch error {
+            case .unreadable, .newerFormat:
+                // The same file would fail again, so it is not read until it or the capture changes.
+                return Finished(outcome: .failure(failure), applied: applied(at: revision, failure: failure))
+            default:
+                return Finished(outcome: .failure(failure), applied: nil)
+            }
         } catch let error as SavedWorkspaceGroupError {
             if case .storage = error { return Finished(outcome: .failure(error), applied: nil) }
             return Finished(outcome: .failure(error), applied: applied(at: revision, failure: error))

@@ -670,7 +670,8 @@ final class SavedWorkspaceGroupSaveTests {
         #expect(await controller.saver.queue.delete(id, revision: nil).value == nil)
     }
 
-    @Test func fileMenuFollowsTheSelectedGroup() async throws {
+    @Test(.timeLimit(.minutes(1)))
+    func fileMenuFollowsTheSelectedGroup() async throws {
         _ = NSApplication.shared
         let previousAppDelegate = AppDelegate.shared
         let app = AppDelegate()
@@ -721,11 +722,15 @@ final class SavedWorkspaceGroupSaveTests {
             _ = manager.createWorkspaceGroup(name: "New", childWorkspaceIds: [member.id])
         } == [false, true, true])
 
-        #expect(app.saveSelectedWorkspaceGroup(preferredWindow: window))
         let newId = try #require(manager.workspaceGroups.first?.id)
-        for _ in 0..<1000 where !app.savedWorkspaceGroupController.isSaved(groupId: newId, in: manager) {
-            try await Task.sleep(for: .milliseconds(10))
+        let writes = AsyncStream.makeStream(of: UUID.self)
+        let didWrite = saver.queue.didWrite
+        saver.queue.didWrite = {
+            didWrite($0)
+            writes.continuation.yield($0)
         }
+        #expect(app.saveSelectedWorkspaceGroup(preferredWindow: window))
+        for await written in writes.stream where written == newId { break }
         #expect(app.savedWorkspaceGroupController.isSaved(groupId: newId, in: manager))
         #expect(await saver.queue.delete(newId, revision: nil).value == nil)
     }

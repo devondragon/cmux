@@ -49,6 +49,12 @@ final class SavedWorkspaceGroupAutosaveTests {
         }
     }
 
+    /// Why a restored group must not follow its copy, although the copy's file is
+    /// older than the session.
+    enum NewerCopy: CaseIterable, Sendable {
+        case groupIsOpen, writtenSinceLaunch, writeIsQueued
+    }
+
     enum Unsavable: CaseIterable, Sendable {
         /// It is in the session, but not in a saved group.
         case ssh
@@ -123,6 +129,38 @@ final class SavedWorkspaceGroupAutosaveTests {
 
         #expect(bytes(id) == nil)
         #expect(!saver.isSaved(id, in: manager))
+    }
+
+    /// The capture has no text, and the old place of the tab is gone.
+    @Test(arguments: [false, true])
+    func textOfAMovedTabStaysWhenItsWorkspaceCloses(intoDock: Bool) async throws {
+        let (manager, id) = try await makeSavedGroup(["A", "B"])
+        try await changeCopy(id) { copy in
+            copy.snapshot.tabManager.workspaces[0].panels[0].terminal?.scrollback = "a"
+            copy.snapshot.tabManager.workspaces[1].panels[0].terminal?.scrollback = "b"
+        }
+        let saver = makeSaver()
+        saver.noteOpenGroups()
+        let (a, b) = (try workspace("A", in: manager), try workspace("B", in: manager))
+        let dock = b.requiredDockSplitForTesting
+        let panelId = try #require(a.focusedPanelId)
+        let tab = try #require(a.detachSurface(panelId: panelId))
+        if intoDock {
+            let pane = try #require(dock.bonsplitController.allPaneIds.first)
+            try #require(dock.attachDetachedSurface(tab, inPane: pane, focus: false) != nil)
+        } else {
+            let pane = try #require(b.bonsplitController.allPaneIds.first)
+            try #require(b.attachDetachedSurface(tab, inPane: pane, focus: false) != nil)
+        }
+        manager.closeWorkspace(a, recordHistory: false)
+
+        await capture(with: saver)
+
+        #expect(try await names(id) == ["B"])
+        let saved = try #require(try await store.load(id: id).snapshot.tabManager.workspaces.first)
+        let panels = saved.panels + (saved.dock?.panels ?? [])
+        #expect(panels.first { $0.stableSurfaceId == tab.panel.stableSurfaceId }?.terminal?.scrollback == "a")
+        #expect(panels.compactMap { $0.terminal?.scrollback }.sorted() == ["a", "b"])
     }
 
     @Test func quitKeepsTheCopysAgentsAndRecordsTheWindow() async throws {
@@ -432,6 +470,48 @@ final class SavedWorkspaceGroupAutosaveTests {
         #expect(saver.isSaved(id, in: manager) == isOpen)
     }
 
+    /// The date of the file says nothing here, so each of these must be enough.
+    @Test(.timeLimit(.minutes(1)), arguments: NewerCopy.allCases)
+    func restoredVersionDoesNotFollowANewerCopy(_ reason: NewerCopy) async throws {
+        let (manager, id) = try await makeSavedGroup(["A", "B"])
+        let older = session(createdAt: 1_000_000)
+        let saver = makeSaver()
+        saver.noteOpenGroups()
+        var release: () -> Void = {}
+        defer { release() }
+        switch reason {
+        case .groupIsOpen:
+            break
+        case .writtenSinceLaunch:
+            manager.tabs[1].setCustomTitle("Newer")
+            await capture(with: saver)
+            // The closing date is written too.
+            host.openManagers = []
+            saver.noteOpenGroups()
+            await finish(saver)
+        case .writeIsQueued:
+            release = try await holdStore()
+            host.openManagers = []
+            saver.noteOpenGroups()
+        }
+        try setFileDate(of: id, to: 0)
+        try #require(saver.openIds == (reason == .groupIsOpen ? [id] : []))
+        try #require(saver.presence.writtenSinceLaunch == (reason == .writtenSinceLaunch ? [id] : []))
+        try #require(saver.queue.pendingIds == (reason == .writeIsQueued ? [id] : []))
+
+        let restored = restorePreviousLaunch(older, with: saver)
+        release()
+        await finish(saver)
+        // If two windows follow the copy, the first one is saved.
+        host.openManagers.reverse()
+        let before = bytes(id)
+        try workspace("B", in: restored).setCustomTitle("Older")
+        await capture(with: saver)
+
+        #expect(!saver.isSaved(id, in: restored))
+        #expect(bytes(id) == before)
+    }
+
     @Test func restoredGroupFollowsAnUntouchedCopy() async throws {
         let (manager, id) = try await makeSavedGroup(["A", "B"])
         let previousLaunch = session()
@@ -605,6 +685,7 @@ final class SavedWorkspaceGroupAutosaveTests {
         #expect(queue.pendingIds.isEmpty)
     }
 
+    /// Also if neither the capture nor the file changed since.
     @Test func failedWriteIsRetried() async throws {
         let (manager, id) = try await makeSavedGroup(["A"])
         let saver = makeSaver()
@@ -670,6 +751,47 @@ final class SavedWorkspaceGroupAutosaveTests {
         #expect(describe(await queue.save(capture).value) == "storage(unreadable)")
     }
 
+    /// Contents of the same size and date show whether the file was read. A
+    /// save that the user asked for always reads it.
+    @Test(arguments: ["{damaged", #"{"formatVersion": 99}"#])
+    func unreadableCopyIsReadAgainOnlyAfterAChange(contents: String) async throws {
+        let (_, id) = try await makeSavedGroup(["A"])
+        let queue = SavedWorkspaceGroupWriteQueue(store: store)
+        let readable = try #require(bytes(id))
+        let padding = readable.count - contents.utf8.count
+        let unreadable = Data(contents.utf8) + Data(repeating: UInt8(ascii: " "), count: padding)
+        let failure = contents == "{damaged" ? "storage(unreadable)" : "storage(newerFormat)"
+        var automatic = try groupCapture(id)
+        var requested = automatic
+        requested.hasScrollback = true
+
+        try overwrite(id, with: unreadable)
+        #expect(describe(await queue.save(automatic).value) == failure)
+        try overwrite(id, with: readable)
+        automatic.capturedAt += 8
+        #expect(describe(await queue.save(automatic).value) == failure, "It was read again")
+
+        // Another capture.
+        var changed = automatic
+        changed.departedStableIds = [UUID()]
+        #expect(describe(await queue.save(changed).value) == "nothing")
+
+        // Save Group reports the failure, and writes once the file is repaired.
+        try overwrite(id, with: unreadable)
+        #expect(describe(await queue.save(automatic).value) == failure)
+        #expect(describe(await queue.save(requested).value) == failure)
+        #expect(bytes(id) == unreadable)
+        #expect(describe(await queue.save(automatic).value) == failure)
+        try overwrite(id, with: readable)
+        #expect(describe(await queue.save(requested).value) == "written")
+
+        // Another file.
+        try unreadable.write(to: file(id))
+        #expect(describe(await queue.save(automatic).value) == failure)
+        try readable.write(to: file(id), options: .atomic)
+        #expect(describe(await queue.save(automatic).value) == "nothing")
+    }
+
     /// The same capture is skipped only if it has no scrollback.
     @Test func captureWithScrollbackIsWrittenAgain() async throws {
         let (_, id) = try await makeSavedGroup(["A"])
@@ -705,25 +827,24 @@ final class SavedWorkspaceGroupAutosaveTests {
     @Test(.timeLimit(.minutes(1)))
     func waitingForTheDiskIsLimited() async throws {
         let (_, id) = try await makeSavedGroup(["A"])
-        let queue = SavedWorkspaceGroupWriteQueue(store: store)
-        let gate = DispatchSemaphore(value: 0)
-        let (started, continuation) = AsyncStream.makeStream(of: Void.self)
-        let store = store
-        let slow = Task.detached {
-            _ = try await store.update(id: UUID()) { _ in
-                continuation.finish()
-                gate.wait()
-                return nil
-            }
-        }
-        for await _ in started {}
-        #expect(await queue.waitForAll(within: .milliseconds(50)))
+        let clock = SidebarTestManualClock()
+        let queue = SavedWorkspaceGroupWriteQueue(store: store, clock: clock)
+        let release = try await holdStore()
+        #expect(await queue.waitForAll(within: .seconds(2)), "Nothing was added")
         queue.save(try groupCapture(id))
 
-        #expect(await !queue.waitForAll(within: .milliseconds(50)))
-        gate.signal()
-        #expect(await queue.waitForAll(within: .seconds(30)))
-        try await slow.value
+        let waiting = Task { await queue.waitForAll(within: .seconds(2)) }
+        await clock.waitUntilSleeping(for: .seconds(2))
+        clock.advance(by: .seconds(1))
+        #expect(clock.sleeperCount == 1)
+        clock.advance(by: .seconds(1))
+        #expect(await !waiting.value)
+        #expect(queue.pendingIds == [id])
+
+        release()
+        // The clock stands still, so only the end of the work ends this.
+        #expect(await queue.waitForAll(within: .seconds(2)))
+        await clock.waitUntilIdle()
     }
 
     // MARK: The app's side
@@ -782,10 +903,13 @@ final class SavedWorkspaceGroupAutosaveTests {
         // It writes nothing after an incomplete search for running agents, so it
         // tries again, as the app does. The new name keeps it from being skipped as unchanged.
         let autosaves = Task {
-            for attempt in 1... {
+            var attempt = 0
+            while !Task.isCancelled {
+                attempt += 1
                 members[0].setCustomTitle("Renamed \(attempt)")
                 app.sessionAutosaveCoordinator.run(source: "test")
-                try await ContinuousClock().sleep(for: .seconds(1))
+                // Another search takes about as long as the one that this attempt waits for.
+                _ = await ProcessDetectedResumeIndexes.loadFresh()
             }
         }
         defer { autosaves.cancel() }
@@ -894,6 +1018,32 @@ final class SavedWorkspaceGroupAutosaveTests {
         try FileManager.default.setAttributes(
             [.modificationDate: Date(timeIntervalSince1970: seconds)], ofItemAtPath: file(id).path
         )
+    }
+
+    /// Changes the contents of a file but not its version. The size must be the same.
+    private func overwrite(_ id: UUID, with contents: Data) throws {
+        try #require(bytes(id)?.count == contents.count)
+        let handle = try FileHandle(forWritingTo: file(id))
+        try handle.write(contentsOf: contents)
+        try handle.close()
+        // Whole seconds, because setting a date rounds its fractions.
+        try setFileDate(of: id, to: 1_000_000)
+    }
+
+    /// Keeps the store busy until the returned function is called.
+    private func holdStore() async throws -> () -> Void {
+        let gate = DispatchSemaphore(value: 0)
+        let (started, continuation) = AsyncStream.makeStream(of: Void.self)
+        let store = store
+        Task.detached {
+            _ = try await store.update(id: UUID()) { _ in
+                continuation.finish()
+                gate.wait()
+                return nil
+            }
+        }
+        for await _ in started {}
+        return { gate.signal() }
     }
 
     private func makeSaver() -> SavedWorkspaceGroupSaver {
@@ -1144,6 +1294,7 @@ final class SavedWorkspaceGroupAutosaveTests {
         switch outcome {
         case .success(let written): written == nil ? "nothing" : "written"
         case .failure(.storage(.unreadable)): "storage(unreadable)"
+        case .failure(.storage(.newerFormat)): "storage(newerFormat)"
         case .failure(let error): String(describing: error)
         }
     }

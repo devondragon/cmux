@@ -34,6 +34,16 @@ import Testing
         case sameTabId, newTabId, inDock
     }
 
+    /// How a tab with text leaves its place. The last three leave nothing behind, so its workspace closes.
+    enum TabMove: CaseIterable, Sendable {
+        case toOtherWorkspace, toNewWorkspace, toOtherDock, fromPaneToDock, fromDockToPane
+        case lastTabToOtherWorkspace, lastTabToNewWorkspace, lastTabToOtherDock
+
+        var closesWorkspace: Bool {
+            [.lastTabToOtherWorkspace, .lastTabToNewWorkspace, .lastTabToOtherDock].contains(self)
+        }
+    }
+
     private let groupId = UUID()
     private let savedAt = Date(timeIntervalSinceReferenceDate: 800_000_000)
     private let capturedAt = Date(timeIntervalSinceReferenceDate: 810_000_000)
@@ -469,6 +479,127 @@ import Testing
         #expect(panel?.terminal?.scrollback == "saved")
     }
 
+    @Test(arguments: TabMove.allCases, [false, true])
+    func scrollbackFollowsATabThatMoves(_ move: TabMove, hasScrollback: Bool) throws {
+        let tab = panel(SessionTerminalPanelSnapshot(scrollback: "moved"))
+        var source = workspace("A", terminals: [SessionTerminalPanelSnapshot(scrollback: "source")])
+        var target = workspace("B", terminals: [SessionTerminalPanelSnapshot(scrollback: "target")])
+        target.dock = dock([panel(SessionTerminalPanelSnapshot(scrollback: "dock"))])
+        let (sourceAlone, targetAlone) = (source, target)
+        if move == .fromDockToPane {
+            source.dock = dock([tab])
+        } else {
+            source.panels = move.closesWorkspace ? [tab] : source.panels + [tab]
+        }
+        let earlier = copy([source, target])
+
+        (source, target) = (sourceAlone, targetAlone)
+        var now: [SessionWorkspaceSnapshot]
+        switch move {
+        case .toOtherWorkspace, .lastTabToOtherWorkspace:
+            target.panels.append(tab)
+            now = [source, target]
+        case .toOtherDock, .lastTabToOtherDock:
+            target.dock?.panels.append(tab)
+            now = [source, target]
+        case .toNewWorkspace, .lastTabToNewWorkspace:
+            var new = workspace("New")
+            new.panels = [tab]
+            now = [source, target, new]
+        case .fromPaneToDock:
+            source.dock = dock([tab])
+            now = [source, target]
+        case .fromDockToPane:
+            source.panels.append(tab)
+            now = [source, target]
+        }
+        if move.closesWorkspace { now.removeFirst() }
+        let capture = capture(
+            now.map(withoutText), departed: move.closesWorkspace ? [source] : [], hasScrollback: hasScrollback
+        )
+
+        let merged = try #require(try capture.merged(into: earlier))
+
+        #expect(merged.snapshot.tabManager.workspaces.map(texts) == now.map(texts))
+    }
+
+    /// The tab gets the text it had, also if that is none, and nothing of the
+    /// tab that had its id in the other workspace. Agents never move with it.
+    @Test(arguments: ["moved", nil], [false, true])
+    func movedTabTakesOnlyItsOwnText(text: String?, inDock: Bool) throws {
+        var saved = agentTerminal()
+        saved.scrollback = text
+        let tab = panel(saved)
+        var a = workspace("A")
+        a.panels.append(tab)
+        var b = workspace("B")
+        var other = panel(agentTerminal())
+        other.id = tab.id
+        other.terminal?.scrollback = "other"
+        if inDock { b.dock = dock([other]) } else { b.panels.append(other) }
+        let earlier = copy([a, b])
+        a.panels.removeLast()
+        var moved = tab
+        moved.terminal = SessionTerminalPanelSnapshot()
+        if inDock { b.dock = dock([moved]) } else { b.panels[1] = moved }
+        let notRunning = SavedWorkspaceGroupTab(
+            workspaceStableId: try #require(b.stableId), isInDock: inDock, panelId: tab.id
+        )
+
+        for now in [capture([a, b], hasFreshAgents: false), capture([a, b], notRunning: [notRunning])] {
+            let merged = try #require(try now.merged(into: earlier)).snapshot.tabManager.workspaces[1]
+            let terminal = try #require((inDock ? merged.dock?.panels : merged.panels)?.last?.terminal)
+            #expect(terminal.scrollback == text)
+            #expect(terminal.agent == nil)
+            #expect(terminal.resumeBinding == nil)
+            #expect(terminal.managedAgentResumeBinding == nil)
+            #expect(terminal.claudeBackgroundViewer == nil)
+        }
+    }
+
+    /// Tab ids can repeat, so in another place they say nothing.
+    @Test func tabWithTheIdOfATabElsewhereTakesNothing() throws {
+        var a = workspace("A", terminals: [SessionTerminalPanelSnapshot(scrollback: "a")])
+        a.dock = dock([panel(SessionTerminalPanelSnapshot(scrollback: "dock"))])
+        let b = workspace("B")
+        let earlier = copy([a, b])
+        let ids = try [a.panels[0].id, #require(a.dock?.panels.first).id]
+        // One of them has no stable id either.
+        var tabs = ids.map { id in
+            var tab = panel(SessionTerminalPanelSnapshot())
+            tab.id = id
+            return tab
+        }
+        tabs[1].stableSurfaceId = nil
+        var (known, new) = (b, workspace("New"))
+        known.panels += tabs
+        known.dock = dock(tabs)
+        new.panels = tabs
+        new.dock = dock(tabs)
+
+        let merged = try #require(try capture([withoutText(a), known, new]).merged(into: earlier))
+
+        #expect(merged.snapshot.tabManager.workspaces.map(texts) == [
+            ["a", "dock"], [nil, nil, nil, nil, nil], [nil, nil, nil, nil],
+        ])
+    }
+
+    @Test func repeatedStableIdPrefersTheSamePlaceThenTheFirst() throws {
+        let tab = panel(SessionTerminalPanelSnapshot())
+        func saved(_ name: String, _ text: String?) -> SessionWorkspaceSnapshot {
+            var workspace = workspace(name)
+            workspace.panels = [tab]
+            workspace.panels[0].terminal?.scrollback = text
+            return workspace
+        }
+        let earlier = [saved("A", nil), saved("B", "b"), saved("C", "c")]
+        let now = [earlier[1], earlier[2], saved("New", nil)].map(withoutText)
+
+        let merged = try #require(try capture(now, departed: [earlier[0]]).merged(into: copy(earlier)))
+
+        #expect(merged.snapshot.tabManager.workspaces.map(texts) == [["b"], ["c"], ["b"]])
+    }
+
     @Test func scrollbackThatTheCopyDoesNotHaveIsSaved() throws {
         let earlier = workspace("A")
         var now = earlier
@@ -747,6 +878,19 @@ import Testing
             listeningPorts: [],
             terminal: terminal
         )
+    }
+
+    /// The workspace as an automatic save captures it.
+    private func withoutText(_ workspace: SessionWorkspaceSnapshot) -> SessionWorkspaceSnapshot {
+        var captured = workspace
+        for index in captured.panels.indices { captured.panels[index].terminal?.scrollback = nil }
+        for index in captured.dock?.panels.indices ?? 0..<0 { captured.dock?.panels[index].terminal?.scrollback = nil }
+        return captured
+    }
+
+    /// The scrollback of each tab, first those in panes, then those in the Dock.
+    private func texts(_ workspace: SessionWorkspaceSnapshot) -> [String?] {
+        (workspace.panels + (workspace.dock?.panels ?? [])).map { $0.terminal?.scrollback }
     }
 
     private func browserPanel() -> SessionPanelSnapshot {
