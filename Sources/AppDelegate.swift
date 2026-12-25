@@ -4865,7 +4865,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         restorableAgentIndex: RestorableAgentSessionIndex? = nil,
         surfaceResumeBindingIndex: SurfaceResumeBindingIndex? = nil,
         savedGroups: SavedWorkspaceGroupCaptureSource? = nil, // Fork
-        onWritten: (@Sendable (AppSessionSnapshot?) -> Void)? = nil // Fork: called only when this returns true.
+        onWritten: (@Sendable (Bool) -> Void)? = nil // Fork: called only when this returns true.
     ) -> Bool {
         if Self.shouldSkipSessionSaveDuringStartupTransition(
             isStartupSessionRestorePending: !didAttemptStartupSessionRestore,
@@ -4935,7 +4935,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             removeWhenEmpty: false,
             persistedGeometryData: persistedGeometryData,
             synchronously: writeSynchronously,
-            onWritten: onWritten.map { onWritten in { onWritten($0 ? snapshot : nil) } } // Fork
+            onWritten: onWritten // Fork
         )
         // Fork: after the session, so that saved groups never delay it.
         savedWorkspaceGroupController.saver.sessionWasCaptured(
@@ -5046,22 +5046,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     }
 
     /// Fork: saves the session without scrollback and waits for the write.
-    ///
-    /// - Returns: What was written, or `nil` if nothing was. Nothing is while the app
-    ///   is starting or quitting, or while the overwrite guard holds saves back.
-    func persistSessionForSavedGroups() async -> AppSessionSnapshot? {
-        guard !isTerminatingApp else { return nil }
+    /// Nothing is written while the app is starting or quitting, or while the
+    /// overwrite guard holds saves back.
+    func persistSessionForSavedGroups() async {
+        guard !isTerminatingApp else { return }
         let resumeIndexes = ProcessDetectedResumeIndexes.cached(
             restorableAgentIndex: SharedLiveAgentIndex.shared.index ?? .empty
         )
-        return await withCheckedContinuation { continuation in
+        await withCheckedContinuation { continuation in
             let isQueued = saveSessionSnapshot(
                 includeScrollback: false,
                 restorableAgentIndex: resumeIndexes.restorableAgentIndex,
                 surfaceResumeBindingIndex: resumeIndexes.surfaceResumeBindingIndex,
-                onWritten: { continuation.resume(returning: $0) }
+                onWritten: { _ in continuation.resume() }
             )
-            if !isQueued { continuation.resume(returning: nil) }
+            if !isQueued { continuation.resume() }
         }
     }
 

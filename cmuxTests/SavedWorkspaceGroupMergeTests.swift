@@ -210,6 +210,95 @@ import Testing
 
         #expect(change.isSaved(merged))
         #expect(merged.savedAt == capturedAt)
+        #expect(capture.digest() != self.capture([a, b]).digest())
+    }
+
+    /// The digest decides whether a capture is compared with its copy at all. A
+    /// change that it misses is never saved, and one that the comparison ignores
+    /// would only cost time.
+    @Test func digestChangesExactlyWhenTheComparisonCanSeeAChange() throws {
+        let sleepingTab = SavedWorkspaceGroupTab(workspaceStableId: UUID(), isInDock: false, panelId: UUID())
+        let extra = workspace("C")
+        let otherAgent = agent("other")
+        let changes: [(name: String, apply: (inout SavedWorkspaceGroupCapture) -> Void)] = [
+            ("workspace added", { $0.workspaces.append(extra) }),
+            ("workspace closed", { $0.departedStableIds = [$0.workspaces.removeLast().stableId!] }),
+            ("workspace replaced", { $0.workspaces[1] = extra }),
+            ("workspace name", { $0.workspaces[0].customTitle = "Renamed" }),
+            ("workspace description", { $0.workspaces[0].customDescription = "changed" }),
+            ("workspace color", { $0.workspaces[0].customColor = "#112233" }),
+            ("workspace pin", { $0.workspaces[0].isPinned = true }),
+            ("folder", { $0.workspaces[0].currentDirectory = "/tmp/other" }),
+            ("focused tab", { $0.workspaces[0].focusedPanelId = $0.workspaces[0].panels[1].id }),
+            ("layout", { $0.workspaces[0].layout = self.layout($0.workspaces[0].panels.reversed()) }),
+            ("tab closed", { $0.workspaces[0].panels.removeLast() }),
+            ("tab name", { $0.workspaces[0].panels[0].customTitle = "Renamed" }),
+            ("new tab id", { $0.workspaces[0].panels[0].id = UUID() }),
+            ("page", { $0.workspaces[0].panels[1].browser?.urlString = "http://127.0.0.1:9/other" }),
+            ("other agent", { $0.workspaces[0].panels[0].terminal?.agent = otherAgent }),
+            ("agent ended", { $0.workspaces[0].panels[0].terminal = SessionTerminalPanelSnapshot() }),
+            ("agent asleep", { $0.workspaces[0].panels[0].terminal?.hibernation = nil }),
+            ("resume command", { $0.workspaces[0].panels[0].terminal?.resumeBinding?.command = "ssh other" }),
+            ("managed command", { $0.workspaces[0].panels[0].terminal?.managedAgentResumeBinding = nil }),
+            ("viewer", { $0.workspaces[0].panels[0].terminal?.claudeBackgroundViewer = nil }),
+            ("Dock tab closed", { $0.workspaces[0].dock?.panels = [] }),
+            ("Dock agent", { $0.workspaces[0].dock?.panels[0].terminal?.agent = otherAgent }),
+            ("header", { $0.headerStableId = $0.workspaces[1].stableId }),
+            ("header by its workspace id", { $0.group.anchorWorkspaceId = $0.workspaces[1].workspaceId }),
+            ("tab limit", { $0.exceedsTabLimit = true }),
+        ]
+        let output: [(name: String, apply: (inout SavedWorkspaceGroupCapture) -> Void)] = [
+            ("date", { $0.capturedAt += 8 }),
+            ("selection", { $0.selectedStableId = $0.workspaces[1].stableId }),
+            ("window frame", { $0.shell.frame = nil }),
+            ("title", { $0.workspaces[0].processTitle = "make" }),
+            ("tab title", { $0.workspaces[0].panels[0].title = "make" }),
+            ("status", {
+                $0.workspaces[0].statusEntries = [
+                    SessionStatusEntrySnapshot(key: "build", value: "42%", icon: nil, color: nil, timestamp: 1),
+                ]
+            }),
+            ("log", {
+                $0.workspaces[0].logEntries = [
+                    SessionLogEntrySnapshot(message: "ok", level: "info", source: nil, timestamp: 1),
+                ]
+            }),
+            ("progress", { $0.workspaces[0].progress = SessionProgressSnapshot(value: 0.5, label: nil) }),
+            ("notification", { $0.workspaces[0].panels[0].hasUnreadIndicator = true }),
+            ("text", { $0.workspaces[0].panels[0].terminal?.scrollback = "new output" }),
+            ("branch", { $0.workspaces[0].gitBranch = SessionGitBranchSnapshot(branch: "main", isDirty: true) }),
+            ("agent report", { $0.workspaces[0].panels[0].terminal?.managedAgentResumeBinding?.updatedAt = 99 }),
+            ("Dock tab title", { $0.workspaces[0].dock?.panels[0].title = "make" }),
+        ]
+        var a = workspace("A", terminals: [agentTerminal()])
+        a.panels.append(browserPanel())
+        a.layout = layout(a.panels)
+        a.dock = dock([panel(agentTerminal())])
+        let workspaces = [a, workspace("B")]
+        let base = capture(workspaces)
+        let copy = copy(workspaces)
+        let digest = try #require(base.digest())
+        #expect(try base.merged(into: copy) == nil)
+
+        for change in changes {
+            var changed = base
+            change.apply(&changed)
+            // Past a limit it throws, which must not be taken for an unchanged group either.
+            let isUnchanged = try? changed.merged(into: copy) == nil
+            #expect(isUnchanged != true, "\(change.name) must be a change")
+            #expect(changed.digest() != digest, "\(change.name) must change the digest")
+        }
+        for change in output {
+            var changed = base
+            change.apply(&changed)
+            #expect(try changed.merged(into: copy) == nil, "\(change.name) must not be a change")
+            #expect(changed.digest() == digest, "\(change.name) must not change the digest")
+        }
+
+        // These say what the merge takes from the copy.
+        #expect(capture(workspaces, hasFreshAgents: false).digest() != digest)
+        #expect(capture(workspaces, departed: [extra]).digest() != digest)
+        #expect(capture(workspaces, notRunning: [sleepingTab]).digest() != digest)
     }
 
     /// "Not saved" describes the open group, so a copy never says it.
@@ -590,6 +679,7 @@ import Testing
         // The index counted a workspace before it that cannot be saved.
         var remapped = capture([a, b])
         remapped.group = group(anchor: b, at: 2)
+        #expect(remapped.digest() != capture([a, b]).digest())
 
         let found = try savedGroup(#require(try remapped.merged(into: copy([a, c]))))
 

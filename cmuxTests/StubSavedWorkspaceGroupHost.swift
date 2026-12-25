@@ -62,9 +62,8 @@ final class StubSavedWorkspaceGroupHost: SavedWorkspaceGroupHosting {
         )
     }
 
-    func persistSession(keepingScrollbackOf workspaces: [Workspace]) async -> AppSessionSnapshot? {
+    func persistSession(keepingScrollbackOf workspaces: [Workspace]) async {
         persistCount += 1
-        return nil
     }
 
     func liveManagers() -> [TabManager] {

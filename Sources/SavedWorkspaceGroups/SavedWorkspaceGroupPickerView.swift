@@ -87,7 +87,7 @@ struct SavedWorkspaceGroupPickerView: View {
         } else if hasLoaded {
             message(String(
                 localized: "savedWorkspaceGroups.picker.empty",
-                defaultValue: "No saved groups. To save one, right-click a group in the sidebar and choose Close and Save Group."
+                defaultValue: "No saved groups. To save one, right-click a group in the sidebar and choose Save Group."
             ))
         } else {
             Color.clear

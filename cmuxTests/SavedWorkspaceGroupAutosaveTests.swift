@@ -632,7 +632,10 @@ final class SavedWorkspaceGroupAutosaveTests {
         try handle.close()
         try FileManager.default.setAttributes([.modificationDate: modified], ofItemAtPath: file(id).path)
 
+        // An agent at work changes these all the time.
         capture.capturedAt += 8
+        capture.workspaces[0].processTitle = "Working"
+        capture.workspaces[0].panels[0].title = "Working"
         #expect(describe(await queue.save(capture).value) == first)
 
         // Any difference is compared with the copy again, and so is any other file.

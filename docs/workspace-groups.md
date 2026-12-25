@@ -96,7 +96,9 @@ A group can come back in an older version than its copy. It then counts as not s
 - a group from another session file or install, with `cmux restore-session --from`, if the group has a copy or is already open;
 - a group in a window from Recently Closed, if the group has a copy or is already open.
 
-Choose Save Group to replace the copy with the open group.
+Choose Save Group to replace the copy with the open group. Close and Save Group replaces it too.
+
+To get at the copy instead, close the group's window or ungroup it, and then open the group from the [list of saved groups](#opening-a-saved-group). While the older version is open, choosing the group in the list only switches to it.
 
 ### Closing a saved group
 

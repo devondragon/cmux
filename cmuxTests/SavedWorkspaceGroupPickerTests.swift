@@ -66,17 +66,7 @@ private final class StubSavedWorkspaceGroupPickerHost: SavedWorkspaceGroupHostin
         )
     }
 
-    func persistSession(keepingScrollbackOf workspaces: [Workspace]) async -> AppSessionSnapshot? {
-        AppSessionSnapshot(
-            version: SessionSnapshotSchema.currentVersion,
-            createdAt: 1,
-            windows: managers.map { manager in
-                var window = windowShell(for: manager, keepingFrame: false)
-                window.tabManager = manager.sessionSnapshot(includeScrollback: false)
-                return window
-            }
-        )
-    }
+    func persistSession(keepingScrollbackOf workspaces: [Workspace]) async {}
 
     func liveManagers() -> [TabManager] {
         listCount += 1

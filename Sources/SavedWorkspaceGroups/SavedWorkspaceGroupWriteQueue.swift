@@ -76,9 +76,15 @@ final class SavedWorkspaceGroupWriteQueue {
     }
 
     /// Sets the date the picker shows. Does nothing if the copy is gone or unreadable.
+    ///
+    /// - Parameter earlierSave: A save of the group that already gives the copy
+    ///   its closing date, if there is one. The date is set only if that wrote nothing.
     @discardableResult
-    func markClosed(_ id: UUID, at date: Date) -> Task<Void, Never> {
+    func markClosed(
+        _ id: UUID, at date: Date, unlessWrittenBy earlierSave: Task<Outcome, Never>? = nil
+    ) -> Task<Void, Never> {
         add(for: id) { [self] in
+            if case .success(.some) = await earlierSave?.value { return }
             lastApplied[id] = nil
             do {
                 let result = try await store.update(id: id) { saved in

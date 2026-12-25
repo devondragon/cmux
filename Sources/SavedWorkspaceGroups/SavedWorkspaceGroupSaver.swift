@@ -38,6 +38,11 @@ final class SavedWorkspaceGroupSaver {
     @ObservationIgnored var didStopAgents: @MainActor ([SavedWorkspaceGroupStoppedAgent], UUID) -> Void = { _, _ in }
     /// The closed windows whose groups are still being written.
     @ObservationIgnored var closingWindows: [UUID: SavedWorkspaceGroupClosingWindow] = [:]
+    /// The saves of groups whose window is closing, until ``noteOpenGroups()``
+    /// finds the window gone. They give the copies their closing date.
+    @ObservationIgnored var windowCloseSaves: [
+        UUID: (window: ObjectIdentifier, save: Task<SavedWorkspaceGroupWriteQueue.Outcome, Never>)
+    ] = [:]
     /// The groups in progress that ended since their action began.
     @ObservationIgnored private var endedInProgress: Set<UUID> = []
     /// Whether saved workspaces are being put in place right now.
@@ -88,8 +93,11 @@ final class SavedWorkspaceGroupSaver {
         )
         endedInProgress.formUnion(ended.intersection(groupsInProgress))
         for id in ended.subtracting(groupsInProgress) {
-            queue.markClosed(id, at: Date())
+            queue.markClosed(id, at: Date(), unlessWrittenBy: windowCloseSaves[id]?.save)
         }
+        // If the group opens again, the next time it ends is another one.
+        let openWindows = Set(managers.map(ObjectIdentifier.init))
+        windowCloseSaves = windowCloseSaves.filter { !ended.contains($0.key) && openWindows.contains($0.value.window) }
     }
 
     /// Ends the action on these groups, and marks those that ended during it as closed now.

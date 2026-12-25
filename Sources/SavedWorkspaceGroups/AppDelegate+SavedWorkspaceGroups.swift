@@ -69,9 +69,8 @@ extension AppDelegate: SavedWorkspaceGroupHosting {
         )
     }
 
-    func persistSession(keepingScrollbackOf workspaces: [Workspace]) async -> AppSessionSnapshot? {
+    func persistSession(keepingScrollbackOf workspaces: [Workspace]) async {
         // Without a coordinator this launch keeps no checkpoints at all.
-        var keepsScrollback = true
         if let coordinator = sessionScrollbackCheckpointCoordinator, let store = sessionScrollbackCheckpointStore() {
             // A checkpoint planned before these workspaces opened deletes the files of
             // every panel it does not know. It takes a few main-queue turns.
@@ -80,12 +79,11 @@ extension AppDelegate: SavedWorkspaceGroupHosting {
                     DispatchQueue.main.async { continuation.resume() }
                 }
             }
-            keepsScrollback = await SavedWorkspaceGroupScrollbackCheckpoint(
+            await SavedWorkspaceGroupScrollbackCheckpoint(
                 store: store, queue: sessionScrollbackCheckpointQueue
             ).write(workspaces)
         }
-        let session = await persistSessionForSavedGroups()
-        return keepsScrollback ? session : nil
+        await persistSessionForSavedGroups()
     }
 
     func liveManagers() -> [TabManager] {

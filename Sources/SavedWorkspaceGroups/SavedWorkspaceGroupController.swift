@@ -110,7 +110,7 @@ final class SavedWorkspaceGroupController {
         agentsStopped(result.stoppedAgents, in: groupId)
         // If this write fails, the next launch brings the group back and it
         // still has its saved copy, which opening handles.
-        _ = await host.persistSession(keepingScrollbackOf: [])
+        await host.persistSession(keepingScrollbackOf: [])
         return result
     }
 

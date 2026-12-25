@@ -64,18 +64,8 @@ private final class StubSavedWorkspaceGroupSocketHost: SavedWorkspaceGroupHostin
         )
     }
 
-    func persistSession(keepingScrollbackOf workspaces: [Workspace]) async -> AppSessionSnapshot? {
-        let session = AppSessionSnapshot(
-            version: SessionSnapshotSchema.currentVersion,
-            createdAt: 1,
-            windows: managers.map { manager in
-                var window = windowShell(for: manager, keepingFrame: false)
-                window.tabManager = manager.sessionSnapshot(includeScrollback: false)
-                return window
-            }
-        )
+    func persistSession(keepingScrollbackOf workspaces: [Workspace]) async {
         await whilePersisting?()
-        return session
     }
 
     func liveManagers() -> [TabManager] { managers }

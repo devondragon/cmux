@@ -58,7 +58,7 @@ struct SavedWorkspaceGroupOpenOperation {
         // Until the next save with scrollback, the text that just came back is only in
         // the copy. The session brings the group back after a crash, so it needs it too.
         let newWorkspaces = host.liveManagers().flatMap(\.tabs).filter { !earlierWorkspaceIds.contains($0.id) }
-        _ = await host.persistSession(keepingScrollbackOf: newWorkspaces)
+        await host.persistSession(keepingScrollbackOf: newWorkspaces)
         let missing = plans.map { plan in
             (plan.copy, opened.missingIndices(of: plan.copy).filter { !plan.skippedIndices.contains($0) })
         }

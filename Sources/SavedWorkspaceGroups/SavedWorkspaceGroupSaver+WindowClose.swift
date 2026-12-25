@@ -71,9 +71,10 @@ extension SavedWorkspaceGroupSaver {
         closingWindows[closingId] = closing
         for capture in captures {
             // If the copy was deleted meanwhile, nothing is written, and history gets the group.
-            queue.save(capture, onlyIfSaved: true) { [weak self] outcome in
+            let save = queue.save(capture, onlyIfSaved: true) { [weak self] outcome in
                 self?.finishedWriting(capture, outcome: outcome, closingId: closingId, agentIndex: agentIndex)
             }
+            windowCloseSaves[capture.group.id] = (ObjectIdentifier(manager), save)
         }
     }
 

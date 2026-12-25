@@ -656489,55 +656489,55 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No saved groups. To save one, right-click a group in the sidebar and choose Close and Save Group."
+            "value": "No saved groups. To save one, right-click a group in the sidebar and choose Save Group."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Keine gespeicherten Gruppen. Um eine zu speichern, klicken Sie in der Seitenleiste mit der rechten Maustaste auf eine Gruppe und wählen Sie „Gruppe schließen und speichern“."
+            "value": "Keine gespeicherten Gruppen. Um eine zu speichern, klicken Sie in der Seitenleiste mit der rechten Maustaste auf eine Gruppe und wählen Sie „Gruppe speichern“."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Aucun groupe enregistré. Pour en enregistrer un, cliquez avec le bouton droit sur un groupe dans la barre latérale et choisissez « Fermer et enregistrer le groupe »."
+            "value": "Aucun groupe enregistré. Pour en enregistrer un, cliquez avec le bouton droit sur un groupe dans la barre latérale et choisissez « Enregistrer le groupe »."
           }
         },
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "لا توجد مجموعات محفوظة. لحفظ مجموعة، انقر عليها بزر الفأرة الأيمن في الشريط الجانبي واختر «إغلاق المجموعة وحفظها»."
+            "value": "لا توجد مجموعات محفوظة. لحفظ مجموعة، انقر عليها بزر الفأرة الأيمن في الشريط الجانبي واختر «حفظ المجموعة»."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "No hay grupos guardados. Para guardar uno, haz clic con el botón derecho en un grupo de la barra lateral y elige «Cerrar y guardar grupo»."
+            "value": "No hay grupos guardados. Para guardar uno, haz clic con el botón derecho en un grupo de la barra lateral y elige «Guardar grupo»."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "沒有已儲存的群組。若要儲存群組，請在側邊欄中按右鍵點選群組，然後選擇「關閉並儲存群組」。"
+            "value": "沒有已儲存的群組。若要儲存群組，請在側邊欄中按右鍵點選群組，然後選擇「儲存群組」。"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "没有已保存的分组。若要保存分组，请在侧边栏中右键点按分组，然后选择“关闭并保存分组”。"
+            "value": "没有已保存的分组。若要保存分组，请在侧边栏中右键点按分组，然后选择“保存分组”。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "저장된 그룹이 없습니다. 그룹을 저장하려면 사이드바에서 그룹을 오른쪽 클릭하고 “그룹 닫고 저장”을 선택하세요."
+            "value": "저장된 그룹이 없습니다. 그룹을 저장하려면 사이드바에서 그룹을 오른쪽 클릭하고 “그룹 저장”을 선택하세요."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "保存したグループはありません。保存するには、サイドバーでグループを右クリックして「グループを閉じて保存」を選択してください。"
+            "value": "保存したグループはありません。保存するには、サイドバーでグループを右クリックして「グループを保存」を選択してください。"
           }
         }
       }

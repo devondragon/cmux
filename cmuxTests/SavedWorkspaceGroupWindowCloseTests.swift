@@ -84,6 +84,59 @@ final class SavedWorkspaceGroupWindowCloseTests {
         #expect(entry.frame?.width == StubSavedWorkspaceGroupHost.frame.width)
     }
 
+    /// The session is saved right after the close, and the groups are gone then.
+    @Test func closedWindowIsWrittenOnlyOnce() async throws {
+        let (manager, id) = try await makeSavedGroup(["A"])
+        let writes = countWrites()
+        let start = Date()
+
+        close(manager)
+        saver.noteOpenGroups()
+        await finish()
+
+        #expect(writes.ids == [id])
+        #expect(try await store.load(id: id).savedAt >= start.addingTimeInterval(-1))
+    }
+
+    @Test func groupGetsItsClosingDateIfTheClosesWriteFails() async throws {
+        let (manager, id) = try await makeSavedGroup(["A"])
+        try workspace("A", in: manager).setCustomTitle("Renamed")
+        let writes = countWrites()
+        // The first shell was that of the saved copy.
+        host.failingSave = 2
+
+        close(manager)
+        saver.noteOpenGroups()
+        await finish()
+
+        #expect(writes.ids == [id])
+        #expect(try await names(id) == ["A"])
+        #expect(try await store.load(id: id).savedAt.timeIntervalSinceNow > -60)
+        #expect(try #require(try onlyEntry()).tabManager.workspaces.count == 2)
+    }
+
+    /// The write of the close belongs to that close only.
+    @Test(arguments: [false, true])
+    func groupThatOpensAgainGetsItsNextClosingDate(isNotedMeanwhile: Bool) async throws {
+        let (manager, id) = try await makeSavedGroup(["A"])
+        let other = makeWindow()
+        // This version ignores the copy, so the group does not end with the first window.
+        other.workspaceGroups = manager.workspaceGroups
+        other.workspaceGroups[0].ignoresSavedCopy = true
+        close(manager)
+        if isNotedMeanwhile { saver.noteOpenGroups() }
+        await finish()
+        other.workspaceGroups[0].ignoresSavedCopy = false
+        saver.noteOpenGroups()
+        try await changeCopy(id) { $0.savedAt = Date(timeIntervalSince1970: 0) }
+
+        other.workspaceGroups = []
+        saver.noteOpenGroups()
+        await finish()
+
+        #expect(try await store.load(id: id).savedAt.timeIntervalSinceNow > -60)
+    }
+
     @Test func entryKeepsTheSelectedWorkspaceAndOtherGroups() async throws {
         let manager = makeWindow()
         _ = try await addSavedGroup(["A"], to: manager)
@@ -1163,6 +1216,22 @@ final class SavedWorkspaceGroupWindowCloseTests {
             includeScrollback: includeScrollback, restorableAgentIndex: agentIndex
         )
         return window
+    }
+
+    @MainActor
+    private final class Writes {
+        var ids: [UUID] = []
+    }
+
+    /// The groups whose copies are written from here on, once for each write.
+    private func countWrites() -> Writes {
+        let writes = Writes()
+        let didWrite = saver.queue.didWrite
+        saver.queue.didWrite = {
+            writes.ids.append($0)
+            didWrite($0)
+        }
+        return writes
     }
 
     /// What the only closed window left, which can be nothing.
