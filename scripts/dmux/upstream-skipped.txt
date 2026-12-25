@@ -15,7 +15,7 @@ dd734b060b6c # fix(cloud): use stable daemon error categories (#18673)
 b441f422e639 # Fix Cloud focus convergence on middle-click (#16513)
 b98b07d7001f # fix(cloud): stop saying command buffer images are unsupported (#21934)
 8ba0ef61c210 # fix(cloud): avoid reentrant sidebar presence layout (#71591)
-29888bf983e3 # Fix Cloud browser sidebar navigation and same-machine dragging (#20957)
+29888bf983e3 # Fix Cloud browser sidebar navigation and same-machine dragging (#20957). Its test corrections and title-refresh fix were taken by hand.
 0656224c0cfa # fix(cloud): run the link client in its own process group (#22017)
 c6e2029ea608 # Cloud: fix classic Freestyle VM failures (list hang, exec/pause/push timeouts, 429s, resume by name, reconnect) (#59849)
 701e7671a8ca # Cloud: close workspace terminal views without killing the process (#15851)

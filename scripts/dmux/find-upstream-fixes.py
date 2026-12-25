@@ -27,6 +27,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -142,9 +143,14 @@ def try_cherry_picks(repo: Path, base: str, candidates: list[Candidate], jobs: i
     try:
         for worktree in worktrees:  # one at a time: adding a worktree locks the repository
             git(repo, "worktree", "add", "--quiet", "--detach", str(worktree), base)
+        shares = [candidates[number::len(worktrees)] for number in range(len(worktrees))]
+        stop = threading.Event()  # so Ctrl+C does not wait for every remaining candidate
         with ThreadPoolExecutor(len(worktrees)) as pool:
-            shares = [candidates[number::len(worktrees)] for number in range(len(worktrees))]
-            list(pool.map(try_in_worktree, worktrees, shares))
+            try:
+                list(pool.map(try_in_worktree, worktrees, shares, [stop] * len(worktrees)))
+            except BaseException:
+                stop.set()
+                raise
     finally:
         for worktree in worktrees:
             if not worktree.exists():
@@ -156,8 +162,10 @@ def try_cherry_picks(repo: Path, base: str, candidates: list[Candidate], jobs: i
         shutil.rmtree(parent, ignore_errors=True)
 
 
-def try_in_worktree(worktree: Path, candidates: list[Candidate]) -> None:
+def try_in_worktree(worktree: Path, candidates: list[Candidate], stop: threading.Event) -> None:
     for candidate in candidates:
+        if stop.is_set():
+            return
         result = git(worktree, "cherry-pick", "--no-commit", candidate.sha, check=False)
         if result.returncode != 0:
             candidate.status = "conflict"
