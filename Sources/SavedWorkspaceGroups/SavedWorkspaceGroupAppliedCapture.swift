@@ -12,7 +12,7 @@ struct SavedWorkspaceGroupAppliedCapture: Sendable {
     /// the file changes it.
     let revision: SavedWorkspaceGroupRevision?
     /// Why the capture cannot be saved over this version of the file: it is past
-    /// a limit, or this build cannot read the file. `nil` if the copy now has
+    /// a limit, or this build cannot decode the file. `nil` if the copy now has
     /// what was captured.
     let failure: SavedWorkspaceGroupError?
 }

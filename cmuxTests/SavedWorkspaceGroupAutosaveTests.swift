@@ -792,6 +792,30 @@ final class SavedWorkspaceGroupAutosaveTests {
         #expect(describe(await queue.save(automatic).value) == "nothing")
     }
 
+    /// The mode changes neither the date, the size nor the number of the file.
+    @Test func failedReadIsRetried() async throws {
+        let (manager, id) = try await makeSavedGroup(["A"])
+        let saver = makeSaver()
+        manager.tabs[1].setCustomTitle("Renamed")
+        let before = bytes(id)
+        let revision = await store.revision(of: id)
+        var requested = try groupCapture(id)
+        requested.hasScrollback = true
+        try setMode(0o000, of: id)
+        defer { try? setMode(0o600, of: id) }
+
+        await capture(with: saver)
+        #expect(describe(await saver.queue.save(requested).value) == "storage(readFailed)")
+        await capture(with: saver)
+        #expect(await store.revision(of: id) == revision)
+        try setMode(0o600, of: id)
+        #expect(bytes(id) == before)
+        #expect(saver.presence.writtenSinceLaunch.isEmpty)
+
+        await capture(with: saver)
+        #expect(try await names(id) == ["Renamed"])
+    }
+
     /// The same capture is skipped only if it has no scrollback.
     @Test func captureWithScrollbackIsWrittenAgain() async throws {
         let (_, id) = try await makeSavedGroup(["A"])
@@ -849,13 +873,13 @@ final class SavedWorkspaceGroupAutosaveTests {
 
     // MARK: The app's side
 
-    @Test(.exclusiveAppContext, .timeLimit(.minutes(2)))
+    @Test(.exclusiveAppContext, .besideManyOtherWindows, .timeLimit(.minutes(2)))
     func appPassesItsCapturesAndRestoresToTheSaver() async throws {
         let app = try #require(AppDelegate.shared)
         let saver = app.savedWorkspaceGroupController.saver
         let windowsBefore = Set(app.mainWindowContexts.values.map(\.windowId))
         defer { closeWindows(of: app, except: windowsBefore) }
-        let windowId = app.createMainWindow(shouldActivate: false)
+        let windowId = app.createMainWindow(preferredWindowId: .ofWindowInEverySession(), shouldActivate: false)
         let manager = try #require(app.tabManagerFor(windowId: windowId))
         let members = try addWorkspaces(["A", "B"], to: manager)
         let id = try #require(manager.createWorkspaceGroup(name: "Group", childWorkspaceIds: members.map(\.id)))
@@ -919,7 +943,10 @@ final class SavedWorkspaceGroupAutosaveTests {
     }
 
     /// The saver did not write the copy, so only what the app passes to it can tell that it is newer.
-    @Test(.exclusiveAppContext, .cleansRecentlyClosed, .timeLimit(.minutes(2)), arguments: AppRoute.allCases)
+    @Test(
+        .exclusiveAppContext, .cleansRecentlyClosed, .besideManyOtherWindows, .timeLimit(.minutes(2)),
+        arguments: AppRoute.allCases
+    )
     func appFlagsTheGroupsOfOlderSessions(_ route: AppRoute) async throws {
         let app = try #require(AppDelegate.shared)
         let controller = app.savedWorkspaceGroupController
@@ -928,7 +955,9 @@ final class SavedWorkspaceGroupAutosaveTests {
         defer { closeWindows(of: app, except: windowsBefore) }
         // Closing the last window would quit the app.
         _ = app.createMainWindow(shouldActivate: false)
-        let (_, id) = try await makeSavedGroup(["A", "B"])
+        let (saved, id) = try await makeSavedGroup(["A", "B"])
+        // The window that opens gets the same id.
+        saved.windowId = .ofWindowInEverySession()
         let session = session(createdAt: Date().timeIntervalSince1970 + route.capturedAt)
         host.openManagers = []
         try await controller.store.save(try await store.load(id: id))
@@ -944,7 +973,9 @@ final class SavedWorkspaceGroupAutosaveTests {
         #expect(saver.isSaved(id, in: restored) == (route == .lastSessionAtStartup))
         if route != .lastSessionAtStartup {
             try workspace("B", in: restored).setCustomTitle("Older")
-            await capture(with: saver, session: try #require(app.sessionSnapshotForTesting()))
+            let captured = try #require(app.sessionSnapshotForTesting())
+            #expect(captured.windows.contains { $0.windowId == restored.windowId })
+            await capture(with: saver, session: captured)
             #expect(app.closeMainWindow(windowId: try #require(restored.windowId)))
             saver.noteOpenGroups()
             await finish(saver)
@@ -1012,6 +1043,10 @@ final class SavedWorkspaceGroupAutosaveTests {
         // The app restores what it imports like the previous launch.
         case .imported: saver.preparingToRestorePreviousLaunch(saver.preparingToImport(session))
         }
+    }
+
+    private func setMode(_ mode: Int, of id: UUID) throws {
+        try FileManager.default.setAttributes([.posixPermissions: mode], ofItemAtPath: file(id).path)
     }
 
     private func setFileDate(of id: UUID, to seconds: TimeInterval) throws {
@@ -1294,6 +1329,7 @@ final class SavedWorkspaceGroupAutosaveTests {
         switch outcome {
         case .success(let written): written == nil ? "nothing" : "written"
         case .failure(.storage(.unreadable)): "storage(unreadable)"
+        case .failure(.storage(.readFailed)): "storage(readFailed)"
         case .failure(.storage(.newerFormat)): "storage(newerFormat)"
         case .failure(let error): String(describing: error)
         }

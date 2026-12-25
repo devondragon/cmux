@@ -105,8 +105,9 @@ Items marked "(my call)" were not discussed with Devon.
 - Scrollback is captured on Save Group, Close and Save Group, window close and
   a normal quit.
 - A failed automatic save leaves the earlier copy, is logged, and is tried
-  again on the next autosave. There is no dialog (my call). A copy that this
-  build cannot read is read again only after the file or the group changed.
+  again on the next autosave. There is no dialog (my call). A copy that is
+  damaged or has a newer format is read again only after the file or the group
+  changed.
 - A group that grows past a limit stops updating and keeps its last copy until
   it is back within the limit (my call).
 

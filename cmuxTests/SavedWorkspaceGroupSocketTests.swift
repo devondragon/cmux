@@ -116,6 +116,26 @@ final class SavedWorkspaceGroupSocketTests {
         try? FileManager.default.removeItem(at: folder)
     }
 
+    /// The user can do the same about both.
+    @Test func failedReadIsReportedLikeADamagedCopy() {
+        let id = UUID()
+        let failed = SavedWorkspaceGroupError.storage(.readFailed(id))
+        let damaged = SavedWorkspaceGroupError.storage(.unreadable(id))
+
+        #expect(handler.saveFailure(failed) == handler.saveFailure(damaged))
+        #expect(handler.closeFailure(failed) == handler.closeFailure(damaged))
+        #expect(handler.openFailure(failed) == handler.openFailure(damaged))
+        #expect(handler.deleteFailure(failed) == handler.deleteFailure(damaged))
+        #expect(handler.listFailure(failed) == handler.listFailure(damaged))
+        #expect(SavedWorkspaceGroupMessage(saveError: failed) == SavedWorkspaceGroupMessage(saveError: damaged))
+        #expect(SavedWorkspaceGroupMessage(closeError: failed) == SavedWorkspaceGroupMessage(closeError: damaged))
+        #expect(SavedWorkspaceGroupMessage(openError: failed) == SavedWorkspaceGroupMessage(openError: damaged))
+        #expect(SavedWorkspaceGroupMessage(deleteError: failed) == SavedWorkspaceGroupMessage(deleteError: damaged))
+        #expect(
+            SavedWorkspaceGroupMessage(deleteGroupError: failed) == SavedWorkspaceGroupMessage(deleteGroupError: damaged)
+        )
+    }
+
     // MARK: Save
 
     @Test func saveKeepsTheGroupOpen() async throws {

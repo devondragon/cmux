@@ -923,7 +923,7 @@ final class SavedWorkspaceGroupWindowCloseTests {
     }
 
     /// The real notification, sent only inside this process.
-    @Test(.exclusiveAppContext, .timeLimit(.minutes(2)))
+    @Test(.exclusiveAppContext, .besideManyOtherWindows, .timeLimit(.minutes(2)))
     func announcementSavesTheGroups() async throws {
         let setup = try await AppWindows()
         defer { setup.tearDown() }
@@ -952,7 +952,7 @@ final class SavedWorkspaceGroupWindowCloseTests {
 
     /// The user closes a window while the observer waits for the writes. The
     /// window's own write is not done then, and must decide what history gets.
-    @Test(.exclusiveAppContext, .timeLimit(.minutes(2)))
+    @Test(.exclusiveAppContext, .besideManyOtherWindows, .timeLimit(.minutes(2)))
     func windowClosedDuringTheAnnouncementsWritesIsNotRecordedTwice() async throws {
         let setup = try await AppWindows()
         defer { setup.tearDown() }
@@ -1119,7 +1119,7 @@ final class SavedWorkspaceGroupWindowCloseTests {
             windowsBefore = Set(app.mainWindowContexts.values.map(\.windowId))
             recordsBefore = ClosedItemHistoryStore.shared.menuSnapshot().totalItemCount
             _ = app.createMainWindow(shouldActivate: false)
-            windowId = app.createMainWindow(shouldActivate: false)
+            windowId = app.createMainWindow(preferredWindowId: .ofWindowInEverySession(), shouldActivate: false)
             manager = try #require(app.tabManagerFor(windowId: windowId))
             member = try #require(manager.addWorkspaceIfActive(placementOverride: .end, autoWelcomeIfNeeded: false))
             member.setCustomTitle("Member")

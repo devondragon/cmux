@@ -47,7 +47,7 @@ extension SavedWorkspaceGroupSocketHandler {
             return .err(code: "too_many_tabs", message: text, data: nil)
         case .alreadyInProgress:
             return inProgress
-        case .storage(.unreadable), .storage(.newerFormat):
+        case .storage(.unreadable), .storage(.readFailed), .storage(.newerFormat):
             return storageFailure(text)
         // Saving throws neither of the first two.
         case .needsConfirmation, .changedWhileSaving,
@@ -119,7 +119,7 @@ extension SavedWorkspaceGroupSocketHandler {
             )
         case .alreadyInProgress:
             return inProgress
-        case .storage(.unreadable), .storage(.newerFormat):
+        case .storage(.unreadable), .storage(.readFailed), .storage(.newerFormat):
             return storageFailure(String(
                 localized: "socket.savedWorkspaceGroups.earlierCopy",
                 defaultValue: "An earlier saved copy of this group can't be read, so nothing was closed. Delete that saved copy, then try again."
@@ -148,7 +148,7 @@ extension SavedWorkspaceGroupSocketHandler {
                 ),
                 data: nil
             )
-        case .storage(.unreadable), .storage(.newerFormat):
+        case .storage(.unreadable), .storage(.readFailed), .storage(.newerFormat):
             return storageFailure(String(
                 localized: "socket.savedWorkspaceGroups.unreadable",
                 defaultValue: "The saved group can't be read. It may be damaged, or saved by a newer version of the app. It is still saved."

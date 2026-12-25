@@ -35,7 +35,7 @@ extension SavedWorkspaceGroupMessage {
                 localized: "savedWorkspaceGroups.save.error.tooManyTabs",
                 defaultValue: "A workspace in a saved group can't have more than \(limit) tabs, and one in this group does. Close some of its tabs or move them to another workspace, then try again."
             )
-        case .storage(.unreadable), .storage(.newerFormat):
+        case .storage(.unreadable), .storage(.readFailed), .storage(.newerFormat):
             text = String(
                 localized: "savedWorkspaceGroups.save.error.earlierCopy",
                 defaultValue: "An earlier saved copy of this group can't be read. Choose File > Open Saved Workspace Group, delete the copy that can't be read, then try again."
@@ -85,7 +85,7 @@ extension SavedWorkspaceGroupMessage {
                 localized: "savedWorkspaceGroups.close.error.changed",
                 defaultValue: "The group kept changing while it was being saved, so nothing was closed. Try again."
             )
-        case .storage(.unreadable), .storage(.newerFormat):
+        case .storage(.unreadable), .storage(.readFailed), .storage(.newerFormat):
             text = String(
                 localized: "savedWorkspaceGroups.close.error.earlierCopy",
                 defaultValue: "An earlier saved copy of this group can't be read, so nothing was closed. Choose File > Open Saved Workspace Group, delete the copy that can't be read, then try again."
@@ -117,7 +117,7 @@ extension SavedWorkspaceGroupMessage {
                 localized: "savedWorkspaceGroups.open.error.notFound",
                 defaultValue: "A group you chose is no longer saved. Choose from the updated list."
             )
-        case .storage(.unreadable), .storage(.newerFormat):
+        case .storage(.unreadable), .storage(.readFailed), .storage(.newerFormat):
             text = String(
                 localized: "savedWorkspaceGroups.open.error.unreadable",
                 defaultValue: "A group you chose can't be read. It may be damaged, or saved by a newer version of the app. It is still saved."

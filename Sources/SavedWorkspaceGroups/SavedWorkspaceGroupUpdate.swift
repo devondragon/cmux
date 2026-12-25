@@ -47,9 +47,9 @@ struct SavedWorkspaceGroupUpdate: Sendable {
             let failure = SavedWorkspaceGroupError.storage(error)
             switch error {
             case .unreadable, .newerFormat:
-                // The same file would fail again, so it is not read until it or the capture changes.
+                // The same contents would fail again, so they are not read until they or the capture change.
                 return Finished(outcome: .failure(failure), applied: applied(at: revision, failure: failure))
-            default:
+            case .notFound, .readFailed, .changed, .writeFailed, .listFailed:
                 return Finished(outcome: .failure(failure), applied: nil)
             }
         } catch let error as SavedWorkspaceGroupError {

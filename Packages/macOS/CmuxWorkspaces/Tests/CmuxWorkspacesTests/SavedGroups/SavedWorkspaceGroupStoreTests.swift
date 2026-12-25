@@ -328,6 +328,29 @@ struct SavedWorkspaceGroupStoreTests {
         #expect(try Data(contentsOf: fileURL(id)) == bytes)
     }
 
+    @Test func fileThatCannotBeOpenedIsNotReplaced() async throws {
+        let saved = group()
+        try await store.save(saved)
+        let file = fileURL(saved.id)
+        let bytes = try Data(contentsOf: file)
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: file.path)
+
+        #expect(try await store.list().map(\.isReadable) == [false])
+        await #expect(throws: SavedWorkspaceGroupStoreError.readFailed(saved.id)) {
+            try await store.load(id: saved.id)
+        }
+        await #expect(throws: SavedWorkspaceGroupStoreError.readFailed(saved.id)) {
+            try await store.save(saved)
+        }
+        await #expect(throws: SavedWorkspaceGroupStoreError.readFailed(saved.id)) {
+            _ = try await store.update(id: saved.id) { _ in saved }
+        }
+
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+        #expect(try Data(contentsOf: file) == bytes)
+        #expect(try await store.load(id: saved.id).snapshot == saved.snapshot)
+    }
+
     @Test func savingOverADamagedFileThrowsAndKeepsIt() async throws {
         let id = UUID()
         let bytes = try writeRaw("not json", id: id)

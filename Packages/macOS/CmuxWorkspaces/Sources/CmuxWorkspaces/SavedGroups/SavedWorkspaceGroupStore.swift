@@ -93,6 +93,7 @@ public actor SavedWorkspaceGroupStore<Snapshot: SavedWorkspaceGroupContents> {
     /// - Parameter id: The group's id.
     /// - Returns: The saved group.
     /// - Throws: ``SavedWorkspaceGroupStoreError/notFound(_:)``,
+    ///   ``SavedWorkspaceGroupStoreError/readFailed(_:)``,
     ///   ``SavedWorkspaceGroupStoreError/unreadable(_:)`` or
     ///   ``SavedWorkspaceGroupStoreError/newerFormat(_:)``.
     public func load(id: UUID) throws -> SavedWorkspaceGroup<Snapshot> {
@@ -102,7 +103,7 @@ public actor SavedWorkspaceGroupStore<Snapshot: SavedWorkspaceGroupContents> {
         } catch CocoaError.fileReadNoSuchFile {
             throw SavedWorkspaceGroupStoreError.notFound(id)
         } catch {
-            throw SavedWorkspaceGroupStoreError.unreadable(id)
+            throw SavedWorkspaceGroupStoreError.readFailed(id)
         }
 
         let group: SavedWorkspaceGroup<Snapshot>
@@ -138,7 +139,8 @@ public actor SavedWorkspaceGroupStore<Snapshot: SavedWorkspaceGroupContents> {
     /// Temporary files left by an interrupted save are removed first.
     ///
     /// - Parameter group: The group to write.
-    /// - Throws: ``SavedWorkspaceGroupStoreError/unreadable(_:)`` or
+    /// - Throws: ``SavedWorkspaceGroupStoreError/unreadable(_:)``,
+    ///   ``SavedWorkspaceGroupStoreError/readFailed(_:)`` or
     ///   ``SavedWorkspaceGroupStoreError/newerFormat(_:)`` when a file this
     ///   build cannot read is already there, and
     ///   ``SavedWorkspaceGroupStoreError/writeFailed(_:)`` when the write fails.
@@ -172,7 +174,8 @@ public actor SavedWorkspaceGroupStore<Snapshot: SavedWorkspaceGroupContents> {
     ///     file as it is. An error it throws also leaves the file as it is.
     /// - Returns: The group that was written, or `nil` if none was, and the
     ///   version of the file afterwards, or `nil` if there is no file.
-    /// - Throws: ``SavedWorkspaceGroupStoreError/unreadable(_:)`` or
+    /// - Throws: ``SavedWorkspaceGroupStoreError/unreadable(_:)``,
+    ///   ``SavedWorkspaceGroupStoreError/readFailed(_:)`` or
     ///   ``SavedWorkspaceGroupStoreError/newerFormat(_:)`` when this build
     ///   cannot read the file, ``SavedWorkspaceGroupStoreError/writeFailed(_:)``
     ///   when the write fails, and whatever `change` throws.
