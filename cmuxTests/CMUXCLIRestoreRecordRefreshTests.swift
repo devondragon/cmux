@@ -19,6 +19,9 @@ struct CMUXCLIRestoreRecordRefreshTests {
         case refreshedSameSession
         /// The surface now names a different session: never launch either one.
         case differentSession
+        /// Fork: the saved directory was deleted, as a Claude worktree is
+        /// before its saved group is reopened. The launch directory still exists.
+        case savedDirectoryDeleted
     }
 
     @Test("Every workspace's agent restores when background records refresh during admission")
@@ -31,6 +34,12 @@ struct CMUXCLIRestoreRecordRefreshTests {
     @Test("A record that now names another session still refuses to launch")
     func differentSessionStillRefuses() throws {
         #expect(try exerciseRestore(.differentSession) == false)
+    }
+
+    // Fork: saved workspace groups never expire, so this is common there.
+    @Test("An agent whose saved directory is gone restores in its launch directory")
+    func deletedSavedDirectoryFallsBackToLaunchDirectory() throws {
+        #expect(try exerciseRestore(.savedDirectoryDeleted))
     }
 
     /// Runs one surface's `cmux restore --surface <id> codex <session>`; true when the agent launched.
@@ -58,7 +67,7 @@ struct CMUXCLIRestoreRecordRefreshTests {
             .write(to: executable, atomically: true, encoding: .utf8)
         try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: executable.path)
 
-        func payload(sessionID: String, workingDirectory: URL) throws -> String {
+        func payload(sessionID: String, workingDirectory: URL, launchDirectory: URL? = nil) throws -> String {
             let binding: [String: Any] = [
                 "name": "Codex", "kind": "codex", "command": "codex resume \(sessionID)",
                 "cwd": workingDirectory.path, "checkpoint_id": sessionID,
@@ -71,7 +80,7 @@ struct CMUXCLIRestoreRecordRefreshTests {
                 "launch_command": [
                     "launcher": "codex", "executable_path": executable.path,
                     "arguments": [executable.path, "resume", sessionID],
-                    "working_directory": workingDirectory.path,
+                    "working_directory": (launchDirectory ?? workingDirectory).path,
                     "environment": ["CODEX_HOME": codexHome.path]
                 ],
                 "prepared_arguments": [executable.path, "resume", sessionID]
@@ -101,6 +110,13 @@ struct CMUXCLIRestoreRecordRefreshTests {
             expectedDirectory = refreshedDirectory
         case .differentSession:
             responses = [saved, conflict, replaced]
+            expectedDirectory = savedDirectory
+        case .savedDirectoryDeleted:
+            let deleted = root.appendingPathComponent("deleted worktree", isDirectory: true)
+            let record = try payload(
+                sessionID: checkpointID, workingDirectory: deleted, launchDirectory: savedDirectory
+            )
+            responses = [record, admitted, claimed]
             expectedDirectory = savedDirectory
         }
         let socketPath = "/tmp/cmux-restore-refresh-\(UUID().uuidString.prefix(8)).sock"
