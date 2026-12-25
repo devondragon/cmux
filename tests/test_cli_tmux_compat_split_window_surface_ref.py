@@ -12,7 +12,7 @@ import tempfile
 import threading
 from pathlib import Path
 
-from claude_teams_test_utils import resolve_cmux_cli
+from claude_teams_test_utils import resolve_cmux_cli, stable_tmux_numeric_id
 from fake_socket_env import cli_environment, unwrap_capability
 
 WORKSPACE_ID = "11111111-1111-4111-8111-111111111111"
@@ -194,9 +194,11 @@ def assert_successful_split(
             f"stdout={proc.stdout.strip()}\n"
             f"stderr={proc.stderr.strip()}"
         )
-    if proc.stdout.strip() != f"%{NEW_PANE_ID}":
+    # The CLI reports numeric tmux IDs, as real tmux does.
+    expected = f"%{stable_tmux_numeric_id(NEW_PANE_ID)}"
+    if proc.stdout.strip() != expected:
         raise AssertionError(
-            f"{label} expected %{NEW_PANE_ID}, got {proc.stdout.strip()!r}"
+            f"{label} expected {expected}, got {proc.stdout.strip()!r}"
         )
 
 
