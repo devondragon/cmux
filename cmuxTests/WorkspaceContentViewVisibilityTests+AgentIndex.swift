@@ -97,6 +97,14 @@ extension WorkspaceContentViewVisibilityTests {
         await Self.drainMainRunLoop(for: window)
         #expect(counts.contentViewBody > 0)
         #expect(counts.workspaceContentBody > 0)
+        // Fork: the first reload gives the Vault's session list the agents
+        // already running on this Mac, which redraws ContentView once. Take
+        // that change now, so the measured reload changes nothing.
+        NotificationCenter.default.post(
+            name: .sharedLiveAgentIndexDidChange,
+            object: SharedLiveAgentIndex.shared
+        )
+        await Self.drainMainRunLoop(for: window)
         let settled = await Self.waitForQuietChromeBodies(counts: counts, window: window)
         try #require(settled, "The window must stop re-evaluating chrome bodies while idle")
 
