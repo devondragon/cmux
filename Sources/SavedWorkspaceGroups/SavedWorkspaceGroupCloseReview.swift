@@ -10,7 +10,8 @@ struct SavedWorkspaceGroupCloseReview: Equatable, Sendable {
         let tabTitle: String
     }
 
-    /// A workspace that closes with the group and does not come back.
+    /// A workspace that closes with the group without being saved. An earlier
+    /// version of it can be in the copy.
     struct UnsavableWorkspace: Equatable, Sendable {
         let workspaceId: UUID
         let title: String

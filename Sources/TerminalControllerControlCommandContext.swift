@@ -44,6 +44,11 @@ extension TerminalController: ControlWindowContext {
             confirmationRequired: String(
                 localized: "cli.socket.error.windowCloseConfirmationRequired",
                 defaultValue: "One or more workspaces or Dock surfaces have a running process; retry with --force"
+            ),
+            // Fork: saved workspace groups.
+            confirmationRequiredForSavedGroups: String(
+                localized: "socket.savedWorkspaceGroups.windowCloseNeedsForce",
+                defaultValue: "One or more workspaces or Dock surfaces have a running process or can't be saved with their group; retry with --force"
             )
         )
     }
@@ -95,12 +100,18 @@ extension TerminalController: ControlWindowContext {
               let manager = app.tabManagerFor(windowId: id) else {
             return .notFound
         }
+        // Fork: workspaces of saved groups that cannot be saved. Also for the last
+        // window, because closing it this way does not quit the app.
+        let unsavableWorkspaceIDs = app.savedWorkspaceGroupController.saver
+            .windowCloseReview(of: manager, isLastWindow: false).workspaceIds
         let activeWorkspaceIDs = manager.tabs
-            .filter { $0.needsConfirmClose() }
+            .filter { $0.needsConfirmClose() || unsavableWorkspaceIDs.contains($0.id) }
             .map(\.id)
         let dockNeedsConfirmation = app.existingWindowDock(for: manager)?.needsConfirmClose() == true
         guard force || (activeWorkspaceIDs.isEmpty && !dockNeedsConfirmation) else {
-            return .confirmationRequired(workspaceIDs: activeWorkspaceIDs)
+            return unsavableWorkspaceIDs.isEmpty // Fork: see above.
+                ? .confirmationRequired(workspaceIDs: activeWorkspaceIDs)
+                : .confirmationRequiredForSavedGroups(workspaceIDs: activeWorkspaceIDs)
         }
         return app.closeMainWindow(windowId: id) ? .resolved : .notFound
     }

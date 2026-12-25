@@ -91,7 +91,8 @@ extension AppDelegate {
         case .window(let windowEntry):
             var restoredPanelIdsByWorkspaceIndex: [[UUID: UUID]] = []
             var restoredTabManager: TabManager?
-            var windowSnapshot = windowEntry.snapshot
+            // Fork: the entry can be older than the saved copies of its groups.
+            var windowSnapshot = savedWorkspaceGroupController.saver.preparingToReopenClosedWindow(windowEntry.snapshot)
             if windowSnapshot.windowId == nil {
                 windowSnapshot.windowId = windowEntry.windowId
             }
@@ -120,7 +121,8 @@ extension AppDelegate {
             guard ClosedWindowRestoreValidation.hasUsableRestoredContent(
                 snapshot: windowEntry.snapshot,
                 restoredPanelIdsByWorkspaceIndex: restoredPanelIdsByWorkspaceIndex,
-                hasLivePanels: hasLivePanels
+                hasLivePanels: hasLivePanels,
+                hasLiveDockPanels: existingWindowDock(forWindowId: windowId)?.panels.isEmpty == false // Fork
             ) else {
                 if let originalWindowId {
                     ClosedItemHistoryStore.shared.remapWorkspaceWindowIds(from: windowId, to: originalWindowId)

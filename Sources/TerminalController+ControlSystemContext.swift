@@ -317,7 +317,10 @@ extension TerminalController: ControlSystemContext {
                     .snapshot?.windows.count ?? 0,
                 SessionPersistencePolicy.maxWindowsPerSnapshot
             )
-            guard appDelegate.restorePreviousSessionSnapshot(snapshot, shouldActivate: false) else {
+            guard appDelegate.restorePreviousSessionSnapshot(
+                appDelegate.savedWorkspaceGroupController.saver.preparingToImport(snapshot), // Fork
+                shouldActivate: false
+            ) else {
                 return .failed(
                     code: "invalid_state",
                     message: String(

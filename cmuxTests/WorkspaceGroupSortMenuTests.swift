@@ -25,8 +25,9 @@ struct WorkspaceGroupSortMenuTests {
         localized: "workspaceGroup.contextMenu.keepSortedByName", defaultValue: "Keep Sorted by Name"
     )
 
+    /// Also used by the tests of other items in this menu.
     @MainActor
-    private final class Sidebar {
+    final class Sidebar {
         let manager: TabManager
         let window: NSWindow
         /// The row that a Shift-click extends the selection from.
@@ -34,6 +35,9 @@ struct WorkspaceGroupSortMenuTests {
             get { lastSelection.index }
             set { lastSelection.index = newValue }
         }
+        /// How often SwiftUI built the group header. The AppKit list does not count.
+        var headerRedrawCount: Int { redraws.count }
+        private let redraws: Redraws
         private let lastSelection: LastSelection
         private let defaults: UserDefaults
         private let suiteName: String
@@ -63,6 +67,7 @@ struct WorkspaceGroupSortMenuTests {
             }
             _ = manager.createWorkspaceGroup(name: "Group", childWorkspaceIds: memberIds)
             let lastSelection = LastSelection()
+            let redraws = Redraws()
             let root = VerticalTabsSidebar(
                 updateViewModel: UpdateStateModel(),
                 fileExplorerState: FileExplorerState(),
@@ -89,6 +94,10 @@ struct WorkspaceGroupSortMenuTests {
             .environmentObject(TerminalNotificationStore.shared)
             .environmentObject(SidebarState())
             .environmentObject(SidebarSelectionState())
+            .environment(
+                \.sidebarLazyContractProbe,
+                SidebarLazyContractProbe(groupHeaderRowBody: { redraws.count += 1 })
+            )
             .defaultAppStorage(defaults)
             let window = NSWindow(
                 contentRect: NSRect(x: 0, y: 0, width: 280, height: 640),
@@ -102,6 +111,7 @@ struct WorkspaceGroupSortMenuTests {
             window.displayIfNeeded()
             self.manager = manager
             self.lastSelection = lastSelection
+            self.redraws = redraws
             self.window = window
             self.defaults = defaults
             self.suiteName = suiteName
@@ -203,6 +213,11 @@ struct WorkspaceGroupSortMenuTests {
     @MainActor
     private final class LastSelection {
         var index: Int?
+    }
+
+    @MainActor
+    private final class Redraws {
+        var count = 0
     }
 
     private final class DraggingInfo: NSObject, NSDraggingInfo {

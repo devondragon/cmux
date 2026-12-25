@@ -5,6 +5,11 @@ import CmuxCommandPalette
 extension ContentView {
     /// Palette context key indicating that the selected workspace is in a group.
     static let commandPaletteWorkspaceIsInGroupKey = CommandPaletteContextKeys(rawValue: "workspace.isInGroup")
+    /// Palette context key indicating that the selected workspace's group is not saved.
+    static let commandPaletteWorkspaceGroupCanBeSavedKey = CommandPaletteContextKeys(
+        rawValue: "workspace.groupCanBeSaved"
+    )
+    private static let saveCommandID = "palette.saveWorkspaceGroup"
     private static let closeAndSaveCommandID = "palette.closeAndSaveWorkspaceGroup"
     private static let openSavedCommandID = "palette.openSavedWorkspaceGroup"
 
@@ -13,6 +18,15 @@ extension ContentView {
             String(localized: "command.closeWorkspace.subtitle", defaultValue: "Workspace")
         }
         return [
+            CommandPaletteCommandContribution(
+                commandId: saveCommandID,
+                title: { _ in
+                    String(localized: "menu.file.saveWorkspaceGroup", defaultValue: "Save Workspace Group")
+                },
+                subtitle: subtitle,
+                keywords: ["save", "keep", "workspace", "group"],
+                when: { $0.bool(commandPaletteWorkspaceGroupCanBeSavedKey) }
+            ),
             CommandPaletteCommandContribution(
                 commandId: closeAndSaveCommandID,
                 title: { _ in
@@ -41,6 +55,13 @@ extension ContentView {
 
     func registerSavedWorkspaceGroupCommandHandlers(_ registry: inout CommandPaletteHandlerRegistry) {
         // Deferred so the palette is gone before a sheet or window appears.
+        registry.register(commandId: Self.saveCommandID) {
+            DispatchQueue.main.async {
+                if AppDelegate.shared?.saveSelectedWorkspaceGroup(preferredWindow: observedWindow) != true {
+                    NSSound.beep()
+                }
+            }
+        }
         registry.register(commandId: Self.closeAndSaveCommandID) {
             DispatchQueue.main.async {
                 if AppDelegate.shared?.closeAndSaveSelectedWorkspaceGroup(preferredWindow: observedWindow) != true {

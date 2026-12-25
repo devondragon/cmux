@@ -1,16 +1,17 @@
 import Foundation
 
 extension SavedWorkspaceGroupMessage {
-    /// Describes what did not open and what is still saved, or returns `nil`
-    /// when every group opened and left the saved list.
+    /// Describes what did not open, or returns `nil` when everything did.
     ///
     /// - Parameter requested: The groups the user chose, in list order.
     init?(openResult: SavedWorkspaceGroupOpenResult, requested: [(id: UUID, name: String)]) {
         let missing = openResult.missingWorkspaceTitles
-        let kept = requested.filter { openResult.keptGroupIds.contains($0.id) }
-        let notOpened = kept.filter { !openResult.openedGroupIds.contains($0.id) }
-        let stillListed = kept.filter { openResult.openedGroupIds.contains($0.id) }.map(\.name)
-        guard !missing.isEmpty || !kept.isEmpty else { return nil }
+        let notOpened = requested.filter { group in
+            // If the group's workspaces failed, their titles already say why it is not open.
+            !openResult.openedGroupIds.contains(group.id)
+                && !openResult.groupIdsWithMissingWorkspaces.contains(group.id)
+        }
+        guard !missing.isEmpty || !notOpened.isEmpty else { return nil }
 
         var sections: [String] = []
         if !missing.isEmpty {
@@ -32,12 +33,6 @@ extension SavedWorkspaceGroupMessage {
                     defaultValue: "\"\(name)\" didn't open. It is still saved. Try again."
                 )
         }
-        sections += stillListed.map { name in
-            String(
-                localized: "savedWorkspaceGroups.open.stillListed",
-                defaultValue: "\"\(name)\" is open, but it is still in the saved list. Opening it again adds nothing twice."
-            )
-        }
         text = sections.joined(separator: "\n\n")
 
         if !missing.isEmpty {
@@ -50,20 +45,10 @@ extension SavedWorkspaceGroupMessage {
                 localized: "savedWorkspaceGroups.open.alreadyOpen.title",
                 defaultValue: "\"\(notOpened[0].name)\" didn't open"
             )
-        } else if !notOpened.isEmpty {
+        } else {
             title = String(
                 localized: "savedWorkspaceGroups.open.severalAlreadyOpen.title",
                 defaultValue: "Some saved groups didn't open"
-            )
-        } else if stillListed.count == 1 {
-            title = String(
-                localized: "savedWorkspaceGroups.open.stillListed.title",
-                defaultValue: "\"\(stillListed[0])\" is still in the saved list"
-            )
-        } else {
-            title = String(
-                localized: "savedWorkspaceGroups.open.severalStillListed.title",
-                defaultValue: "Some groups are still in the saved list"
             )
         }
     }

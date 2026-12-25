@@ -13360,6 +13360,8 @@ class TerminalController {
             return "ERROR: Window not found"
         case .confirmationRequired:
             return "ERROR: \(controlWindowCloseStrings().confirmationRequired)"
+        case .confirmationRequiredForSavedGroups: // Fork: saved workspace groups.
+            return "ERROR: \(controlWindowCloseStrings().confirmationRequiredForSavedGroups)"
         }
     }
 

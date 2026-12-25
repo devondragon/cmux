@@ -1,38 +1,51 @@
 import Foundation
 
-/// `cmux workspace-group close`, `saved`, `open` and `delete-saved`.
+/// `cmux workspace-group save`, `close`, `saved`, `open` and `delete-saved`.
 ///
 /// Error reports can include an error's message, so messages here never name a
 /// group, workspace, tab or file. Those go in ``CLIError/terminalDetails``.
 extension CMUXCLI {
-    /// Closing and opening wait for files, and for a scan of the running agents.
+    /// Saving, closing and opening wait for files, and for a scan of the running agents.
     /// A valid timeout in the environment still applies.
     private static var savedWorkspaceGroupTimeout: TimeInterval {
         CLIResponseTimeout(environment: ProcessInfo.processInfo.environment).seconds ?? 120
     }
 
     /// - Parameter params: The caller's window or workspace.
+    func runWorkspaceGroupSave(
+        args: [String], params: [String: Any], client: SocketClient, jsonOutput: Bool, idFormat: CLIIDFormat
+    ) throws {
+        let (group, flags) = try openGroupArgument(args, command: "workspace-group save", flags: ["--json"])
+        var params = params
+        params["group_id"] = group
+
+        let response = try sendSavedWorkspaceGroupRequest("workspace.group.save", params: params, client: client)
+        if jsonOutput || flags.contains("--json") {
+            print(jsonString(formatIDs(response, mode: idFormat)))
+            return
+        }
+        let id = CLITerminalText.printable(response["group_id"] as? String ?? group)
+        print(String(localized: "cli.savedWorkspaceGroups.isSaved", defaultValue: "OK \(id) is saved"))
+        // Earlier workspaces count too, so this does not say that they were saved now.
+        if let count = (response["saved_workspace_count"] as? NSNumber)?.intValue {
+            print(String(
+                localized: "cli.savedWorkspaceGroups.savedCount",
+                defaultValue: "Workspaces in the saved copy: \(count)"
+            ))
+        }
+        let unsaved = response["unsaved_workspaces"] as? [String] ?? []
+        guard !unsaved.isEmpty else { return }
+        print(String(localized: "savedWorkspaceGroups.save.unsavable", defaultValue: "These can't be saved:"))
+        unsaved.forEach { print("  \(CLITerminalText.printable($0))") }
+    }
+
+    /// - Parameter params: The caller's window or workspace.
     func runWorkspaceGroupClose(
         args: [String], params: [String: Any], client: SocketClient, jsonOutput: Bool, idFormat: CLIIDFormat
     ) throws {
-        let (groupOption, afterGroup) = parseOption(args, name: "--group")
-        let (_, remaining) = parseOption(afterGroup, name: "--window")
-        // Only a `--force` before `--` is a flag.
-        let flags = remaining.prefix { $0 != "--" }
-        let hasGroup = groupOption != nil || flags.contains { !$0.hasPrefix("-") }
-        try rejectUnexpectedArguments(
-            hasGroup ? Array(args.prefix { $0 != "--" }) : args,
-            commandName: "workspace-group close",
-            valueOptions: ["--group", "--window"],
-            flags: ["--force", "--json"],
-            maxPositionals: groupOption == nil ? 1 : 0
+        let (group, flags) = try openGroupArgument(
+            args, command: "workspace-group close", flags: ["--force", "--json"]
         )
-        guard let group = groupOption ?? firstPositionalArgument(remaining, valueOptions: []) else {
-            throw CLIError(message: String(
-                localized: "cli.savedWorkspaceGroups.groupRequired",
-                defaultValue: "workspace-group close requires a group ID or --group <id>"
-            ))
-        }
         var params = params
         params["group_id"] = group
         params["force"] = flags.contains("--force")
@@ -82,7 +95,11 @@ extension CMUXCLI {
                     localized: "savedWorkspaceGroups.picker.unreadable", defaultValue: "Can't be read"
                 ))
             }
-            if let savedAt = group["saved_at"] as? String { columns.append(savedAt) }
+            if group["open"] as? Bool == true {
+                columns.append(String(localized: "savedWorkspaceGroups.picker.open", defaultValue: "Open"))
+            } else if let savedAt = group["saved_at"] as? String {
+                columns.append(savedAt)
+            }
             print(columns.map { CLITerminalText.printable($0) }.joined(separator: "  "))
         }
     }
@@ -106,7 +123,6 @@ extension CMUXCLI {
         if isJSON { print(jsonString(formatIDs(response, mode: idFormat))) }
 
         let opened = response["opened"] as? Bool == true
-        let name = CLITerminalText.printable(savedGroup)
         let missing = (response["missing_workspaces"] as? [String] ?? []).map { "  \(CLITerminalText.printable($0))" }
         var notes: [String] = []
         if !missing.isEmpty {
@@ -129,12 +145,6 @@ extension CMUXCLI {
             failure.terminalDetails = Self.terminalDetails(notes)
             throw failure
         }
-        if response["still_saved"] as? Bool == true {
-            notes.append(String(
-                localized: "savedWorkspaceGroups.open.stillListed",
-                defaultValue: "\"\(name)\" is open, but it is still in the saved list. Opening it again adds nothing twice."
-            ))
-        }
         guard !isJSON else { return }
         let id = CLITerminalText.printable(response["group_id"] as? String ?? savedGroup)
         print(String(localized: "cli.savedWorkspaceGroups.opened", defaultValue: "OK opened \(id)"))
@@ -154,6 +164,30 @@ extension CMUXCLI {
         }
         let id = CLITerminalText.printable(response["group_id"] as? String ?? savedGroup)
         print(String(localized: "cli.savedWorkspaceGroups.deleted", defaultValue: "OK deleted \(id)"))
+    }
+
+    /// The one open group a command names, and its arguments before `--`. Only those can be flags.
+    private func openGroupArgument(
+        _ args: [String], command: String, flags allowedFlags: Set<String>
+    ) throws -> (group: String, flags: [String]) {
+        let (groupOption, afterGroup) = parseOption(args, name: "--group")
+        let (_, remaining) = parseOption(afterGroup, name: "--window")
+        let flags = Array(remaining.prefix { $0 != "--" })
+        let hasGroup = groupOption != nil || flags.contains { !$0.hasPrefix("-") }
+        try rejectUnexpectedArguments(
+            hasGroup ? Array(args.prefix { $0 != "--" }) : args,
+            commandName: command,
+            valueOptions: ["--group", "--window"],
+            flags: allowedFlags,
+            maxPositionals: groupOption == nil ? 1 : 0
+        )
+        guard let group = groupOption ?? firstPositionalArgument(remaining, valueOptions: []) else {
+            throw CLIError(message: String(
+                localized: "cli.savedWorkspaceGroups.openGroupRequired",
+                defaultValue: "\(command) requires a group ID or --group <id>"
+            ))
+        }
+        return (group, flags)
     }
 
     /// The one saved group a command names, by ID or name.
@@ -244,8 +278,8 @@ extension CMUXCLI {
         }
         if !unsavable.isEmpty {
             lines.append(String(
-                localized: "savedWorkspaceGroups.close.cannotSave",
-                defaultValue: "These can't be saved and won't come back:"
+                localized: "savedWorkspaceGroups.close.closesUnsaved",
+                defaultValue: "These will close without being saved:"
             ))
             lines += unsavable.map { "  \($0)" }
         }
@@ -258,6 +292,10 @@ extension CMUXCLI {
 
     /// The saved group lines of `cmux workspace-group --help`.
     static var savedWorkspaceGroupHelp: String {
+        let save = String(
+            localized: "cli.savedWorkspaceGroups.help.save",
+            defaultValue: "Save a group and keep it open. The saved copy then follows the group."
+        )
         let close = String(
             localized: "cli.savedWorkspaceGroups.help.close",
             defaultValue: "Save a group, then close it. Lists work that would stop and closes nothing, unless --force."
@@ -279,6 +317,7 @@ extension CMUXCLI {
             defaultValue: "<saved group> is an ID printed by `saved`, or the group's name."
         )
         return """
+          save <group>              \(save)
           close <group> [--force]
                                     \(close)
           saved [--json]            \(saved)

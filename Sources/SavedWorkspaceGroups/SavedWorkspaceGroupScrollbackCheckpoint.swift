@@ -5,9 +5,9 @@ import Foundation
 ///
 /// Until the app next quits normally, scrollback restored into a terminal exists
 /// only in memory: the session file is written without it, and the periodic
-/// checkpoints skip a terminal that has printed nothing new. A saved group is
-/// removed once it is open, so its scrollback goes into the same checkpoint files
-/// first. The next launch reads them if this one ends in a crash.
+/// checkpoints skip a terminal that has printed nothing new. So when a saved
+/// group opens, its scrollback goes into the same checkpoint files. The next
+/// launch reads them if this one ends in a crash.
 struct SavedWorkspaceGroupScrollbackCheckpoint: Sendable {
     let store: SessionScrollbackCheckpointStore
     /// The queue that every other checkpoint write uses.
@@ -20,10 +20,8 @@ struct SavedWorkspaceGroupScrollbackCheckpoint: Sendable {
     ///
     /// Only for workspaces that just opened. Elsewhere the restored text can be
     /// older than the terminal's last checkpoint.
-    ///
-    /// - Returns: Whether all of them are on disk.
     @MainActor
-    func write(_ workspaces: [Workspace], capturedAt: Date = Date()) async -> Bool {
+    func write(_ workspaces: [Workspace], capturedAt: Date = Date()) async {
         let time = capturedAt.timeIntervalSince1970
         let captures = workspaces.flatMap { workspace in
             Self.captures(workspace.restoredTerminalScrollbackByPanelId, panels: workspace.panels, at: time)
@@ -41,8 +39,11 @@ struct SavedWorkspaceGroupScrollbackCheckpoint: Sendable {
             removals: Set(terminalIds).subtracting(captures.map(\.panelId)),
             livePanelIds: nil
         )
-        return await withCheckedContinuation { continuation in
-            queue.async { continuation.resume(returning: store.apply(batch).isEmpty) }
+        await withCheckedContinuation { continuation in
+            queue.async {
+                _ = store.apply(batch)
+                continuation.resume()
+            }
         }
     }
 

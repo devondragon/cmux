@@ -86,4 +86,7 @@ struct SidebarGroupHeaderRowActions {
     /// Fork: sorting by name.
     var onSortByName: () -> Void = {}
     var onToggleKeepsSortedByName: () -> Void = {}
+    /// Fork: saved workspace groups. Only a menu asks `canSave`, never the row.
+    var canSave: () -> Bool = { false }
+    var onSave: () -> Void = {}
 }

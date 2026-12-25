@@ -6,7 +6,7 @@ import Observation
 @MainActor
 @Observable
 final class SavedWorkspaceGroupPickerModel {
-    /// The saved groups, newest first.
+    /// The saved groups that are closed, newest first, and then the open ones, newest first.
     private(set) var rows: [SavedWorkspaceGroupPickerRow] = []
     private(set) var hasLoaded = false
     /// Why there is no list, when the folder could not be read.
@@ -53,19 +53,23 @@ final class SavedWorkspaceGroupPickerModel {
 
     var canDelete: Bool { !isBusy && !selectedRows.isEmpty }
 
-    /// Reads the saved groups again. The newest readable group is selected
-    /// unless something that still exists already is.
+    /// Reads the saved groups again. The newest readable group that is closed is
+    /// selected, or the newest open one if there is none, unless something that
+    /// still exists already is.
     func reload() async {
         reloadCount += 1
         let reload = reloadCount
         do {
-            let listings = try await controller.listings()
+            let (listings, openIds) = try await controller.listingsWithOpenIds()
             guard reload == reloadCount else { return }
             // Read each time, because any of them can change while the picker is open.
             let (now, calendar, locale) = (now(), calendar(), locale())
-            rows = listings.map {
-                SavedWorkspaceGroupPickerRow(listing: $0, now: now, calendar: calendar, locale: locale)
+            let listed = listings.map {
+                SavedWorkspaceGroupPickerRow(
+                    listing: $0, isOpen: openIds.contains($0.id), now: now, calendar: calendar, locale: locale
+                )
             }
+            rows = listed.filter { !$0.isOpen } + listed.filter(\.isOpen)
             revisions = listings.reduce(into: [:]) { $0[$1.id] = $1.revision }
             expandedGroups.formIntersection(rows.map(\.id))
             loadError = nil
@@ -78,6 +82,7 @@ final class SavedWorkspaceGroupPickerModel {
         }
         hasLoaded = true
         selection.formIntersection(rows.map(\.id))
+        // Closed groups come first.
         if selection.isEmpty, let newest = rows.first(where: \.isReadable) {
             selection = [newest.id]
         }
@@ -106,8 +111,9 @@ final class SavedWorkspaceGroupPickerModel {
         }
     }
 
-    /// Asks, then deletes the selected groups for good. Asks again about a group
-    /// that was saved again after it was listed, because its copy is a different one.
+    /// Asks, then deletes the selected groups' copies for good. Asks again about
+    /// a group that is closed and was saved again after it was listed, because
+    /// its copy is a different one and can be the only place with its workspaces.
     func deleteSelection() async {
         guard canDelete else { return }
         isBusy = true

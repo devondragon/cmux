@@ -4,9 +4,9 @@
 // ui-lab: source Sources/SavedWorkspaceGroups/SavedWorkspaceGroupPickerView.swift
 //
 // The Open Saved Workspace Group window: groups and a file that can't be read,
-// collapsed and expanded, 128 workspaces, long names at the smallest width,
-// long dates, the empty state, and a folder that can't be read. There is no
-// string catalog here, so counts and buttons are English in every render.
+// open groups, collapsed and expanded, 128 workspaces, long names at the
+// smallest width, long dates, the empty state, and a folder that can't be read.
+// There is no string catalog here, so counts and buttons are English in every render.
 
 import AppKit
 import SwiftUI
@@ -23,12 +23,18 @@ UILab.main {
         [
             SavedWorkspaceGroupPickerRow(
                 id: newest, name: "Tribe",
-                workspaces: workspaces([("API", 5), ("Docs", 1), ("Release checklist", 12)]), closedText: dates[0]
+                workspaces: workspaces([("API", 5), ("Docs", 1), ("Release checklist", 12)]),
+                closedText: dates[0], isOpen: false
             ),
-            SavedWorkspaceGroupPickerRow(id: second, name: "Side projects", workspaces: sideProjects, closedText: dates[1]),
-            SavedWorkspaceGroupPickerRow(id: unreadable, name: nil, workspaces: nil, closedText: dates[2]),
             SavedWorkspaceGroupPickerRow(
-                id: UUID(), name: "Research", workspaces: workspaces([("Papers", 3)]), closedText: dates[3]
+                id: second, name: "Side projects", workspaces: sideProjects, closedText: dates[1], isOpen: false
+            ),
+            SavedWorkspaceGroupPickerRow(
+                id: unreadable, name: nil, workspaces: nil, closedText: dates[2], isOpen: false
+            ),
+            SavedWorkspaceGroupPickerRow(
+                id: UUID(), name: "Research", workspaces: workspaces([("Papers", 3)]), closedText: dates[3],
+                isOpen: false
             ),
         ]
     }
@@ -47,20 +53,27 @@ UILab.main {
                 ("A workspace with a very long name that can't fit in one line of the list either", 512),
                 ("Donaudampfschifffahrtsgesellschaftskapitänsmütze", 1),
             ]),
-            closedText: "Am 28. September um 10:48 AM geschlossen"
+            closedText: "Am 28. September um 10:48 AM geschlossen", isOpen: false
         ),
     ] + german.dropFirst()
     let many = [
         SavedWorkspaceGroupPickerRow(
             id: newest, name: "Everything", workspaces: workspaces((1...128).map { ("Workspace \($0)", $0) }),
-            closedText: "Closed yesterday at 8:45 PM"
+            closedText: "Closed yesterday at 8:45 PM", isOpen: false
         ),
     ] + english.dropFirst()
+    let open = Array(english.prefix(2)) + [("dmux", 6), ("Research", 1)].map { name, count in
+        SavedWorkspaceGroupPickerRow(
+            id: UUID(), name: name, workspaces: workspaces((1...count).map { ("Workspace \($0)", $0) }),
+            closedText: "Closed yesterday at 8:45 PM", isOpen: true
+        )
+    }
     let states: [(
         name: String, rows: [SavedWorkspaceGroupPickerRow], error: String?,
         selection: Set<UUID>, expanded: Set<UUID>, width: CGFloat
     )] = [
         ("list", english, nil, [newest], [], 760),
+        ("open", open, nil, [newest], [], 760),
         ("expanded", english, nil, [second], [newest, second], 760),
         ("unreadable-selected", english, nil, [unreadable], [], 760),
         ("german", german, nil, [newest], [newest], 760),

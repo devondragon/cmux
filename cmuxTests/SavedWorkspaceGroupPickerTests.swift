@@ -25,6 +25,9 @@ private final class StubSavedWorkspaceGroupPickerHost: SavedWorkspaceGroupHostin
     var lookupTimesOut = false
     var refusesWindows = false
     private(set) var openedWindows: [SessionWindowSnapshot] = []
+    private(set) var activated: [TabManager] = []
+    /// How often the managers were listed.
+    private(set) var listCount = 0
 
     func addManager() -> TabManager {
         let suiteName = "cmux.saved-group-picker-tests.\(UUID().uuidString)"
@@ -63,19 +66,12 @@ private final class StubSavedWorkspaceGroupPickerHost: SavedWorkspaceGroupHostin
         )
     }
 
-    func persistSession(keepingScrollbackOf workspaces: [Workspace]) async -> AppSessionSnapshot? {
-        AppSessionSnapshot(
-            version: SessionSnapshotSchema.currentVersion,
-            createdAt: 1,
-            windows: managers.map { manager in
-                var window = windowShell(for: manager, keepingFrame: false)
-                window.tabManager = manager.sessionSnapshot(includeScrollback: false)
-                return window
-            }
-        )
-    }
+    func persistSession(keepingScrollbackOf workspaces: [Workspace]) async {}
 
-    func liveManagers() -> [TabManager] { managers }
+    func liveManagers() -> [TabManager] {
+        listCount += 1
+        return managers
+    }
 
     func openWindow(
         _ snapshot: SessionWindowSnapshot, activate: Bool
@@ -93,7 +89,7 @@ private final class StubSavedWorkspaceGroupPickerHost: SavedWorkspaceGroupHostin
         return (manager, panelIds)
     }
 
-    func activate(_ manager: TabManager) {}
+    func activate(_ manager: TabManager) { activated.append(manager) }
 }
 
 /// A list selects what is clicked only in the key window, and a test app that
@@ -105,6 +101,9 @@ private final class KeyTestWindow: NSWindow {
 /// Answers dialogs without showing them.
 @MainActor
 private final class StubSavedWorkspaceGroupPrompts: SavedWorkspaceGroupPrompting {
+    /// Every model retains its prompts, so the host outlives it, as the app
+    /// delegate does. A closed picker can still reload for a moment.
+    var host: StubSavedWorkspaceGroupPickerHost?
     var confirmsDelete = true
     /// Runs while a delete dialog is open. The number counts dialogs from 1.
     var whileConfirmingDelete: (Int) async -> Void = { _ in }
@@ -117,6 +116,11 @@ private final class StubSavedWorkspaceGroupPrompts: SavedWorkspaceGroupPrompting
     func confirmClose(_ review: SavedWorkspaceGroupCloseReview, in window: NSWindow?) async -> Bool {
         closeReviews.append(review)
         return await answerClose(closeReviews.count)
+    }
+
+    func confirmDeleteGroup(name: String, memberCount: Int, deletesSavedCopy: Bool) -> Bool {
+        Issue.record("The picker does not ask this")
+        return false
     }
 
     func confirmDelete(_ rows: [SavedWorkspaceGroupPickerRow], in window: NSWindow?) async -> Bool {
@@ -147,6 +151,7 @@ final class SavedWorkspaceGroupPickerTests {
     init() {
         store = SavedWorkspaceGroupStore(directory: folder)
         controller = SavedWorkspaceGroupController(store: store, host: host)
+        prompts.host = host
     }
 
     deinit {
@@ -259,6 +264,125 @@ final class SavedWorkspaceGroupPickerTests {
         #expect(model.selection == [newest])
     }
 
+    // MARK: Open groups
+
+    @Test func openGroupsAreMarkedAndLast() async throws {
+        let openOld = try await save("Open old", daysAgo: 4)
+        let closedOld = try await save("Closed old", daysAgo: 3)
+        let openNew = try await save("Open new", daysAgo: 2)
+        let closedNew = try await save("Closed new", daysAgo: 1)
+        _ = try await openWindow(openOld)
+        let ignoring = try await openWindow(openNew)
+        // It is open too, although the copy is not of this version.
+        ignoring.workspaceGroups[0].ignoresSavedCopy = true
+        let model = makeModel()
+
+        await model.reload()
+
+        #expect(model.rows.map(\.id) == [closedNew, closedOld, openNew, openOld])
+        #expect(model.rows.map(\.isOpen) == [false, false, true, true])
+        #expect(model.rows.map { SavedWorkspaceGroupPickerRowView(row: $0).stateText?.hasPrefix("Closed ") } == [
+            true, true, false, false,
+        ])
+        #expect(model.rows.suffix(2).map { SavedWorkspaceGroupPickerRowView(row: $0).stateText } == ["Open", "Open"])
+        #expect(controller.openGroupIds() == [openOld, openNew])
+    }
+
+    @Test func newestClosedGroupIsSelected() async throws {
+        let older = try await save("Older", daysAgo: 3)
+        let newer = try await save("Newer", daysAgo: 1)
+        let model = makeModel()
+        _ = try await openWindow(newer)
+        await model.reload()
+        #expect(model.selection == [older])
+
+        // With no closed group, the newest open one is.
+        _ = try await openWindow(older)
+        model.selection = []
+        await model.reload()
+        #expect(model.rows.map(\.id) == [newer, older])
+        #expect(model.selection == [newer])
+    }
+
+    /// The date is still being written when the list is asked for.
+    @Test func groupThatJustClosedIsListedWithThatDate() async throws {
+        let id = try await save("Group", daysAgo: 5)
+        let window = try await openWindow(id)
+        window.ungroupWorkspaceGroup(groupId: id)
+
+        let listing = try #require(try await controller.listings().first)
+
+        #expect(listing.savedAt.timeIntervalSinceNow > -60)
+        #expect(listing.revision == (await store.revision(of: id)))
+        #expect(controller.saver.queue.pendingIds.isEmpty)
+    }
+
+    /// The folder is being read when the group ends. Its copy then gets a new date and revision.
+    @Test(.timeLimit(.minutes(1)))
+    func groupThatEndsDuringTheReadingIsDeletedWithOneQuestion() async throws {
+        let id = try await save("Group", daysAgo: 1)
+        let window = try await openWindow(id)
+        let model = makeModel()
+        let release = try await holdStore()
+        let count = host.listCount
+        let reload = Task { await model.reload() }
+        while host.listCount == count { await Task.yield() }
+        window.ungroupWorkspaceGroup(groupId: id)
+        release()
+        await reload.value
+        #expect(model.rows.map(\.isOpen) == [false])
+        #expect(model.selection == [id])
+
+        await model.deleteSelection()
+
+        #expect(prompts.deletedRows.map { $0.map(\.id) } == [[id]])
+        #expect(await !store.contains(id: id))
+        #expect(prompts.messages.isEmpty)
+    }
+
+    @Test(arguments: [false, true], [false, true])
+    func choosingAnOpenGroupSwitchesToIt(inCurrentWindow: Bool, ignoresCopy: Bool) async throws {
+        let id = try await save("Group", daysAgo: 1, workspaces: 2)
+        let window = try await openWindow(id)
+        window.workspaceGroups[0].ignoresSavedCopy = ignoresCopy
+        let loose = try #require(window.addWorkspaceIfActive(autoWelcomeIfNeeded: false))
+        window.selectWorkspace(loose)
+        let current = makeWindow(workspaces: 1)
+        let (windows, tabs) = (host.openedWindows.count, window.tabs.map(\.id))
+        let model = makeModel()
+        await model.reload()
+        #expect(model.rows.map(\.isOpen) == [true])
+        #expect(model.canOpen)
+
+        await model.open(in: inCurrentWindow ? .window(current) : .newWindow)
+
+        #expect(host.openedWindows.count == windows)
+        #expect(current.tabs.count == 1 && current.workspaceGroups.isEmpty)
+        #expect(window.tabs.map(\.id) == tabs)
+        #expect(window.selectedWorkspace?.groupId == id)
+        #expect(host.activated.last === window)
+        #expect(prompts.messages.isEmpty)
+    }
+
+    @Test func openAndClosedTogether() async throws {
+        let open = try await save("Open", daysAgo: 1)
+        let closed = try await save("Closed", daysAgo: 2)
+        let window = try await openWindow(open)
+        let current = makeWindow(workspaces: 1)
+        let tabs = window.tabs.map(\.id)
+        let model = makeModel()
+        await model.reload()
+        model.selection = [open, closed]
+
+        await model.open(in: .window(current))
+
+        #expect(window.tabs.map(\.id) == tabs)
+        #expect(current.workspaceGroups.map(\.id) == [closed])
+        #expect(prompts.messages.isEmpty)
+        await model.reload()
+        #expect(model.rows.map(\.isOpen) == [true, true])
+    }
+
     // MARK: Opening
 
     @Test func severalGroupsOpenInListOrder() async throws {
@@ -277,7 +401,7 @@ final class SavedWorkspaceGroupPickerTests {
         #expect(host.openedWindows.first?.tabManager.workspaceGroups?.map(\.id) == [newest, middle, oldest])
         #expect(finished == 1)
         #expect(prompts.messages.isEmpty)
-        #expect(try await controller.listings().isEmpty)
+        #expect(try await controller.listings().map(\.id) == [newest, middle, oldest])
     }
 
     @Test func groupOpensInTheChosenWindow() async throws {
@@ -366,6 +490,27 @@ final class SavedWorkspaceGroupPickerTests {
         #expect(try await controller.listings().map(\.id) == [id])
     }
 
+    /// The other group's missing workspaces do not explain it.
+    @Test func groupWithoutMissingWorkspacesIsNamedBesideOneThatHasSome() async throws {
+        _ = try await save("Full", daysAgo: 1)
+        let empty = try await save("Empty", daysAgo: 2)
+        var copy = try await store.load(id: empty)
+        copy.snapshot.tabManager.workspaces = []
+        copy.workspaceCount = 0
+        try await store.save(copy)
+        host.refusesWindows = true
+        let model = makeModel()
+        await model.reload()
+        model.selection = Set(model.rows.map(\.id))
+
+        await model.open(in: .newWindow)
+
+        let message = try #require(prompts.messages.first)
+        #expect(message.title == "Some workspaces didn't open")
+        #expect(message.text.contains("\"Empty\" didn't open. It is still saved."))
+        #expect(!message.text.contains("\"Full\""))
+    }
+
     // MARK: Open result message
 
     @Test func openResultNeedsNoMessageWhenEverythingOpened() {
@@ -373,48 +518,37 @@ final class SavedWorkspaceGroupPickerTests {
         let names = [(id: first, name: "One"), (id: second, name: "Two")]
         #expect(SavedWorkspaceGroupMessage(
             openResult: .init(
-                openedGroupIds: [first, second], missingWorkspaceTitles: [],
-                keptGroupIds: [], openOutsideGroupIds: []
+                openedGroupIds: [first, second], missingWorkspaceTitles: [], groupIdsWithMissingWorkspaces: [],
+                openOutsideGroupIds: []
             ),
             requested: names
         ) == nil)
     }
 
-    @Test func openResultNamesOpenGroupsThatAreStillSaved() throws {
+    @Test func openResultNamesOnlyTheGroupsThatDidNotOpen() throws {
         let (first, second) = (UUID(), UUID())
         let names = [(id: first, name: "One"), (id: second, name: "Two")]
         let one = try #require(SavedWorkspaceGroupMessage(
             openResult: .init(
-                openedGroupIds: [first, second], missingWorkspaceTitles: [],
-                keptGroupIds: [second], openOutsideGroupIds: []
+                openedGroupIds: [first], missingWorkspaceTitles: [], groupIdsWithMissingWorkspaces: [],
+                openOutsideGroupIds: [second]
             ),
             requested: names
         ))
-        #expect(one.title == "\"Two\" is still in the saved list")
-        #expect(one.text == "\"Two\" is open, but it is still in the saved list. Opening it again adds nothing twice.")
+        #expect(one.title == "\"Two\" didn't open")
+        #expect(one.text.contains("\"Two\" are already open outside the group"))
+        #expect(!one.text.contains("One"))
 
         let both = try #require(SavedWorkspaceGroupMessage(
             openResult: .init(
-                openedGroupIds: [first, second], missingWorkspaceTitles: [],
-                keptGroupIds: [first, second], openOutsideGroupIds: []
+                openedGroupIds: [], missingWorkspaceTitles: [], groupIdsWithMissingWorkspaces: [],
+                openOutsideGroupIds: [second]
             ),
             requested: names
         ))
-        #expect(both.title == "Some groups are still in the saved list")
-        #expect(both.text.contains("\"One\" is open"))
-        #expect(both.text.contains("\"Two\" is open"))
-
-        // A failure decides the title, and everything is in the one message.
-        let mixed = try #require(SavedWorkspaceGroupMessage(
-            openResult: .init(
-                openedGroupIds: [first], missingWorkspaceTitles: [],
-                keptGroupIds: [first, second], openOutsideGroupIds: [second]
-            ),
-            requested: names
-        ))
-        #expect(mixed.title == "\"Two\" didn't open")
-        #expect(mixed.text.contains("\"One\" is open"))
-        #expect(mixed.text.contains("\"Two\" are already open outside the group"))
+        #expect(both.title == "Some saved groups didn't open")
+        #expect(both.text.contains("\"One\" didn't open. It is still saved."))
+        #expect(both.text.contains("\"Two\" are already open outside the group"))
     }
 
     @Test func openResultNamesEverythingThatDidNotOpenInOneMessage() throws {
@@ -422,7 +556,7 @@ final class SavedWorkspaceGroupPickerTests {
         let message = try #require(SavedWorkspaceGroupMessage(
             openResult: .init(
                 openedGroupIds: [first], missingWorkspaceTitles: ["API", "Docs"],
-                keptGroupIds: [second], openOutsideGroupIds: [second]
+                groupIdsWithMissingWorkspaces: [third], openOutsideGroupIds: [second]
             ),
             requested: [(id: first, name: "One"), (id: second, name: "Two"), (id: third, name: "Three")]
         ))
@@ -430,6 +564,7 @@ final class SavedWorkspaceGroupPickerTests {
         #expect(message.text.contains("• API\n• Docs"))
         #expect(message.text.contains("\"Two\""))
         #expect(!message.text.contains("One"))
+        #expect(!message.text.contains("Three"))
     }
 
     // MARK: Deleting
@@ -479,6 +614,93 @@ final class SavedWorkspaceGroupPickerTests {
         #expect(try await store.list().map(\.name) == (confirmsAgain ? [] : ["New"]))
         #expect(model.rows.map(\.name) == (confirmsAgain ? [] : ["New"]))
         #expect(!model.isBusy)
+    }
+
+    /// An automatic save behind the question must not cause a second one.
+    @Test func deletingAnOpenGroupInThePickerKeepsItOpen() async throws {
+        let id = try await save("Group", daysAgo: 1)
+        let window = try await openWindow(id)
+        let member = try #require(window.tabs.first { $0.groupId == id })
+        let tabs = window.tabs.map(\.id)
+        let model = makeModel()
+        await model.reload()
+        let listed = await store.revision(of: id)
+        prompts.whileConfirmingDelete = { [self] _ in
+            member.setCustomTitle("Renamed")
+            await autosave()
+            #expect(await store.revision(of: id) != listed)
+        }
+
+        await model.deleteSelection()
+
+        #expect(prompts.deletedRows.map { $0.map(\.isOpen) } == [[true]])
+        #expect(prompts.messages.isEmpty)
+        #expect(model.rows.isEmpty)
+        #expect(window.tabs.map(\.id) == tabs)
+        #expect(window.workspaceGroups.map(\.id) == [id])
+        #expect(!controller.isSaved(groupId: id, in: window))
+
+        member.setCustomTitle("Renamed again")
+        await autosave()
+        #expect(await !store.contains(id: id))
+        // It can be saved again.
+        _ = try await controller.save(groupId: id, in: window)
+        #expect(controller.isSaved(groupId: id, in: window))
+    }
+
+    /// Its copy can then be the only place that has its workspaces.
+    @Test(arguments: [false, true])
+    func openGroupThatClosesBehindTheQuestionIsAskedAboutAgain(confirmsAgain: Bool) async throws {
+        let id = try await save("Group", daysAgo: 1)
+        let window = try await openWindow(id)
+        let model = makeModel()
+        await model.reload()
+        prompts.whileConfirmingDelete = { [self] dialog in
+            if dialog == 1 {
+                closeWindow(window)
+            } else {
+                prompts.confirmsDelete = confirmsAgain
+            }
+        }
+
+        await model.deleteSelection()
+
+        #expect(prompts.deletedRows.map { $0.map(\.isOpen) } == [[true], [false]])
+        #expect(prompts.messages.isEmpty)
+        #expect(await store.contains(id: id) == !confirmsAgain)
+        #expect(model.rows.map(\.isOpen) == (confirmsAgain ? [] : [false]))
+    }
+
+    /// The open version is another one, so the listed copy is what the question was about.
+    @Test func copyOfAGroupThatIgnoresItKeepsItsRevision() async throws {
+        let id = try await save("Group", daysAgo: 1)
+        let window = try await openWindow(id)
+        window.workspaceGroups[0].ignoresSavedCopy = true
+        let model = makeModel()
+        await model.reload()
+        prompts.whileConfirmingDelete = { [self] dialog in
+            guard dialog == 1, var copy = try? await store.load(id: id) else { return }
+            copy.name = "New"
+            try? await store.save(copy)
+        }
+
+        await model.deleteSelection()
+
+        #expect(prompts.deletedRows.map { $0.map(\.name) } == [["Group"], ["New"]])
+        #expect(await !store.contains(id: id))
+        #expect(window.workspaceGroups.map(\.id) == [id])
+    }
+
+    @Test func deleteDialogSaysWhatStaysOpen() {
+        func row(isOpen: Bool) -> SavedWorkspaceGroupPickerRow {
+            .init(id: UUID(), name: "Group", workspaces: [], closedText: nil, isOpen: isOpen)
+        }
+        let dialogs = SavedWorkspaceGroupDialogs()
+        let closedText = "You can't undo this. Workspaces that are open stay open."
+        let openText = "You can't undo this. Groups that are open stay open and are no longer saved."
+        #expect(dialogs.deleteDetails(for: [row(isOpen: false)]) == closedText)
+        #expect(dialogs.deleteDetails(for: [row(isOpen: true)]) == openText)
+        #expect(dialogs.deleteDetails(for: [row(isOpen: false), row(isOpen: true)]) == openText)
     }
 
     // MARK: Closing
@@ -661,7 +883,7 @@ final class SavedWorkspaceGroupPickerTests {
         • API: Claude Code, make run
         • Web
 
-        These can't be saved and won't come back:
+        These will close without being saved:
         • Build box
         """)
     }
@@ -1079,6 +1301,53 @@ final class SavedWorkspaceGroupPickerTests {
         copy.savedAt = savedAt
         try await store.save(copy)
         return groupId
+    }
+
+    /// Opens a saved group in a window of its own.
+    private func openWindow(_ id: UUID) async throws -> TabManager {
+        _ = try await controller.open(ids: [id], destination: .newWindow, activate: false)
+        let manager = try #require(host.managers.last)
+        try #require(manager.workspaceGroups.map(\.id) == [id])
+        manager.windowId = UUID()
+        return manager
+    }
+
+    private func autosave() async {
+        let session = AppSessionSnapshot(
+            version: SessionSnapshotSchema.currentVersion, createdAt: 1, windows: host.managers.map(snapshot)
+        )
+        controller.saver.sessionWasCaptured(session, source: .automatic, hasFreshAgents: true)
+        #expect(await controller.saver.queue.waitForAll(within: .seconds(30)))
+    }
+
+    /// Keeps the store busy until the returned function is called.
+    private func holdStore() async throws -> () -> Void {
+        let gate = DispatchSemaphore(value: 0)
+        let (started, continuation) = AsyncStream.makeStream(of: Void.self)
+        let store = store
+        Task.detached {
+            _ = try? await store.update(id: UUID()) { _ in
+                continuation.finish()
+                gate.wait()
+                return nil
+            }
+        }
+        for await _ in started {}
+        return { gate.signal() }
+    }
+
+    /// Closes a window as the app does by hand, which saves its groups.
+    private func closeWindow(_ manager: TabManager) {
+        controller.saver.windowWillClose(snapshot(of: manager), manager: manager, agentIndex: .empty) { _ in }
+        manager.finalizeAllWorkspacesForWindowClose()
+        host.managers.removeAll { $0 === manager }
+    }
+
+    private func snapshot(of manager: TabManager) -> SessionWindowSnapshot {
+        var window = host.windowShell(for: manager, keepingFrame: false)
+        window.windowId = manager.windowId
+        window.tabManager = manager.sessionSnapshot(includeScrollback: false)
+        return window
     }
 
     private func damagedFile(daysAgo: Int) throws -> UUID {

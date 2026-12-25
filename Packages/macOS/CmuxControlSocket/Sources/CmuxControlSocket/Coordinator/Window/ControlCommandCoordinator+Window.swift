@@ -173,6 +173,17 @@ extension ControlCommandCoordinator {
                     ?? "One or more workspaces or Dock surfaces have a running process; retry with --force",
                 data: .object(data)
             )
+        // Fork: saved workspace groups.
+        case .confirmationRequiredForSavedGroups(let workspaceIDs):
+            return .err(
+                code: "confirmation_required",
+                message: context?.controlWindowCloseStrings().confirmationRequiredForSavedGroups ?? "",
+                data: .object([
+                    "window_id": .string(windowID.uuidString),
+                    "window_ref": ref(.window, windowID),
+                    "workspace_ids": .array(workspaceIDs.map { .string($0.uuidString) }),
+                ])
+            )
         }
     }
 

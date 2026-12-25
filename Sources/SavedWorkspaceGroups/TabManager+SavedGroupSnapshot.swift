@@ -26,30 +26,41 @@ extension TabManager {
                 surfaceResumeBindingIndex: resumeIndexes.surfaceResumeBindingIndex
             )
         } + keptWorkspaces
-        let anchorIndex = members.firstIndex { $0.id == group.liveAnchorWorkspaceId }
-        // Opening gives the group another anchor then, which is the user's own workspace.
-        let losesAnchor = anchorIndex == nil && !workspaces.isEmpty
         return SessionTabManagerSnapshot(
             selectedWorkspaceIndex: members.firstIndex { $0.id == selectedTabId },
             workspaces: workspaces,
-            workspaceGroups: [
-                SessionWorkspaceGroupSnapshot(
-                    id: group.id,
-                    name: group.name,
-                    isCollapsed: group.isCollapsed,
-                    anchorWorkspaceId: losesAnchor ? nil : group.anchorWorkspaceId,
-                    anchorMemberIndex: anchorIndex,
-                    anchorIsEmpty: workspaces.isEmpty ? true : nil,
-                    isPinned: group.isPinned,
-                    customColor: group.customColor,
-                    iconSymbol: group.iconSymbol,
-                    externalID: group.externalID,
-                    anchorWorkspaceProvenance: losesAnchor
-                        ? WorkspaceGroupAnchorProvenance.user.rawValue
-                        : group.anchorWorkspaceProvenance.rawValue,
-                    keepsSortedByName: group.keepsSortedByName ? true : nil
-                ),
-            ]
+            workspaceGroups: [savedGroupDetails(of: group, savedWith: workspaces)]
+        )
+    }
+
+    /// Captures the group itself: its name, look, settings and header.
+    ///
+    /// - Parameter workspaces: The workspaces that are saved with the group.
+    func savedGroupDetails(
+        of group: WorkspaceGroup, savedWith workspaces: [SessionWorkspaceSnapshot]
+    ) -> SessionWorkspaceGroupSnapshot {
+        // An open header that cannot be saved can still be in the earlier copy.
+        let anchor = tabs.first { $0.id == group.liveAnchorWorkspaceId }
+        let anchorIndex = anchor.flatMap { anchor in workspaces.firstIndex { $0.stableId == anchor.stableId } }
+        // Opening gives the group another anchor then, which is the user's own workspace.
+        let losesAnchor = anchorIndex == nil && !workspaces.isEmpty
+        return SessionWorkspaceGroupSnapshot(
+            id: group.id,
+            name: group.name,
+            isCollapsed: group.isCollapsed,
+            // A kept workspace can have another id than the open one.
+            anchorWorkspaceId: losesAnchor
+                ? nil : anchorIndex.flatMap { workspaces[$0].workspaceId } ?? group.anchorWorkspaceId,
+            anchorMemberIndex: anchorIndex,
+            anchorIsEmpty: workspaces.isEmpty ? true : nil,
+            isPinned: group.isPinned,
+            customColor: group.customColor,
+            iconSymbol: group.iconSymbol,
+            externalID: group.externalID,
+            anchorWorkspaceProvenance: losesAnchor
+                ? WorkspaceGroupAnchorProvenance.user.rawValue
+                : group.anchorWorkspaceProvenance.rawValue,
+            keepsSortedByName: group.keepsSortedByName ? true : nil
         )
     }
 }
@@ -81,17 +92,43 @@ extension Collection where Element == SessionWorkspaceSnapshot {
     /// busy group could otherwise never close.
     ///
     /// - Throws: ``SavedWorkspaceGroupError/storage(_:)`` if the workspaces cannot be encoded.
-    func savedGroupContents() throws -> Data {
-        let workspaces = map(\.withoutAutomaticChanges)
+    func savedGroupContents() throws(SavedWorkspaceGroupError) -> Data {
+        try map(\.withoutAutomaticChanges).savedGroupComparisonData()
+    }
+}
+
+extension SessionTabManagerSnapshot {
+    /// Encodes what an open group and its saved copy must have in common: the
+    /// workspaces, as in `savedGroupContents()` above, and the group's own details.
+    ///
+    /// The selected workspace is left out, because selecting one is not a change
+    /// to the group.
+    ///
+    /// - Throws: ``SavedWorkspaceGroupError/storage(_:)`` if the snapshot cannot be encoded.
+    func savedGroupContents() throws(SavedWorkspaceGroupError) -> Data {
+        let details = (workspaceGroups ?? []).map { group in
+            var details = group
+            // A workspace can get a new id when it opens. The header's position stays.
+            details.anchorWorkspaceId = nil
+            // Whether the open group follows its copy is not part of the copy.
+            details.ignoresSavedCopy = nil
+            return details
+        }
+        return try workspaces.savedGroupContents() + details.savedGroupComparisonData()
+    }
+}
+
+private extension Array where Element: Encodable {
+    func savedGroupComparisonData() throws(SavedWorkspaceGroupError) -> Data {
         do {
             return try SessionSnapshotCodingStack().run {
                 let encoder = JSONEncoder()
                 // Dictionaries have no order of their own.
                 encoder.outputFormatting = .sortedKeys
-                return try encoder.encode(workspaces)
+                return try encoder.encode(self)
             }
         } catch {
-            throw SavedWorkspaceGroupError.storage(.writeFailed(error.localizedDescription))
+            throw .storage(.writeFailed(error.localizedDescription))
         }
     }
 }

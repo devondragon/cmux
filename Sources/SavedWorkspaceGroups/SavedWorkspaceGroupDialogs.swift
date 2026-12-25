@@ -3,16 +3,25 @@ import AppKit
 /// Shows the saved workspace group dialogs as sheets, or as alerts when no window can host one.
 @MainActor
 struct SavedWorkspaceGroupDialogs: SavedWorkspaceGroupPrompting {
+    /// Shows a dialog only if a window can host its sheet now, and otherwise
+    /// answers as if the user had canceled.
+    ///
+    /// Set it for a client's request. An alert without a window stops the main
+    /// queue until someone clicks, and later requests wait for that queue. Delete
+    /// Group asks its question without a sheet, so this does not apply to it.
+    var showsOnlySheets = false
+
     func confirmClose(_ review: SavedWorkspaceGroupCloseReview, in window: NSWindow?) async -> Bool {
         let content = CmuxAlertContent.scrollingAll(closeDetails(for: review))
         return await run(closeAlert(for: review), content: content, in: window) == .alertFirstButtonReturn
     }
 
+    func confirmDeleteGroup(name: String, memberCount: Int, deletesSavedCopy: Bool) -> Bool {
+        confirmDeleteWorkspaceGroup(groupName: name, memberCount: memberCount, deletesSavedCopy: deletesSavedCopy)
+    }
+
     func confirmDelete(_ rows: [SavedWorkspaceGroupPickerRow], in window: NSWindow?) async -> Bool {
-        let content = CmuxAlertContent(informativeText: String(
-            localized: "savedWorkspaceGroups.delete.message",
-            defaultValue: "You can't undo this. Workspaces that are open stay open."
-        ))
+        let content = CmuxAlertContent(informativeText: deleteDetails(for: rows))
         return await run(deleteAlert(for: rows), content: content, in: window) == .alertFirstButtonReturn
     }
 
@@ -39,7 +48,7 @@ struct SavedWorkspaceGroupDialogs: SavedWorkspaceGroupPrompting {
         return alert
     }
 
-    /// Lists the tabs that will stop, by workspace, and the workspaces that will be lost.
+    /// Lists the tabs that will stop, by workspace, and the workspaces that will close without being saved.
     func closeDetails(for review: SavedWorkspaceGroupCloseReview) -> String {
         var sections: [String] = []
         if !review.busy.isEmpty {
@@ -60,12 +69,26 @@ struct SavedWorkspaceGroupDialogs: SavedWorkspaceGroupPrompting {
         }
         if !review.unsavable.isEmpty {
             let heading = String(
-                localized: "savedWorkspaceGroups.close.cannotSave",
-                defaultValue: "These can't be saved and won't come back:"
+                localized: "savedWorkspaceGroups.close.closesUnsaved",
+                defaultValue: "These will close without being saved:"
             )
             sections.append(([heading] + review.unsavable.map { "• \($0.title)" }).joined(separator: "\n"))
         }
         return sections.joined(separator: "\n\n")
+    }
+
+    /// Says what deleting the copies of these groups leaves open.
+    func deleteDetails(for rows: [SavedWorkspaceGroupPickerRow]) -> String {
+        if rows.contains(where: \.isOpen) {
+            return String(
+                localized: "savedWorkspaceGroups.delete.message.open",
+                defaultValue: "You can't undo this. Groups that are open stay open and are no longer saved."
+            )
+        }
+        return String(
+            localized: "savedWorkspaceGroups.delete.message",
+            defaultValue: "You can't undo this. Workspaces that are open stay open."
+        )
     }
 
     private func deleteAlert(for rows: [SavedWorkspaceGroupPickerRow]) -> NSAlert {
@@ -107,6 +130,7 @@ struct SavedWorkspaceGroupDialogs: SavedWorkspaceGroupPrompting {
     ) async -> NSApplication.ModalResponse {
         let host = window.flatMap { $0.isVisible ? $0 : nil } ?? NSApp.cmuxMainWindowForModalPresentation()
         guard let host, host.attachedSheet == nil else {
+            if showsOnlySheets { return .cancel }
             content.apply(to: alert, presentingWindow: nil)
             return alert.runModal()
         }

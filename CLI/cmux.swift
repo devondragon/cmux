@@ -13291,7 +13291,7 @@ struct CMUXCLI {
         windowOverride: String?
     ) throws {
         guard let sub = commandArgs.first?.lowercased() else {
-            throw CLIError(message: "workspace-group requires a subcommand. Try: list, create, ungroup, delete, rename, collapse, expand, pin, unpin, add, remove, set-anchor, new-workspace, set-color, set-icon, move, focus, close, saved, open, delete-saved")
+            throw CLIError(message: "workspace-group requires a subcommand. Try: list, create, ungroup, delete, rename, collapse, expand, pin, unpin, add, remove, set-anchor, new-workspace, set-color, set-icon, move, focus, save, close, saved, open, delete-saved")
         }
         let rest = Array(commandArgs.dropFirst())
         var params: [String: Any] = [:]
@@ -13372,11 +13372,13 @@ struct CMUXCLI {
             let optionTerminator = rest.firstIndex(of: "--") ?? rest.endIndex
             let closesWorkspaces = rest[..<optionTerminator].contains("--close-workspaces")
             let routedArgs = rest.enumerated().compactMap { index, argument in
-                index < optionTerminator && (argument == "--close-workspaces" || argument == "--remove-generated-anchor") ? nil : argument
+                index < optionTerminator && (argument == "--close-workspaces" || argument == "--force" || argument == "--remove-generated-anchor") ? nil : argument
             }
             params["group_id"] = try resolveGroupId(in: routedArgs)
             let method = closesWorkspaces ? "workspace.group.delete" : "workspace.group.ungroup"
             if closesWorkspaces { params["close_workspaces"] = true }
+            // Fork: a saved group needs this, because its saved copy is deleted too.
+            if closesWorkspaces, rest[..<optionTerminator].contains("--force") { params["force"] = true }
             if rest[..<optionTerminator].contains("--remove-generated-anchor") {
                 params["remove_generated_anchor"] = true
             }
@@ -13508,6 +13510,9 @@ struct CMUXCLI {
             printWorkspaceGroupResponse(resp, jsonOutput: jsonOutput, idFormat: idFormat)
 
         // Fork: saved workspace groups.
+        case "save":
+            try runWorkspaceGroupSave(args: rest, params: params, client: client, jsonOutput: jsonOutput, idFormat: idFormat)
+
         case "close":
             try runWorkspaceGroupClose(args: rest, params: params, client: client, jsonOutput: jsonOutput, idFormat: idFormat)
 
@@ -21859,6 +21864,7 @@ struct CMUXCLI {
               cmux focus-window --window window:1
             """
         case "close-window":
+            // Fork: `--force` also covers saved groups.
             return """
             Usage: cmux close-window --window <id|ref|index> [--force]
 
@@ -21867,6 +21873,7 @@ struct CMUXCLI {
             Flags:
               --window <id|ref|index>   Window to close (required)
               --force                   Close even when live processes would be terminated
+                                        or workspaces of a saved group can't be saved
 
             Example:
               cmux close-window --window 0
@@ -22179,6 +22186,11 @@ struct CMUXCLI {
                 localized: "cli.workspaceGroup.help.destructiveDelete",
                 defaultValue: "Delete the group AND close every member workspace. Explicitly destructive."
             )
+            // Fork: saved workspace groups.
+            let savedGroupDelete = String(
+                localized: "cli.savedWorkspaceGroups.help.deleteForce",
+                defaultValue: "A saved group needs --force, which deletes its saved copy too."
+            )
             let overview = String(
                 localized: "cli.workspaceGroup.help.overview",
                 defaultValue: "Manage collapsible workspace groups in the sidebar. Each group is owned by an \"anchor\" workspace; the group header IS the anchor's sidebar representation. Closing the anchor closes only that workspace and promotes the group's next member to be the new anchor, so the group and its other members stay intact. When the anchor is the group's only workspace, the group is removed."
@@ -22198,8 +22210,9 @@ struct CMUXCLI {
                                         Dissolve a group, preserving all members
                                         \(anchorCleanup)
               delete <group>            \(deleteSafety)
-              delete <group> --close-workspaces
+              delete <group> --close-workspaces [--force]
                                         \(destructiveDelete)
+                                        \(savedGroupDelete)
               rename <group> --name <new>
               collapse <group>
               expand <group>

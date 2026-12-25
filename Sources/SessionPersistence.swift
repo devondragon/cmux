@@ -1925,6 +1925,8 @@ struct SessionWorkspaceGroupSnapshot: Codable, Sendable, Equatable {
     var anchorWorkspaceProvenance: String? = nil
     /// Fork: `true` when the group keeps its workspaces sorted by name, otherwise absent.
     var keepsSortedByName: Bool? = nil
+    /// Fork: `true` when the open group ignores its saved copy, otherwise absent. A saved copy never has it.
+    var ignoresSavedCopy: Bool? = nil
 }
 
 extension SessionWorkspaceSnapshot {

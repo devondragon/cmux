@@ -41,6 +41,9 @@ public struct WorkspaceGroup: Identifiable, Equatable, Sendable {
     public var anchorWorkspaceProvenance: WorkspaceGroupAnchorProvenance
     /// Fork: whether the group's members stay sorted by name.
     public var keepsSortedByName: Bool
+    /// Fork: whether this open group is not saved, although a saved copy with
+    /// its id exists. The group then neither updates the copy nor reads it.
+    public var ignoresSavedCopy: Bool
     /// Whether the current anchor is still the cmux-created anchor.
     public var isGeneratedAnchor: Bool {
         anchorWorkspaceProvenance == .generated && liveAnchorWorkspaceId != nil
@@ -73,7 +76,8 @@ public struct WorkspaceGroup: Identifiable, Equatable, Sendable {
         iconSymbol: String?,
         externalID: String? = nil,
         anchorWorkspaceProvenance: WorkspaceGroupAnchorProvenance = .unknown,
-        keepsSortedByName: Bool = false
+        keepsSortedByName: Bool = false,
+        ignoresSavedCopy: Bool = false
     ) {
         self.id = id
         self.name = name
@@ -85,6 +89,7 @@ public struct WorkspaceGroup: Identifiable, Equatable, Sendable {
         self.externalID = externalID
         self.anchorWorkspaceProvenance = anchorWorkspaceProvenance
         self.keepsSortedByName = keepsSortedByName
+        self.ignoresSavedCopy = ignoresSavedCopy
     }
 
     /// Creates a group with an explicit live or empty anchor state.
@@ -98,7 +103,8 @@ public struct WorkspaceGroup: Identifiable, Equatable, Sendable {
         iconSymbol: String?,
         externalID: String? = nil,
         anchorWorkspaceProvenance: WorkspaceGroupAnchorProvenance = .unknown,
-        keepsSortedByName: Bool = false
+        keepsSortedByName: Bool = false,
+        ignoresSavedCopy: Bool = false
     ) {
         self.id = id
         self.name = name
@@ -110,5 +116,6 @@ public struct WorkspaceGroup: Identifiable, Equatable, Sendable {
         self.externalID = externalID
         self.anchorWorkspaceProvenance = anchorWorkspaceProvenance
         self.keepsSortedByName = keepsSortedByName
+        self.ignoresSavedCopy = ignoresSavedCopy
     }
 }

@@ -53,8 +53,11 @@ public struct SentryNoiseFilter: Sendable {
              "unsupported",
              "validation_failed",
              // Fork: a saved workspace group request that was refused as designed.
+             // `confirmation_required` is also the code for closing surfaces, tabs,
+             // workspaces and windows without `force`, which is refused as designed too.
              "ambiguous_name",
              "changed_while_saving",
+             "confirmation_required",
              "in_progress",
              "needs_confirmation",
              "nothing_to_save",

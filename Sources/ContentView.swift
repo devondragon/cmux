@@ -7359,6 +7359,9 @@ struct ContentView: View {
             snapshot.setBool(Self.commandPaletteWorkspaceIsRemoteKey, workspace.isRemoteWorkspace)
             // Fork: saved workspace groups.
             snapshot.setBool(Self.commandPaletteWorkspaceIsInGroupKey, workspace.groupId != nil)
+            snapshot.setBool(Self.commandPaletteWorkspaceGroupCanBeSavedKey, workspace.groupId.map {
+                AppDelegate.shared?.canSaveWorkspaceGroup(groupId: $0, in: tabManager) == true
+            } ?? false)
             snapshot.setBool(
                 CommandPaletteContextKeys.workspaceIsCloud,
                 workspace.isManagedCloudVMWorkspace || workspace.cloudVMID != nil

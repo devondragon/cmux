@@ -89,11 +89,36 @@ extension ControlCommandCoordinator {
                 data: nil
             )
         }
+        // Fork: a saved group needs `force`, because its saved copy is deleted too.
+        let force: Bool
+        switch params["force"] {
+        case nil, .null:
+            force = false
+        case .bool(let value):
+            force = value
+        default:
+            return .err(code: "invalid_params", message: workspaceGroupStrings().forceMustBeBoolean, data: nil)
+        }
         guard closeWorkspaces else { return workspaceGroupUngroup(params) }
-        guard let closedCount = context?.controlDeleteWorkspaceGroup(
-            routing: routingSelectors(params),
-            groupID: groupID
-        ) else {
+        let routing = routingSelectors(params)
+        if !force, context?.controlWorkspaceGroupIsSaved(routing: routing, groupID: groupID) == true {
+            return .err(
+                code: "confirmation_required",
+                message: workspaceGroupStrings().savedGroupNeedsForce,
+                data: .object(["group_id": .string(groupID.uuidString)])
+            )
+        }
+        let result: Int?
+        do throws(ControlWorkspaceGroupInProgressError) {
+            result = try context?.controlDeleteWorkspaceGroup(routing: routing, groupID: groupID)
+        } catch {
+            return .err(
+                code: "in_progress",
+                message: error.message,
+                data: .object(["group_id": .string(groupID.uuidString)])
+            )
+        }
+        guard let closedCount = result else {
             return .err(code: "unavailable", message: "TabManager not available", data: nil)
         }
         guard closedCount >= 0 else {

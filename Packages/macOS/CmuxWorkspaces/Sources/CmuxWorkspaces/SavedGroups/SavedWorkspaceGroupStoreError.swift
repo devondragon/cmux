@@ -4,9 +4,11 @@ public import Foundation
 public enum SavedWorkspaceGroupStoreError: Error, Equatable, Sendable {
     /// No file exists for the group.
     case notFound(UUID)
-    /// The group's file exists but is damaged or cannot be read. It is left
-    /// as it is.
+    /// The group's file is damaged. It is left as it is.
     case unreadable(UUID)
+    /// The group's file exists but could not be read, for example because of its
+    /// permissions. It is left as it is. Reading it again can work.
+    case readFailed(UUID)
     /// The group's file was written in a newer format. It is left as it is.
     case newerFormat(UUID)
     /// The group was saved again since the caller listed it. The new file is left as it is.

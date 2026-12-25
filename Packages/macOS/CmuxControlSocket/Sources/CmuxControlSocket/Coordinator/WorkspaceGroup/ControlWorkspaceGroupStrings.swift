@@ -48,6 +48,10 @@ public struct ControlWorkspaceGroupStrings: Sendable, Equatable {
     /// `workspaceGroup.error.emptyPinnedCannotUngroup` — a pinned empty group
     /// must be removed through the explicit Delete Group action.
     public let emptyPinnedCannotUngroup: String
+    /// Fork: deleting a saved group also deletes its saved copy, so it needs `force`.
+    public let savedGroupNeedsForce: String
+    /// Fork: `force` must be a JSON boolean.
+    public let forceMustBeBoolean: String
 
     /// Creates the localized message bundle.
     ///
@@ -70,6 +74,8 @@ public struct ControlWorkspaceGroupStrings: Sendable, Equatable {
     ///   - iconSymbolIsNotAnInputKey: The icon_symbol-sent-alone message.
     ///   - symbolMustBeString: The non-string symbol message.
     ///   - emptyPinnedCannotUngroup: The protected empty-group message.
+    ///   - savedGroupNeedsForce: The message for a saved group without `force`.
+    ///   - forceMustBeBoolean: The malformed `force` message.
     public init(
         allChildrenAreAnchors: String,
         workspaceIsOtherGroupAnchor: String,
@@ -87,7 +93,9 @@ public struct ControlWorkspaceGroupStrings: Sendable, Equatable {
         colorMustBeString: String = "color must be a string holding a hex color",
         iconSymbolIsNotAnInputKey: String = "unknown key icon_symbol; set_icon accepts symbol or icon",
         symbolMustBeString: String = "symbol must be a string",
-        emptyPinnedCannotUngroup: String = "A pinned empty group can only be removed with Delete Group"
+        emptyPinnedCannotUngroup: String = "A pinned empty group can only be removed with Delete Group",
+        savedGroupNeedsForce: String = "This group is saved. Deleting it deletes the saved copy too. Retry with --force.",
+        forceMustBeBoolean: String = "force must be true or false"
     ) {
         self.allChildrenAreAnchors = allChildrenAreAnchors
         self.workspaceIsOtherGroupAnchor = workspaceIsOtherGroupAnchor
@@ -106,5 +114,7 @@ public struct ControlWorkspaceGroupStrings: Sendable, Equatable {
         self.iconSymbolIsNotAnInputKey = iconSymbolIsNotAnInputKey
         self.symbolMustBeString = symbolMustBeString
         self.emptyPinnedCannotUngroup = emptyPinnedCannotUngroup
+        self.savedGroupNeedsForce = savedGroupNeedsForce
+        self.forceMustBeBoolean = forceMustBeBoolean
     }
 }

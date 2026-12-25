@@ -41,6 +41,7 @@ edit skips a serial ~26 s emit-module step; set `CMUX_TEST_EMIT_MODULE=1` to
 keep the module, for example to inspect test frames in lldb. This
 still does not execute tests. Execute the focused selection through the supported
 test lane and record how many ran; a zero-test invocation is not verification.
+Fork: `./scripts/test-cli.sh` takes the same arguments and runs `cmuxCLITests`, which the wrapper above cannot.
 Keep test DerivedData separate from the app tag's directory: a failed test build
 can leave an unsigned test bundle that breaks the next app CodeSign step.
 For `cmuxApp`/`AppDelegate` changes, retain the current GlobalISel workaround

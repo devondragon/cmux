@@ -26,6 +26,39 @@ extension SavedWorkspaceGroupSocketHandler {
         )
     }
 
+    /// Uses the app's texts, except the one that ends with the system's reason.
+    func saveFailure(_ error: any Error) -> ControlCallResult {
+        let text = SavedWorkspaceGroupMessage(saveError: error).text
+        switch error as? SavedWorkspaceGroupError {
+        case .groupNotFound:
+            return .err(
+                code: "not_found",
+                message: String(
+                    localized: "socket.savedWorkspaceGroups.save.groupNotFound",
+                    defaultValue: "No open group has that ID."
+                ),
+                data: nil
+            )
+        case .nothingToSave, .groupIsEmpty:
+            return .err(code: "nothing_to_save", message: text, data: nil)
+        case .tooManyWorkspaces:
+            return .err(code: "too_many_workspaces", message: text, data: nil)
+        case .tooManyTabs:
+            return .err(code: "too_many_tabs", message: text, data: nil)
+        case .alreadyInProgress:
+            return inProgress
+        case .storage(.unreadable), .storage(.readFailed), .storage(.newerFormat):
+            return storageFailure(text)
+        // Saving throws neither of the first two.
+        case .needsConfirmation, .changedWhileSaving,
+             .storage(.notFound), .storage(.changed), .storage(.writeFailed), .storage(.listFailed), nil:
+            return storageFailure(String(
+                localized: "socket.savedWorkspaceGroups.save.failed",
+                defaultValue: "The group couldn't be saved. Check that your disk isn't full, then try again."
+            ), reason: error)
+        }
+    }
+
     func closeFailure(_ error: any Error) -> ControlCallResult {
         switch error as? SavedWorkspaceGroupError {
         case .groupNotFound:
@@ -37,7 +70,7 @@ extension SavedWorkspaceGroupSocketHandler {
                 ),
                 data: nil
             )
-        case .nothingToSave:
+        case .nothingToSave, .groupIsEmpty:
             return .err(
                 code: "nothing_to_save",
                 message: String(
@@ -86,7 +119,7 @@ extension SavedWorkspaceGroupSocketHandler {
             )
         case .alreadyInProgress:
             return inProgress
-        case .storage(.unreadable), .storage(.newerFormat):
+        case .storage(.unreadable), .storage(.readFailed), .storage(.newerFormat):
             return storageFailure(String(
                 localized: "socket.savedWorkspaceGroups.earlierCopy",
                 defaultValue: "An earlier saved copy of this group can't be read, so nothing was closed. Delete that saved copy, then try again."
@@ -115,7 +148,7 @@ extension SavedWorkspaceGroupSocketHandler {
                 ),
                 data: nil
             )
-        case .storage(.unreadable), .storage(.newerFormat):
+        case .storage(.unreadable), .storage(.readFailed), .storage(.newerFormat):
             return storageFailure(String(
                 localized: "socket.savedWorkspaceGroups.unreadable",
                 defaultValue: "The saved group can't be read. It may be damaged, or saved by a newer version of the app. It is still saved."
@@ -150,10 +183,7 @@ extension SavedWorkspaceGroupSocketHandler {
     private var inProgress: ControlCallResult {
         .err(
             code: "in_progress",
-            message: String(
-                localized: "savedWorkspaceGroups.error.inProgress",
-                defaultValue: "The group is being closed or opened right now. Try again in a moment."
-            ),
+            message: SavedWorkspaceGroupMessage.inProgressText,
             data: nil
         )
     }

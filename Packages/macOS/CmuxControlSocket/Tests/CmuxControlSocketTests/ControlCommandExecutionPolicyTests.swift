@@ -87,7 +87,7 @@ struct ControlCommandExecutionPolicyTests {
         for method in [
             "agent.restore.admit", "agent.restore.release",
             "agent.hibernate", "agent.wake",
-            "workspace.group.close", "workspace.group.saved",
+            "workspace.group.save", "workspace.group.close", "workspace.group.saved",
             "workspace.group.open_saved", "workspace.group.delete_saved",
             "agent.message.send", "agent.message.list", "agent.message.claim",
             "agent.message.ack",

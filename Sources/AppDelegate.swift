@@ -1334,15 +1334,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         store: SavedWorkspaceGroupStore(directory: Self.savedWorkspaceGroupsDirectory()),
         host: self
     )
+    /// Fork: ends `isTerminatingApp` again if an announced power-off does not happen.
+    private(set) lazy var powerOffAnnouncement = PowerOffAnnouncement { [weak self] in
+        self?.announcedPowerOffChanged(isTerminating: $0)
+    }
     /// Fork: the dialogs around closing a group into a saved copy.
     private(set) lazy var savedWorkspaceGroupCloseFlow = SavedWorkspaceGroupCloseFlow(
+        controller: savedWorkspaceGroupController, prompts: SavedWorkspaceGroupDialogs()
+    )
+    /// Fork: the messages of saving a group without closing it.
+    private(set) lazy var savedWorkspaceGroupSaveFlow = SavedWorkspaceGroupSaveFlow(
         controller: savedWorkspaceGroupController, prompts: SavedWorkspaceGroupDialogs()
     )
     /// Fork: the Open Saved Workspace Group window.
     private(set) lazy var savedWorkspaceGroupPicker = SavedWorkspaceGroupPickerWindowController(
         controller: savedWorkspaceGroupController, prompts: SavedWorkspaceGroupDialogs()
     )
-    private lazy var sessionAutosaveCoordinator = SessionAutosaveCoordinator(
+    private(set) lazy var sessionAutosaveCoordinator = SessionAutosaveCoordinator( // Fork: tests run it.
         isTerminatingApp: { [weak self] in self?.isTerminatingApp ?? true },
         isStartupSessionRestorePending: { [weak self] in
             guard let self else { return true }
@@ -1363,7 +1371,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             return self.saveSessionSnapshot(
                 includeScrollback: false,
                 restorableAgentIndex: restorableAgentIndex,
-                surfaceResumeBindingIndex: surfaceResumeBindingIndex
+                surfaceResumeBindingIndex: surfaceResumeBindingIndex,
+                savedGroups: .automatic // Fork
             )
         },
         saveCurrentSnapshot: { [weak self] in
@@ -2240,6 +2249,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             || mirrorsOwingDetach > 0
         let hasLocalTerminalSurfaces = hasLocalTerminalSurfacesForQuit
         guard hasOwnedRuntimeCleanup || hasLocalTerminalSurfaces
+            || savedWorkspaceGroupController.saver.hasOpenSavedGroup // Fork: the save below also writes these.
             || CloudNotificationSyncHub.shared.persistenceStore.hasPendingWrites else { return false }
         if !isAwaitingTerminateCleanup {
             isAwaitingTerminateCleanup = true
@@ -2302,17 +2312,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
                 guard !Task.isCancelled else { return }
                 self.mainWindowLifecycleCoordinator
                     .cancelAllWindowlessRouteFreezeTasks()
+                self.powerOffAnnouncement.quitWillSave() // Fork
                 let savedForQuit = self.saveSessionSnapshot(
                     includeScrollback: true,
                     removeWhenEmpty: false,
                     restorableAgentIndex: indexesForQuit.restorableAgentIndex,
-                    surfaceResumeBindingIndex: indexesForQuit.surfaceResumeBindingIndex
+                    surfaceResumeBindingIndex: indexesForQuit.surfaceResumeBindingIndex,
+                    savedGroups: .quit // Fork
                 )
                 ClosedItemHistoryStore.shared.flushPendingSaves()
                 self.terminateCleanupPhase = .agentTermination
                 if savedForQuit {
                     await self.terminateAgentProcessesBeforeQuit(index: indexesForQuit.restorableAgentIndex)
                 }
+                // Fork: still in the `agentTermination` phase, in which the watchdog does not cancel this.
+                await self.finishSavedGroupsBeforeExit()
                 guard !Task.isCancelled else { return }
                 await CloudNotificationSyncHub.shared.persistenceStore.drain()
                 self.terminationWatchdog.arm()
@@ -2411,6 +2425,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     }
 
     private func prepareForConfirmedAppTermination() {
+        powerOffAnnouncement.quitIsCertain() // Fork
         isTerminatingApp = true
         computerUseUXCoordinator.teardownForTermination()
         // Sudo broker observation and recovery must be released, but a slow
@@ -2580,6 +2595,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         // Apple's promised-pasteboard observer can fire before this delegate
         // method, so the primary arm above is what bounds #6758; this only
         // widens coverage to other entrypoints.
+        powerOffAnnouncement.quitIsCertain() // Fork
         let needsTerminationSnapshotBackstop = !isTerminatingApp
         isTerminatingApp = true
         mainWindowLifecycleCoordinator.cancelAllWindowlessRouteFreezeTasks()
@@ -2588,6 +2604,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         if needsTerminationSnapshotBackstop {
             _ = saveSessionSnapshotIncludingProcessDetectedIndexes(includeScrollback: true, removeWhenEmpty: false)
         }
+        savedWorkspaceGroupController.saver.recordUnfinishedWindowCloses() // Fork: not every way to quit waits for them.
         ClosedItemHistoryStore.shared.flushPendingSaves()
         terminationWatchdog.arm()
         sentryStopMemoryContextRefresh()
@@ -2638,6 +2655,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     }
 
     func persistSessionForUpdateRelaunch() {
+        powerOffAnnouncement.quitIsCertain() // Fork
         isTerminatingApp = true
         mainWindowLifecycleCoordinator.cancelAllWindowlessRouteFreezeTasks()
         _ = saveSessionSnapshotUsingCachedProcessDetectedIndexes(
@@ -3929,7 +3947,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         scheduleInitialMainWindowBootstrap(debugSource: debugSource)
     }
 
-    private func loadStartupSessionSnapshotPruningCrashDiagnostics(
+    func loadStartupSessionSnapshotPruningCrashDiagnostics( // Fork: tests call it.
         primaryOutcome: SessionSnapshotLoadOutcome<AppSessionSnapshot>? = nil
     ) -> AppSessionSnapshot? {
         guard let primaryURL = sessionSnapshotStore.defaultSnapshotFileURL() else { return nil }
@@ -3938,7 +3956,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             if let prunedSnapshot = SessionPersistencePolicy
                 .pruningCmuxCrashDiagnosticWindows(from: snapshot)
                 .snapshot {
-                return prunedSnapshot
+                return savedWorkspaceGroupController.saver.preparingToStart(with: prunedSnapshot, isLastSession: true) // Fork
             }
             return loadManualRestoreSessionSnapshotPruningCrashDiagnostics()
         case .missing:
@@ -3969,14 +3987,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
                     launchDate: overwriteGuard.launchDate
                 )
             }
-            return recovered
+            return savedWorkspaceGroupController.saver.preparingToStart(with: recovered, isLastSession: false) // Fork
         }
     }
 
     private func loadManualRestoreSessionSnapshotPruningCrashDiagnostics() -> AppSessionSnapshot? {
         sessionSnapshotStore.loadReopenSessionSnapshot(fileURL: nil).flatMap {
             SessionPersistencePolicy.pruningCmuxCrashDiagnosticWindows(from: $0).snapshot
-        }
+        }.map { savedWorkspaceGroupController.saver.preparingToStart(with: $0, isLastSession: false) } // Fork
     }
 
     private func persistedWindowGeometry(defaults: UserDefaults = .standard) -> PersistedWindowGeometry? {
@@ -4220,6 +4238,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         if !isManualReopen, previousSessionLaunchWasUnclean {
             sessionScrollbackCheckpointCoordinator?.seed(sessionScrollbackCheckpointRestoredSeeds())
         }
+        savedWorkspaceGroupController.saver.noteOpenGroups() // Fork: from here on, a workspace that leaves its group is noticed.
         if Self.shouldSaveSessionSnapshotOnRestoreCompletion(isManualReopen: isManualReopen) {
             // Auto-resume input can be queued before tmux has spawned; preserve
             // restored process-detected bindings until a later live scan.
@@ -4252,7 +4271,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             return false
         }
         let snapshotWindows = Array(
-            snapshot.windows.prefix(SessionPersistencePolicy.maxWindowsPerSnapshot)
+            savedWorkspaceGroupController.saver.preparingToRestorePreviousLaunch(snapshot) // Fork
+                .windows.prefix(SessionPersistencePolicy.maxWindowsPerSnapshot)
         )
         guard !snapshotWindows.isEmpty else { return false }
 
@@ -4621,19 +4641,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             queue: .main
         ) { [weak self] _ in
             Task { @MainActor [weak self] in
-                guard let self else { return }
-                self.isTerminatingApp = true
+                // Fork: sets `isTerminatingApp`, but not for good, because the power-off can be stopped.
+                guard let self, let announcement = self.powerOffAnnouncement.begin(
+                    isAlreadyTerminating: self.isTerminatingApp
+                ) else { return }
                 let ttyDeviceBindings = self.currentSurfaceTTYDeviceBindings()
                 let resumeIndexes = await ProcessDetectedResumeIndexes.loadFresh(
                     ttyDeviceBindings: ttyDeviceBindings
                 )
+                guard self.powerOffAnnouncement.maySave(announcement) else { return } // Fork
                 _ = self.saveSessionSnapshot(
                     includeScrollback: true,
                     removeWhenEmpty: false,
                     restorableAgentIndex: resumeIndexes.restorableAgentIndex,
-                    surfaceResumeBindingIndex: resumeIndexes.surfaceResumeBindingIndex
+                    surfaceResumeBindingIndex: resumeIndexes.surfaceResumeBindingIndex,
+                    savedGroups: .quit // Fork
                 )
                 ClosedItemHistoryStore.shared.flushPendingSaves()
+                // Fork: the power-off can be stopped during the wait. A confirmed quit does this itself.
+                await self.finishSavedGroupsBeforeExit { self.powerOffAnnouncement.maySave(announcement) }
+                self.powerOffAnnouncement.didSave(announcement) // Fork
             }
         }
         lifecycleSnapshotObservers.append(powerOffObserver)
@@ -4837,7 +4864,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         preserveManualRestoreBackupOnMissingPrimary: Bool = false,
         restorableAgentIndex: RestorableAgentSessionIndex? = nil,
         surfaceResumeBindingIndex: SurfaceResumeBindingIndex? = nil,
-        onWritten: (@Sendable (AppSessionSnapshot?) -> Void)? = nil // Fork: called only when this returns true.
+        savedGroups: SavedWorkspaceGroupCaptureSource? = nil, // Fork
+        onWritten: (@Sendable (Bool) -> Void)? = nil // Fork: called only when this returns true.
     ) -> Bool {
         if Self.shouldSkipSessionSaveDuringStartupTransition(
             isStartupSessionRestorePending: !didAttemptStartupSessionRestore,
@@ -4907,7 +4935,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             removeWhenEmpty: false,
             persistedGeometryData: persistedGeometryData,
             synchronously: writeSynchronously,
-            onWritten: onWritten.map { onWritten in { onWritten($0 ? snapshot : nil) } } // Fork
+            onWritten: onWritten // Fork
+        )
+        // Fork: after the session, so that saved groups never delay it.
+        savedWorkspaceGroupController.saver.sessionWasCaptured(
+            snapshot, source: savedGroups, hasFreshAgents: surfaceResumeBindingIndex?.isAvailable == true
         )
         return true
     }
@@ -5014,22 +5046,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     }
 
     /// Fork: saves the session without scrollback and waits for the write.
-    ///
-    /// - Returns: What was written, or `nil` if nothing was. Nothing is while the app
-    ///   is starting or quitting, or while the overwrite guard holds saves back.
-    func persistSessionForSavedGroups() async -> AppSessionSnapshot? {
-        guard !isTerminatingApp else { return nil }
+    /// Nothing is written while the app is starting or quitting, or while the
+    /// overwrite guard holds saves back.
+    func persistSessionForSavedGroups() async {
+        guard !isTerminatingApp else { return }
         let resumeIndexes = ProcessDetectedResumeIndexes.cached(
             restorableAgentIndex: SharedLiveAgentIndex.shared.index ?? .empty
         )
-        return await withCheckedContinuation { continuation in
+        await withCheckedContinuation { continuation in
             let isQueued = saveSessionSnapshot(
                 includeScrollback: false,
                 restorableAgentIndex: resumeIndexes.restorableAgentIndex,
                 surfaceResumeBindingIndex: resumeIndexes.surfaceResumeBindingIndex,
-                onWritten: { continuation.resume(returning: $0) }
+                onWritten: { _ in continuation.resume() }
             )
-            if !isQueued { continuation.resume(returning: nil) }
+            if !isQueued { continuation.resume() }
         }
     }
 
@@ -6741,6 +6772,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     }
 
     func closeMainWindow(windowId: UUID, recordHistory: Bool = true) -> Bool {
+        if recordHistory { powerOffAnnouncement.end() } // Fork: someone asked for this, so the app is in use.
         let didClose: Bool
         if let window = mainWindowForClose(windowId: windowId) {
             if !recordHistory {
@@ -6788,10 +6820,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         }
     }
 
-    private func confirmCloseMainWindow(
+    func confirmCloseMainWindow( // Fork: also asked for windows with saved groups.
         _ window: NSWindow,
         warningDefaults: UserDefaults,
-        dontAskAgain: CloseWarningKinds
+        dontAskAgain: CloseWarningKinds,
+        savedGroupsWarning: String? = nil // Fork
     ) -> Bool {
 #if DEBUG
         if let debugCloseMainWindowConfirmationHandler {
@@ -6810,6 +6843,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             localized: "dialog.closeWindow.message",
             defaultValue: "This will close the current window and all of its workspaces."
         )
+        if let savedGroupsWarning { // Fork: a long list scrolls.
+            CmuxAlertContent(
+                flattenedText: alert.informativeText + "\n\n" + savedGroupsWarning,
+                separatingScrollableDetails: savedGroupsWarning
+            ).apply(to: alert, presentingWindow: window)
+        }
         alert.addButton(withTitle: String(localized: "common.close", defaultValue: "Close"))
         alert.addButton(withTitle: String(localized: "common.cancel", defaultValue: "Cancel"))
 
@@ -6857,14 +6896,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             warningDefaults = .standard
             shouldConfirm = CloseTabWarningStore(defaults: warningDefaults).warnsBeforeClosingWindow
         }
-        guard shouldConfirm else {
+        // Fork: always named, also with the warnings turned off, so there is no checkbox either.
+        let savedGroupsWarning = savedGroupWindowClose(of: window)?.warning
+        if savedGroupsWarning != nil { dontAskAgain = [] }
+        guard shouldConfirm || savedGroupsWarning != nil else {
             window.performClose(nil)
             return true
         }
         guard confirmCloseMainWindow(
             window,
             warningDefaults: warningDefaults,
-            dontAskAgain: dontAskAgain
+            dontAskAgain: dontAskAgain,
+            savedGroupsWarning: savedGroupsWarning // Fork
         ) else { return true }
         performPreconfirmedMainWindowClose(window)
         return true
@@ -19094,10 +19137,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         _ candidateWindow: NSWindow,
         onCancel: (() -> Void)?
     ) -> Bool {
-        let closeAlreadyConfirmed = isMainWindowClosePreconfirmed(candidateWindow)
+        var closeAlreadyConfirmed = isMainWindowClosePreconfirmed(candidateWindow)
 #if DEBUG
         mainWindowShouldCloseObserverForTesting?(candidateWindow, closeAlreadyConfirmed)
 #endif
+        // Fork: a window with a saved group asks, unless the user already answered for this close.
+        if !closeAlreadyConfirmed, let accepted = confirmClosingSavedGroups(
+            in: candidateWindow, windowIdsWithoutHistory: closedWindowHistorySuppressedWindowIds
+        ) {
+            guard accepted else {
+                onCancel?()
+                return false
+            }
+            closeAlreadyConfirmed = true
+        }
         // XCTest has no UI for the warn-before-quit dialog and would either block
         // on runModal or have NSApp.terminate kill the test process.
         if isRunningUnderXCTest(ProcessInfo.processInfo.environment) { return true }
@@ -19134,6 +19187,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         windowId: UUID,
         onCancel: (() -> Void)?
     ) -> Bool {
+        // Fork, as in `closeMainWindow`. The shell of the last tab can also end because of the power-off.
+        if !closedWindowHistorySuppressedWindowIds.contains(windowId) { powerOffAnnouncement.end() }
         let cancellationAction: (() -> Void)? = onCancel.map { action in
             { [weak self] in
                 self?.handleCancelledMainTerminalWindowClose(windowId: windowId)
@@ -19412,9 +19467,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
 
     private func recordClosedWindowHistoryIfNeeded(for route: MainWindowRouteSnapshot) {
         let shouldSuppressClosedWindowHistory = closedWindowHistorySuppressedWindowIds.remove(route.windowId) != nil
-        guard !shouldSuppressClosedWindowHistory,
-              !isTerminatingApp,
-              !isApplyingSessionRestore else {
+        guard !isTerminatingApp, !isApplyingSessionRestore else { return }
+        guard !shouldSuppressClosedWindowHistory else {
+            savedWorkspaceGroupController.saver.windowWillCloseWithoutHistory(manager: route.tabManager) // Fork
             return
         }
         let restorableAgentIndex = SharedLiveAgentIndex.shared.currentIndexSchedulingRefresh()
@@ -19426,14 +19481,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         ).snapshot else {
             return
         }
-        guard !snapshot.tabManager.workspaces.isEmpty else {
-            return
-        }
-        ClosedItemHistoryStore.shared.push(.window(ClosedWindowHistoryEntry(
-            windowId: route.windowId,
-            snapshot: snapshot,
-            workspaceIds: snapshot.tabManager.workspaces.compactMap(\.workspaceId)
-        )))
+        // Fork: saved groups go to their copies, and only the rest to Recently Closed.
+        recordClosedWindow(
+            snapshot, windowId: route.windowId, tabManager: route.tabManager, agentIndex: restorableAgentIndex
+        )
     }
 
     private func recordClosedWindowHistoryIfNeeded(for context: MainWindowContext) {
@@ -19452,9 +19503,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         sidebarSnapshot: SessionSidebarSnapshot
     ) {
         let shouldSuppressClosedWindowHistory = closedWindowHistorySuppressedWindowIds.remove(windowId) != nil
-        guard !shouldSuppressClosedWindowHistory,
-              !isTerminatingApp,
-              !isApplyingSessionRestore else {
+        guard !isTerminatingApp, !isApplyingSessionRestore else { return }
+        guard !shouldSuppressClosedWindowHistory else {
+            savedWorkspaceGroupController.saver.windowWillCloseWithoutHistory(manager: tabManager) // Fork
             return
         }
         let restorableAgentIndex = SharedLiveAgentIndex.shared.currentIndexSchedulingRefresh()
@@ -19469,12 +19520,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         ).snapshot else {
             return
         }
-        guard !snapshot.tabManager.workspaces.isEmpty else { return }
-        ClosedItemHistoryStore.shared.push(.window(ClosedWindowHistoryEntry(
-            windowId: windowId,
-            snapshot: snapshot,
-            workspaceIds: snapshot.tabManager.workspaces.compactMap(\.workspaceId)
-        )))
+        // Fork: saved groups go to their copies, and only the rest to Recently Closed.
+        recordClosedWindow(snapshot, windowId: windowId, tabManager: tabManager, agentIndex: restorableAgentIndex)
     }
 
 #if DEBUG
@@ -19519,6 +19566,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
 #if DEBUG
         closeMainWindowContainingTabIdObserverForTesting?(tabId, recordHistory)
 #endif
+        if recordHistory { powerOffAnnouncement.end() } // Fork, as in `closeMainWindow`.
         func closeOwnedRoute(
             windowId: UUID,
             exactWindow: NSWindow?,
@@ -19540,7 +19588,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
                         vetoed = true
                         return
                     }
-                    exactWindow.performClose(nil)
+                    // Fork: the request above asked already, so this must not ask again.
+                    withPreconfirmedMainWindowClose(onCancelled == nil ? nil : exactWindow) {
+                        exactWindow.performClose(nil)
+                    }
                 }
                 if vetoed { return }
                 if !recordHistory,

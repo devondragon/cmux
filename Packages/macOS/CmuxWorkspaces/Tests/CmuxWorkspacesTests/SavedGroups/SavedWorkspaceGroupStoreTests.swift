@@ -272,6 +272,46 @@ struct SavedWorkspaceGroupStoreTests {
         #expect(await store.contains(id: damagedID))
     }
 
+    @Test func savedIdsReadNoContents() async throws {
+        #expect(store.savedIds().isEmpty)
+        let saved = group()
+        try await store.save(saved)
+        let damagedID = UUID()
+        _ = try writeRaw("not json", id: damagedID)
+        try Data("{}".utf8).write(to: directory.appendingPathComponent("notes.json"))
+        try Data("{}".utf8).write(to: directory.appendingPathComponent("\(UUID().uuidString).txt"))
+        _ = try plant(".\(UUID().uuidString).tmp", age: 0)
+        // A file that cannot be opened still counts.
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: fileURL(saved.id).path)
+
+        #expect(store.savedIds() == [saved.id, damagedID])
+    }
+
+    @Test func savedIdsModifiedAfterADateReadNoContents() async throws {
+        let date = Date(timeIntervalSince1970: 1_000_000)
+        #expect(store.savedIds(modifiedAfter: date).isEmpty)
+        let older = group()
+        try await store.save(older)
+        let newerID = UUID()
+        _ = try writeRaw("not json", id: newerID)
+        for (id, modified) in [(older.id, date), (newerID, date.addingTimeInterval(1))] {
+            try FileManager.default.setAttributes(
+                [.modificationDate: modified, .posixPermissions: 0o000], ofItemAtPath: fileURL(id).path
+            )
+        }
+
+        #expect(store.savedIds(modifiedAfter: date) == [newerID])
+        #expect(store.savedIds(modifiedAfter: date.addingTimeInterval(-1)) == [older.id, newerID])
+        #expect(store.savedIds(modifiedAfter: date.addingTimeInterval(1)).isEmpty)
+    }
+
+    @Test func savedIdsAreEmptyWhenTheFolderCannotBeListed() throws {
+        try Data("file".utf8).write(to: directory)
+
+        #expect(store.savedIds().isEmpty)
+        #expect(store.savedIds(modifiedAfter: .distantPast).isEmpty)
+    }
+
     @Test func newerFormatIsNotOpenedOrReplaced() async throws {
         let id = UUID()
         let bytes = try writeRaw("{\"formatVersion\": 2, \"snapshot\": [1, 2]}", id: id)
@@ -288,6 +328,29 @@ struct SavedWorkspaceGroupStoreTests {
         #expect(try Data(contentsOf: fileURL(id)) == bytes)
     }
 
+    @Test func fileThatCannotBeOpenedIsNotReplaced() async throws {
+        let saved = group()
+        try await store.save(saved)
+        let file = fileURL(saved.id)
+        let bytes = try Data(contentsOf: file)
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: file.path)
+
+        #expect(try await store.list().map(\.isReadable) == [false])
+        await #expect(throws: SavedWorkspaceGroupStoreError.readFailed(saved.id)) {
+            try await store.load(id: saved.id)
+        }
+        await #expect(throws: SavedWorkspaceGroupStoreError.readFailed(saved.id)) {
+            try await store.save(saved)
+        }
+        await #expect(throws: SavedWorkspaceGroupStoreError.readFailed(saved.id)) {
+            _ = try await store.update(id: saved.id) { _ in saved }
+        }
+
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+        #expect(try Data(contentsOf: file) == bytes)
+        #expect(try await store.load(id: saved.id).snapshot == saved.snapshot)
+    }
+
     @Test func savingOverADamagedFileThrowsAndKeepsIt() async throws {
         let id = UUID()
         let bytes = try writeRaw("not json", id: id)
@@ -296,6 +359,68 @@ struct SavedWorkspaceGroupStoreTests {
             try await store.save(group(id: id))
         }
         #expect(try Data(contentsOf: fileURL(id)) == bytes)
+    }
+
+    @Test func updateWritesWhatTheChangeReturns() async throws {
+        let saved = group(name: "Old")
+        try await store.save(saved)
+        let before = await store.revision(of: saved.id)
+
+        let result = try await store.update(id: saved.id) { current in
+            var changed = try #require(current)
+            changed.name = "New"
+            return changed
+        }
+
+        #expect(result.written?.name == "New")
+        #expect(try await store.load(id: saved.id).name == "New")
+        #expect(result.revision != before)
+        let current = await store.revision(of: saved.id)
+        #expect(result.revision == current)
+    }
+
+    @Test func updateWithoutAChangeLeavesTheFile() async throws {
+        struct Refused: Error {}
+        let saved = group()
+        let missing = UUID()
+        try await store.save(saved)
+        let before = await store.revision(of: saved.id)
+
+        let unchanged = try await store.update(id: saved.id) { _ in nil }
+        await #expect(throws: Refused.self) {
+            _ = try await store.update(id: saved.id) { _ in throw Refused() }
+        }
+        let absent = try await store.update(id: missing) { current in
+            #expect(current == nil)
+            return nil
+        }
+
+        #expect(unchanged.written == nil)
+        #expect(unchanged.revision == before)
+        let after = await store.revision(of: saved.id)
+        #expect(after == before)
+        #expect(absent.revision == nil)
+        #expect(store.savedIds() == [saved.id])
+    }
+
+    @Test func updateCanSaveAGroupForTheFirstTime() async throws {
+        let new = group()
+
+        let result = try await store.update(id: new.id) { _ in new }
+
+        #expect(result.revision != nil)
+        #expect(try await store.load(id: new.id).name == new.name)
+    }
+
+    @Test func updateKeepsAFileItCannotRead() async throws {
+        let replacement = group()
+        let contents = try writeRaw("{damaged", id: replacement.id)
+
+        await #expect(throws: SavedWorkspaceGroupStoreError.unreadable(replacement.id)) {
+            _ = try await store.update(id: replacement.id) { _ in replacement }
+        }
+
+        #expect(try Data(contentsOf: fileURL(replacement.id)) == contents)
     }
 
     @Test func unwritableFolderThrowsWriteFailed() async throws {

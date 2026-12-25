@@ -1,3 +1,4 @@
+import CmuxControlSocket
 import CmuxCore
 import Foundation
 import CmuxWorkspaces
@@ -155,7 +156,20 @@ extension TerminalController {
                     )
                     return
                 }
-                let closed = tabManager.deleteWorkspaceGroup(groupId: groupID)
+                // Fork: a saved group needs `force`, because its saved copy is deleted too.
+                if let refusal = workspaceGroupDeleteActionRefusal(groupId: groupID, in: tabManager, params: params) {
+                    mutationError = refusal
+                    return
+                }
+                let closed: Int
+                do throws(ControlWorkspaceGroupInProgressError) {
+                    closed = try deleteWorkspaceGroupAndCopy(groupId: groupID, in: tabManager)
+                } catch {
+                    mutationError = .err(
+                        code: "in_progress", message: error.message, data: ["group_id": groupID.uuidString]
+                    )
+                    return
+                }
                 guard (isPinnedEmptyGroup ? closed == 0 : closed == memberCount) else {
                     mutationError = .err(
                         code: "invalid_request",

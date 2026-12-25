@@ -568,17 +568,8 @@ extension VerticalTabsSidebar {
                       ) else {
                     return
                 }
-                let isPinned = tabManager.workspaceGroups
-                    .first(where: { $0.id == groupId })?.isPinned ?? false
-                if isPinned || confirmation.containedWorkspaceCount > 0 {
-                    guard confirmDeleteWorkspaceGroup(
-                        groupName: confirmation.groupName,
-                        memberCount: confirmation.containedWorkspaceCount
-                    ) else {
-                        return
-                    }
-                }
-                tabManager.workspaceGrouping.deleteWorkspaceGroup(confirmed: confirmation)
+                // Fork: asks if needed, and also deletes the group's saved copy.
+                AppDelegate.shared?.deleteWorkspaceGroup(confirmation, in: tabManager)
             },
             onEditConfig: {
                 SidebarWorkspaceGroupConfigOpener.openCmuxConfigInEditor()
@@ -588,6 +579,15 @@ extension VerticalTabsSidebar {
             }
         )
         actions.notificationState = resolveNotificationState
+        // Fork: saved workspace groups.
+        actions.canSave = { [weak tabManager] in
+            guard let tabManager else { return false }
+            return AppDelegate.shared?.canSaveWorkspaceGroup(groupId: groupId, in: tabManager) == true
+        }
+        actions.onSave = { [weak tabManager] in
+            guard let tabManager else { return }
+            AppDelegate.shared?.saveWorkspaceGroup(groupId: groupId, in: tabManager)
+        }
         // Fork: sorting by name.
         actions.onSortByName = { [weak tabManager] in
             guard let tabManager else { return }

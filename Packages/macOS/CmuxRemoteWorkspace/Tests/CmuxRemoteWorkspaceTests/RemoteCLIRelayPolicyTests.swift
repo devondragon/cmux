@@ -494,8 +494,13 @@ struct RemoteCLIRelayPolicyTests {
         }
     }
 
-    /// They close local work, list local names, open local terminals and delete local files.
+    /// They write local files, close local work, list local names, open local terminals and delete local files.
     @Test("saved workspace group methods are denied", arguments: [
+        (method: "workspace.group.save", params: #"{"group_id":"1EA7D9C4-0000-4000-8000-00000000A001"}"#),
+        (
+            method: "workspace.group.delete",
+            params: #"{"group_id":"1EA7D9C4-0000-4000-8000-00000000A001","close_workspaces":true,"force":true}"#
+        ),
         (method: "workspace.group.close", params: #"{"group_id":"1EA7D9C4-0000-4000-8000-00000000A001"}"#),
         (method: "workspace.group.saved", params: "{}"),
         (method: "workspace.group.open_saved", params: #"{"saved_group":"Tribe","current_window":true}"#),

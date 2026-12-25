@@ -284,6 +284,23 @@ struct ControlCommandCoordinatorWindowTests {
         #expect(context.closedForce == false)
     }
 
+    /// Fork: a workspace of a saved group that cannot be saved.
+    @Test func windowCloseConfirmationNamesSavedGroups() {
+        let (coordinator, context) = makeCoordinator()
+        let (windowID, workspaceID) = (UUID(), UUID())
+        context.closeResolution = .confirmationRequiredForSavedGroups(workspaceIDs: [workspaceID])
+
+        #expect(coordinator.handle(request("window.close", [
+            "window_id": .string(windowID.uuidString),
+        ])) == .err(code: "confirmation_required", message:
+            "One or more workspaces or Dock surfaces have a running process or can't be saved with their group; retry with --force",
+            data: .object([
+                "window_id": .string(windowID.uuidString),
+                "window_ref": .string("window:1"),
+                "workspace_ids": .array([.string(workspaceID.uuidString)]),
+            ])))
+    }
+
     @Test func windowDisplaysBuildsPayload() {
         let (coordinator, context) = makeCoordinator()
         context.displays = [

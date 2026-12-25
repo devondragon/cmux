@@ -81,7 +81,13 @@ extension TerminalController: ControlWorkspaceGroupContext {
             emptyPinnedCannotUngroup: String(
                 localized: "workspaceGroup.error.emptyPinnedCannotUngroup",
                 defaultValue: "A pinned empty group can only be removed with Delete Group"
-            )
+            ),
+            // Fork: saved workspace groups.
+            savedGroupNeedsForce: String(
+                localized: "socket.savedWorkspaceGroups.deleteNeedsForce",
+                defaultValue: "This group is saved. Deleting it deletes the saved copy too. Retry with --force."
+            ),
+            forceMustBeBoolean: savedWorkspaceGroupFlagMessage("force")
         )
     }
 
@@ -212,10 +218,15 @@ extension TerminalController: ControlWorkspaceGroupContext {
     func controlDeleteWorkspaceGroup(
         routing: ControlRoutingSelectors,
         groupID: UUID
-    ) -> Int? {
+    ) throws(ControlWorkspaceGroupInProgressError) -> Int? {
         guard let tabManager = resolveTabManager(routing: routing) else { return nil }
         guard tabManager.workspaceGroups.contains(where: { $0.id == groupID }) else { return -1 }
-        return tabManager.deleteWorkspaceGroup(groupId: groupID)
+        return try deleteWorkspaceGroupAndCopy(groupId: groupID, in: tabManager) // Fork: with its saved copy.
+    }
+
+    // Fork: saved workspace groups.
+    func controlWorkspaceGroupIsSaved(routing: ControlRoutingSelectors, groupID: UUID) -> Bool {
+        resolveTabManager(routing: routing).map { workspaceGroupIsSaved(groupID, in: $0) } ?? false
     }
 
     func controlRenameWorkspaceGroup(
