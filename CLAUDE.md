@@ -11,7 +11,8 @@ These notes take precedence over the upstream rules below wherever they conflict
   merge `main` or `upstream/main` into `classic`, and do not run
   `scripts/merge-main.sh`, which merges main into the current branch.
 - To take an upstream fix, run `scripts/dmux/find-upstream-fixes.py` to list
-  candidates and whether each applies cleanly, then `git cherry-pick -x <sha>`
+  candidates and whether each applies cleanly (`--all-app` adds app commits whose
+  title does not say "fix"), then `git cherry-pick -x <sha>`
   onto a branch off `classic`. Record fixes you decide not to take in
   `scripts/dmux/upstream-skipped.txt`. The `upstream` remote is fetch-only and
   fetches only `main`. Test: `python3 tests/test_dmux_find_upstream_fixes.py`.
