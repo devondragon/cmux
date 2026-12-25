@@ -155,7 +155,8 @@ def try_cherry_picks(repo: Path, base: str, candidates: list[Candidate], jobs: i
         for worktree in worktrees:
             if not worktree.exists():
                 continue
-            removed = git(repo, "worktree", "remove", "--force", str(worktree), check=False)
+            # Twice: an interrupted `worktree add` leaves the worktree locked.
+            removed = git(repo, "worktree", "remove", "--force", "--force", str(worktree), check=False)
             if removed.returncode != 0:
                 print(f"warning: could not remove temporary worktree {worktree}: {removed.stderr.strip()}", file=sys.stderr)
         git(repo, "worktree", "prune", check=False)
