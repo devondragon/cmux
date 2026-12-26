@@ -31,8 +31,17 @@ extension CMUXCLI {
     }
 
     func requestedRestoreWorkingDirectory(for record: RestoreRecord) -> String? {
-        normalizedRestoreWorkingDirectory(record.workingDirectory)
-            ?? normalizedRestoreWorkingDirectory(record.launchCommand?.workingDirectory)
+        let saved = normalizedRestoreWorkingDirectory(record.workingDirectory)
+        let launch = normalizedRestoreWorkingDirectory(record.launchCommand?.workingDirectory)
+        // Fork: a Claude pane saves its worktree as its directory. A saved
+        // workspace group can reopen long after that worktree was deleted, so
+        // use the directory the agent was launched from, not the app's own.
+        if let saved, let launch, saved != launch,
+           !FileManager.default.fileExists(atPath: saved),
+           FileManager.default.fileExists(atPath: launch) {
+            return launch
+        }
+        return saved ?? launch
     }
 
     func normalizedRestoreWorkingDirectory(_ path: String?) -> String? {

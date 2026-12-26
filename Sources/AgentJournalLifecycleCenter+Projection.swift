@@ -14,6 +14,9 @@ extension AgentJournalLifecycleCenter {
         /// ID, for the quiet-agent clock.
         var nativeEvent: String? = nil
         var toolCallId: String? = nil
+        /// The app's own drain check settled this pane to idle, so no hook
+        /// will replace its Waiting pill.
+        var settledDrainedBackgroundWork = false
     }
 
     /// - Parameter sourceKind: The kind the producer emitted. The notification
@@ -56,8 +59,36 @@ extension AgentJournalLifecycleCenter {
                 to: phase
             ),
             nativeEvent: canonical.draft.nativeEvent,
-            toolCallId: canonical.draft.attention?.requestIdentity
+            toolCallId: canonical.draft.attention?.requestIdentity,
+            settledDrainedBackgroundWork: previousPhase == .backgroundWorkPending
+                && phase == .idle
+                && canonical.draft.nativeEvent == ClaudeBackgroundWorkDrain.nativeEvent
         )
+    }
+
+    /// The drain check's synthetic completion, admitted only while its
+    /// session and pane still wait on background work, and stamped with the
+    /// session's newest event time instead of the check's. A turn that began
+    /// meanwhile keeps the pane whichever of the two commits first: the drain
+    /// never raises the watermark a late-committed hook is judged against.
+    /// Every other event passes through unchanged.
+    static func admittingBackgroundWorkDrain(
+        _ event: AgentJournalEvent,
+        state: AgentLifecycleReducerState
+    ) -> AgentJournalEvent? {
+        guard event.draft.nativeEvent == ClaudeBackgroundWorkDrain.nativeEvent else { return event }
+        guard let surfaceId = event.draft.surfaceId,
+              state.combinedPhase(surfaceId: surfaceId, agentKey: event.agentKey) == .backgroundWorkPending,
+              let session = state.session(
+                  surfaceId: surfaceId,
+                  agentKey: event.agentKey,
+                  sessionKey: AgentLifecycleReducerState.sessionKey(for: event.draft)
+              ),
+              !session.ended,
+              session.phase == .backgroundWorkPending else { return nil }
+        var draft = event.draft
+        draft.occurredAtMs = session.lastOccurredAtMs
+        return AgentJournalEvent(sequence: event.sequence, committedAtMs: event.committedAtMs, draft: draft)
     }
 
     static func reduceStartupReplay(
@@ -92,7 +123,10 @@ extension AgentJournalLifecycleCenter {
             }
             if page.isEmpty { break }
             for event in page.events {
-                let canonical = canonicalized(event, aliases: aliases)
+                guard let canonical = admittingBackgroundWorkDrain(
+                    canonicalized(event, aliases: aliases),
+                    state: state
+                ) else { continue }
                 let decision = notifications.apply(canonical)
                 if decision.disposition != .stale, decision.projectsLifecycle {
                     reducer.apply(notifications.lifecycleEvent(canonical), to: &state)
@@ -188,7 +222,8 @@ extension AgentJournalLifecycleCenter {
         workspaceHint: String?,
         activity: AgentLifecycleActivity? = nil,
         nativeEvent: String? = nil,
-        toolCallId: String? = nil
+        toolCallId: String? = nil,
+        settledDrainedBackgroundWork: Bool = false
     ) {
         guard AgentHibernationLifecycleStatusKeys.isAllowed(assignment.agentKey) else { return }
         guard let panelId = UUID(uuidString: assignment.surfaceId) else { return }
@@ -242,6 +277,13 @@ extension AgentJournalLifecycleCenter {
             nativeEvent: nativeEvent,
             toolCallId: toolCallId
         )
+        if settledDrainedBackgroundWork, assignment.phase == .idle {
+            owner.setStatusEntry(
+                ClaudeBackgroundWorkDrain.idleStatusEntry(),
+                key: assignment.agentKey,
+                panelId: panelId
+            )
+        }
         if let activity, case .workspace(let workspace) = owner {
             WorkspaceActivityReorderController.shared.agentActivity(activity, workspaceId: workspace.id)
         }
