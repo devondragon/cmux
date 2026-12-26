@@ -179,6 +179,33 @@ class FindUpstreamFixesTests(unittest.TestCase):
         self.assertEqual(git(self.repo, "rev-parse", "--abbrev-ref", "HEAD"), "classic")
         self.assertNotIn("dmux-upstream-fixes", git(self.repo, "worktree", "list"))
 
+    def test_all_app_adds_app_commits_whose_title_does_not_say_fix(self):
+        default = {row["sha"]: row for row in self.run_json()}
+        everything = {row["sha"]: row for row in self.run_json("--all-app")}
+        self.assertNotIn(self.feature, default)
+        self.assertFalse(everything[self.feature]["fix_title"])
+        self.assertTrue(everything[self.clean_fix]["fix_title"])
+        self.assertEqual(set(everything) - set(default), {self.feature})
+
+    def test_table_says_how_many_app_commits_it_left_out(self):
+        for skipped in ("", "Fix"):  # also when no candidate is left to list
+            if skipped:
+                self.skip_file.write_text("\n".join([self.skipped_fix, *self.default_shas]) + "\n")
+            else:
+                self.default_shas = [row["sha"] for row in self.run_json()]
+            output = io.StringIO()
+            with contextlib.redirect_stdout(output):
+                self.module.main([
+                    "--no-fetch", "--repo", str(self.repo),
+                    "--upstream-ref", "upstream-main", "--base-branch", "classic",
+                    "--skip-file", str(self.skip_file),
+                ])
+            self.assertIn("1 other app commit", output.getvalue())
+            self.assertIn("--all-app", output.getvalue())
+
+    def test_parallel_and_single_worktree_runs_agree(self):
+        self.assertEqual(self.run_json("--all-app", "--jobs", "1"), self.run_json("--all-app", "--jobs", "4"))
+
     def test_no_candidates_message(self):
         self.skip_file.write_text("\n".join([
             self.skipped_fix, self.clean_fix, self.conflict_fix, self.fix_with_test,

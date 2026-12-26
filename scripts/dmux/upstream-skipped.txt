@@ -1,3 +1,108 @@
 # Upstream cmux commits dmux has decided not to take.
 # scripts/dmux/find-upstream-fixes.py leaves these out. One SHA per line;
 # add a short reason as a comment after the SHA.
+
+# Triaged 2026-12-25, up to upstream c8909fbc0e4a.
+# Parked, so deliberately not listed here: c883910645 (no sound when an agent turn finishes).
+
+# Cloud
+2eafd0dfac2a # fix: keep Cloud welcome clips uncropped (#20848)
+dadd38cdccfb # Fix Cloud workspace pane bounds after materialization (#20944)
+dd734b060b6c # fix(cloud): use stable daemon error categories (#18673)
+6d7cbc1579a3 # fix(cloud): New Display opens the new display again (#21294)
+341e5824fd71 # Fix restored Cloud panes after stale remote tabs (#16659)
+8d19312ce2fd # fix(cloud): submit command buffer image attachments (#16757)
+b441f422e639 # Fix Cloud focus convergence on middle-click (#16513)
+b98b07d7001f # fix(cloud): stop saying command buffer images are unsupported (#21934)
+8ba0ef61c210 # fix(cloud): avoid reentrant sidebar presence layout (#71591)
+29888bf983e3 # Fix Cloud browser sidebar navigation and same-machine dragging (#20957). Its test corrections and title-refresh fix were taken by hand.
+0656224c0cfa # fix(cloud): run the link client in its own process group (#22017)
+c6e2029ea608 # Cloud: fix classic Freestyle VM failures (list hang, exec/pause/push timeouts, 429s, resume by name, reconnect) (#59849)
+701e7671a8ca # Cloud: close workspace terminal views without killing the process (#15851)
+0511330e89a0 # Route mirrored agent hooks to the matching Cloud pane (#16178)
+83434ac506ea # Run setup-token with the configured Claude executable in coderouter claude add (#19422)
+cbde23309a16 # feat(cloud): cmux vm clean, a dry-run unless --apply (#21837)
+35fcbff288ea # Cloud: an ambiguous 404 no longer retires a machine or erases restored panes (#22756)
+377348940943 # Cloud welcome: stop the carousel pager reading AVPlayer time in the view body (#25585)
+9365f3513b86 # Let cmux vm resize use a team's custom memory ceiling (#42656)
+7787a79f88de # cloud sidebar: no link tabs while a machine connects, aligned connecting row, hover on the ports refresh (#66028)
+40160ee0f4e6 # Remove the retired VM WebSocket builder, Codex subagent scanner and sidebar refresh policy (#21221)
+e9753930d64a # cloud: welcome card upgrade signs the app in before pricing (#25909)
+d6a745b39372 # Document supported Cloud VM options and check contract coverage (#28595)
+a62cc2451841 # Cloud welcome: keep the progress rail finite when the playhead is unknown (Sentry CMUXTERM-MACOS-4GHY) (#36396)
+
+# iOS
+0f1a17598367 # Fix iOS terminal sizing priority across background resume (#18641)
+4bfa728c084b # Fix iOS cmux-tui topology reconnect (#21001) (#21129)
+51513a25417c # fix(ios): keep stale SSH attaches from reclaiming surfaces (#18539)
+c2572296a33c # Fix iOS browser tunnels crossing Mac app instances (#53041)
+20e91253f751 # Fix iOS: redial a half-open session after a long background and show Reconnecting (#80284)
+9dabd892cbdf # fix(ios): a retired RPC client never reserves its shared route (#80247)
+b614a9bca364 # iOS: fix onboarding dead end App Review hit (scan button, skip without a Mac) (#39897)
+6402ca49b4fd # iOS task composer: detect `sr codex` templates (#38057)
+ea751cfc2f09 # iOS CLASSIC: drop the beta-only toolbarMinimizeBehavior call (Xcode 27.1) (#53218)
+452edab9ac4d # iOS tests: build GhosttySurfaceThemeTests under Xcode 27.2 (#71773)
+8dc5d967e959 # Recognize the iOS app's tmux grouped sessions by an ownership option, not by name (carries #40163) (#78967)
+42f344c097cb # iOS tests: wait for the race each kit red lost instead of reading early (#82098)
+487c7769d44f # iOS tests: remove the state-sync and wall-clock races behind main's ios-tests red (#82208)
+ac6168a82da1 # test(ios): await router requests in promotion race test instead of 3 s waits (#82304)
+9ce72cb7d3dc # test(ios): same-Mac redial test waits on events, not wall clock (#85575)
+c7bd52c28b21 # feat(ios): add Chief Home to the classic mobile shell (#21287)
+0ad145465acf # iOS App Store: demo account skips the live-Mac gate and Tailscale; validator matches CI asc (#39981)
+4b32b479d67a # iOS App Store: fix archive build, accurate privacy manifest, no review steps in public description (#25695)
+90af82621ac8 # fix: retry the TestFlight internal-group assign while App Store Connect answers 404 (#78703)
+c81069eb69dd # fix(ios): CLASSIC internal assign waits for the beta side; 30-min 404 window (#80695)
+
+# billing
+a44dd5e91866 # fix: scope billing entitlements to the active team (#20801)
+8d57e3897850 # Refresh Pro entitlement after checkout callback (#20852)
+9d224bdc015b # Make Pro to Max upgrades work for every billing source (#20889)
+f8ecf833b366 # Replace dead Founder's Edition links with the cmux Pro checkout link (#34279)
+06065aaef873 # Cloud VM resize: trust server plan ceilings; Plus disk to 128 GiB (#47612) (#47639)
+
+# Chief
+63c6ff22f877 # test: fix main's app-host reds from Chief Home and the Plus plan copy (#51306)
+
+# cmux NEXT
+5ff16af2d533 # Scope NEXT SSH recovery checks to changed machines (#83556)
+69c9f3f5fedc # Classic: Try cmux NEXT, and stay classic after switching back from NEXT (#86279)
+
+# upstream CI and merge tooling
+f873f629f749 # ci: extend agent-inbox-quick-view flag reviewBy to 2026-11-12 (#21135)
+b8d5dce363f4 # ci(main): SDK major is a minimum at the Xcode floor; seed jobs follow the pinned Xcode (PR pool to 27.2) (#61807)
+f9bb0194b912 # ci: a fleet build target ratchet; 30 -> 63 first-party targets build on Linux (#57848)
+27aa726c4929 # fix(ci): handle Testbox cleanup cancellation during bound startup (#20404)
+56ca4b90d803 # fix(ci): avoid app-host rsync metadata failures (#18616)
+580737cf5a99 # fix(ci): use REST only when GraphQL quota is exhausted (#21531)
+d60654de4827 # fix(ci): fall back to GraphQL when REST is exhausted (#21529)
+b06e96974ed1 # fix(cloud): resume and bound cmux-tui client downloads (#16305)
+823720ecc777 # fix(ci): paginate required-check drift evidence (#20228)
+c9bd9ac24a8e # docs: draft REVIEW.md mined from review comments that led to fixes (#21935)
+675e7502f765 # fix(ci): validate all test manifests before relocation (#20229)
+7e018c6edbfc # fix(ci): stop starting artifact retries after their deadline (#21130)
+f891e52099de # fix(ci): janitor cancels orphaned CI runs whose run-name says release= (#25250)
+e8b5e015fa54 # fix(ci): retry failed Mac live delivery after tree publication (#46914)
+5b4e248dcb4d # fix(scripts): --prod-auth tagged builds use the production Iroh v2 control plane (#44700)
+321d9192470b # fix(ci): wait for durable warm-slot recovery identity (#78192)
+eb5bf58ac28f # fix(ci): attribute Homebrew provisioning failures to runners (#72909)
+4d1b63805b57 # fix(ci): scope merged Swift god-file checks (#21560)
+804004baf162 # fix(merge): trust owner-controlled cmux fork heads (#21587)
+67dbb5467871 # fix: support disjoint freeze tokens in guarded merges (#21584)
+98c8f046d9ed # fix(ci): avoid partial-clone timeout in guarded merge checks (#21576)
+e8495d12c656 # gh-merge-green: warn when a bug-fix PR has no Observed / Not run proof (#21824)
+29df821a29fc # fix(ci): inspect large GraphQL workflows without argv limits (#27495)
+5fa2f1d1b1a4 # fix(cmux-tui): hosted verify accepts its own run before GitHub renders the run title (#38388)
+beb3afba7ed3 # fix(ci): verify-cmux-tui-hosted never cancels its run on a waiter return or timeout (#38751)
+806524c89ae1 # fix(ci): verify-cmux-tui-hosted's child limiter cannot lose its stop signal (#38827)
+f1524a8ad103 # fix(ci): owned-pool rescue leaves a dispatch whose branch was deleted (#38772)
+17252f4fb6e9 # ci(base-red): the step-A pin excuse refuses only the files that decide the pin verdict (fix #39194 regression) (#39494)
+7d0207306484 # fix(ci): queue janitor re-runs an orphaned cmux-tui verification dispatch on any branch (#40111)
+e9dd845e593c # fix(ci): Testbox bound no longer hangs when a signal lands while it reaps its child (#45408)
+ac5f5771d8fb # red_fix_mine: rank red-to-green fix classes across merged PRs by wait (#56174)
+67961d20581f # tests: gh-merge-green SIGTERM test waits for the gate to wait, not a fixed 2 s (#64939)
+97b1e045098e # fix(ci): keep refused lost reruns pending (#79034)
+7b893f11c7b0 # fix(gh-merge-green): read the changed-file list once a run (#81846)
+90243b955a4b # fix(gh-merge-green): the named checks refusal survives a failing gh auth status; temp files in the run dir (#82383)
+
+# Already handled by dmux
+afe8191d91fb # Agent journal: a compacted Claude session keeps its phase (#60329): DMX-5 does this

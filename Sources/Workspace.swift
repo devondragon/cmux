@@ -2846,7 +2846,42 @@ final class Workspace: Identifiable, ObservableObject, FilePreviewTabMetadataHos
     /// fallback: a workspace that never fired a notification still carries a
     /// real timestamp instead of nothing.
     let createdAt = Date()
-    @Published var title: String
+    private var automaticTitleMutationDepth = 0
+    private let sidebarTitleDidChangeSubject = CurrentValueSubject<UInt64, Never>(0)
+    @Published var title: String {
+        didSet {
+            // Combine's @Published publisher emits from willSet. The sidebar
+            // snapshot reads the workspace after this property changes, so
+            // publish a second value from didSet for a committed title.
+            // Automatic process-title writes use the settled observation
+            // model instead; forwarding them here would wake every sidebar
+            // row for each animation frame. Send a revision rather than the
+            // title: a skipped automatic write leaves the subject behind, and
+            // a later rename back to that stale value must not look like a
+            // duplicate.
+            guard automaticTitleMutationDepth == 0 else { return }
+            sidebarTitleDidChangeSubject.send(sidebarTitleDidChangeSubject.value &+ 1)
+        }
+    }
+    /// Publishes a revision after each committed non-automatic title write.
+    ///
+    /// `@Published` emits from `willSet`; sidebar snapshots must read the
+    /// committed title so the first refresh after a rename cannot cache the
+    /// previous value.
+    var sidebarTitleDidChangePublisher: AnyPublisher<UInt64, Never> {
+        sidebarTitleDidChangeSubject.eraseToAnyPublisher()
+    }
+
+    /// Performs an automatic title write without invalidating the immediate
+    /// sidebar publisher; the settled process-title model owns that refresh.
+    ///
+    /// The depth counter keeps nested title reconciliation safe if a future
+    /// caller performs another automatic write from inside the mutation.
+    func withAutomaticTitleMutation(_ body: () -> Void) {
+        automaticTitleMutationDepth += 1
+        defer { automaticTitleMutationDepth -= 1 }
+        body()
+    }
     @Published var customTitle: String?
     /// Provenance of `customTitle`: `.user` for manual renames (sidebar,
     /// CLI, command palette), `.auto` for AI auto-naming. `nil` when no
@@ -4589,44 +4624,20 @@ final class Workspace: Identifiable, ObservableObject, FilePreviewTabMetadataHos
         tmuxLayoutSnapshot = bonsplitController.layoutSnapshot()
         scheduleExtensionSidebarProjectRootRefresh(for: currentDirectory)
 
-        // Forward shared agent-index refreshes so the bonsplit tab-bar re-evaluates
-        // Fork Conversation availability when a background refresh lands.
+        // The Fork Conversation menu reads availability from its provider when
+        // it opens, so a refresh must not publish this workspace: a full reload
+        // posts without userInfo at most every 5 s while agent hooks write the
+        // hook store, and each publish re-rendered every pane (issue 22703).
+        // SharedLiveAgentIndex is MainActor, so it posts on the main thread and
+        // the change is handled before post returns.
         sharedLiveAgentIndexObserver = NotificationCenter.default.addObserver(
             forName: .sharedLiveAgentIndexDidChange,
             object: SharedLiveAgentIndex.shared,
-            queue: nil
+            queue: .main
         ) { [weak self] notification in
-            Task { @MainActor [weak self] in
-                guard let self, !self.isRetiredFromOwningTabManager else { return }
-                if let index = SharedLiveAgentIndex.shared.index {
-                    let completedPanelIds: [UUID]
-                    if let panelIdsByWorkspaceId = notification.userInfo?["panelIdsByWorkspaceId"] as? [UUID: Set<UUID>] {
-                        guard let changedPanelIds = panelIdsByWorkspaceId[self.id] else {
-                            return
-                        }
-                        completedPanelIds = changedPanelIds.filter { panelId in
-                            self.restoredAgentResumeStatesByPanelId[panelId] == .completedAgentExit
-                        }
-                    } else if let changedWorkspaceId = notification.userInfo?["workspaceId"] as? UUID,
-                              changedWorkspaceId != self.id {
-                        return
-                    } else if let changedPanelId = notification.userInfo?["panelId"] as? UUID {
-                        completedPanelIds = self.restoredAgentResumeStatesByPanelId[changedPanelId] == .completedAgentExit
-                            ? [changedPanelId]
-                            : []
-                    } else {
-                        completedPanelIds = self.restoredAgentResumeStatesByPanelId.compactMap { panelId, state in
-                            state == .completedAgentExit ? panelId : nil
-                        }
-                    }
-                    for panelId in completedPanelIds {
-                        guard let observation = index.entry(workspaceId: self.id, panelId: panelId) else {
-                            continue
-                        }
-                        self.reconcileCompletedRestoredAgent(panelId: panelId, observation: observation)
-                    }
-                }
-                self.objectWillChange.send()
+            let userInfo = notification.userInfo
+            MainActor.assumeIsolated {
+                self?.handleSharedLiveAgentIndexChange(userInfo: userInfo)
             }
         }
         featureFlagsObserver = NotificationCenter.default.addObserver(
@@ -4655,7 +4666,7 @@ final class Workspace: Identifiable, ObservableObject, FilePreviewTabMetadataHos
         }
     }
 
-    private var sharedLiveAgentIndexObserver: NSObjectProtocol?
+    private(set) var sharedLiveAgentIndexObserver: NSObjectProtocol?
 
     deinit {
         for registrations in pendingTerminalInputObserversByPanelId.values {
@@ -12392,6 +12403,19 @@ final class Workspace: Identifiable, ObservableObject, FilePreviewTabMetadataHos
             for terminal in terminalPanels(projectedFromPanelID: panelID) {
                 terminal.hostedView.setVisibleInUI(false)
                 TerminalWindowPortalRegistry.hideHostedView(terminal.hostedView)
+            }
+        }
+    }
+
+    /// Forces terminal representables to reconcile their portal host after this
+    /// workspace is attached to a different window. SwiftUI can reuse the
+    /// representable identity across a cross-window move, so the destination
+    /// window may otherwise keep the old host's detached geometry and show a
+    /// blank surface until another update arrives.
+    func requestTerminalViewReattachAfterWindowMove() {
+        for panelID in panels.keys {
+            for terminal in terminalPanels(projectedFromPanelID: panelID) {
+                terminal.requestViewReattach()
             }
         }
     }
