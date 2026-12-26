@@ -10,9 +10,10 @@
 #   - its own auth URL scheme (dmux://) and app icon (AppIcon-Dmux, drawn by
 #     scripts/dmux/generate-icon.py)
 #   - no claim on http/https links, so it never competes to be the default browser
-#   - ad-hoc signature with no entitlements, like Debug builds: the Release
-#     entitlements include keychain-access-groups, which needs an Apple team
-#     certificate
+#   - no entitlements, like Debug builds: the Release entitlements include
+#     keychain-access-groups, which needs a provisioning profile
+#   - signed with your Developer ID certificate if you have one, so macOS keeps
+#     the permissions you gave dmux across builds (see signing-identity.sh)
 #
 # Usage: scripts/dmux/build-and-install.sh [--build-only] [--install-dir DIR]
 set -euo pipefail
@@ -35,10 +36,12 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     --build-only) BUILD_ONLY=1; shift ;;
     --install-dir) INSTALL_DIR="$2"; shift 2 ;;
-    -h|--help) sed -n '2,17p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,18p' "$0"; exit 0 ;;
     *) echo "error: unknown option $1" >&2; exit 1 ;;
   esac
 done
+
+SIGN_IDENTITY="$(scripts/dmux/signing-identity.sh)"
 
 echo "==> Building ${APP_NAME} (Release) into ${DERIVED_DATA}"
 xcodebuild \
@@ -95,7 +98,7 @@ with open(path, "wb") as f:
     plistlib.dump(info, f)
 PY
 
-/usr/bin/codesign --force --sign - --timestamp=none --generate-entitlement-der "$STAGED_APP"
+/usr/bin/codesign --force --sign "$SIGN_IDENTITY" --timestamp=none --generate-entitlement-der "$STAGED_APP"
 /usr/bin/codesign --verify "$STAGED_APP"
 echo "==> Built ${STAGED_APP}"
 
