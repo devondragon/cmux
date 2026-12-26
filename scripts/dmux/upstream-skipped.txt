@@ -106,3 +106,6 @@ ac5f5771d8fb # red_fix_mine: rank red-to-green fix classes across merged PRs by 
 
 # Already handled by dmux
 afe8191d91fb # Agent journal: a compacted Claude session keeps its phase (#60329): DMX-5 does this
+
+# Behavior dmux does not want
+082923619d22 # An idle Claude tab closes without asking when every close warning is off (#53585). It drops the prompt for idle agents with the warnings on too, also for workspaces and windows.
