@@ -109,7 +109,9 @@ and places to collect evidence.
 - [Pairing codes](../../Packages/macOS/CmuxRemoteMac/Sources/CmuxRemoteMac/Pairing/PairingCode.swift)
   hold 80 random bits, and each proof covers both Macs' keys.
   [Pairing offers](../../Packages/macOS/CmuxRemoteMac/Sources/CmuxRemoteMac/Pairing/PairingOffers.swift)
-  keep the code in memory, for one use within 10 minutes.
+  keep the code in memory, for one use within 10 minutes. Views that show or take
+  a code carry [a mark](../../Packages/macOS/CmuxFoundation/Sources/CmuxFoundation/WindowCapture/WindowCaptureProtection.swift)
+  that keeps their windows out of the app's own screenshots and recordings.
 - The [pairings file](../../Packages/macOS/CmuxRemoteMac/Sources/CmuxRemoteMac/Pairings/PairedMacStore.swift)
   is read again for each decision. A missing file means no pairings, and a file
   that can't be read or trusted refuses every Mac.
@@ -151,7 +153,14 @@ owns these risks, which remain even when every protection above works:
 - A host can send hostile terminal output to the laptop, as an SSH server can.
 - Devices on the same local or Tailscale network can see the open port. They can
   delay pairing or connecting by using up the unfinished handshakes: two for each
-  address and eight in total, for up to five seconds each.
+  address and eight in total, for up to five seconds each. One device with
+  several addresses, which is easy with IPv6, can hold all eight and keep paired
+  Macs out for as long as it goes on.
+- Anyone who can answer at the host's address with another key stops the laptop's
+  automatic reconnecting until the user clicks Connect. The laptop accepts only
+  the key it stored, so this gives no access.
+- Pairing sends the laptop's name to whoever answers at the typed address, before
+  that Mac has proved that it knows the code.
 - The allowed private address ranges include work VPNs, so other devices there
   can reach the port. A Mac that gets a `100.64.0.0/10` address directly from its
   internet provider, and not from Tailscale, also accepts others in that range at

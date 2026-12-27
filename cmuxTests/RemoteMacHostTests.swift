@@ -532,5 +532,12 @@ extension MobileHostAuthorizationTests {
             #expect(path(nil) == path(" "))
             #expect(AppDelegate.remoteMacPairingsFile().path.hasPrefix(FileManager.default.temporaryDirectory.path))
         }
+
+        #if DEBUG
+        /// The other half, that release builds refuse it, is checked by hand.
+        @Test func onlyDebugBuildsAllowAHostOnThisMac() {
+            #expect(AppDelegate.allowsRemoteMacOnLoopback)
+        }
+        #endif
     }
 }

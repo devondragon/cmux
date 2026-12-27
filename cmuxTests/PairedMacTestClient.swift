@@ -26,10 +26,16 @@ final class PairedMacTestClient {
     }
 
     /// Sends a request and waits for its reply.
-    func request(_ method: String, _ params: [String: Any] = [:]) async throws -> Reply {
+    ///
+    /// - Parameter auth: The account credentials to send along, as an iPhone does.
+    func request(
+        _ method: String, _ params: [String: Any] = [:], auth: [String: String]? = nil
+    ) async throws -> Reply {
         lastID += 1
         let id = String(lastID)
-        let body = try JSONSerialization.data(withJSONObject: ["id": id, "method": method, "params": params])
+        var request: [String: Any] = ["id": id, "method": method, "params": params]
+        request["auth"] = auth
+        let body = try JSONSerialization.data(withJSONObject: request)
         try await transport.send(try MobileSyncFrameCodec.encodeFrame(body))
         let reply = try await next { $0["id"] as? String == id }
         return Reply(

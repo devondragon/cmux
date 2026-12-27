@@ -1974,6 +1974,7 @@
 				DEC1CE000000000000000020 /* DeviceTerminalMirrorSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = DEC1CE00000000000000001F /* DeviceTerminalMirrorSession.swift */; };
 				DEC1CE00000000000000004E /* DeviceTerminalMirrorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DEC1CE00000000000000004D /* DeviceTerminalMirrorTests.swift */; };
 		F8C82483E21D77CFAD65AC3E /* DeviceWaitingPaneNotice.swift in Sources */ = {isa = PBXBuildFile; fileRef = 31BC57F798C6D5C4A630DAAB /* DeviceWaitingPaneNotice.swift */; };
+		D51E3CB7A6B2999E028F1E41 /* DeviceWorkspaceCreationAnalyticsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 76AA73A40D304C173DF0F981 /* DeviceWorkspaceCreationAnalyticsTests.swift */; };
 				7F3B63556D5661AB1682A514 /* DeviceWorkspaceCreationCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 283165BD31DF96F756C7E0ED /* DeviceWorkspaceCreationCoordinator.swift */; };
 				B20626E586CFD623356E6E9C /* DeviceWorkspaceLayoutCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4DB8C0CE9BCAADFE859771A3 /* DeviceWorkspaceLayoutCoordinator.swift */; };
 				DA7083F0C8F6764B2AF8FE59 /* DeviceWorkspaceLayoutHost.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0BA2600E6A1047B2750B088 /* DeviceWorkspaceLayoutHost.swift */; };
@@ -2667,6 +2668,7 @@
 		A1B2C3D4E5F60718293A4C03 /* MobileHostOrderedInputTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4C04 /* MobileHostOrderedInputTests.swift */; };
 		A1B2C3D4E5F60718293A4C01 /* MobileHostOrderedRequestQueue.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4C02 /* MobileHostOrderedRequestQueue.swift */; };
 		4E673EDE464BF3AB80E94C1D /* MobileHostRPC.swift in Sources */ = {isa = PBXBuildFile; fileRef = 47BDC06F004C02A52B05E4A0 /* MobileHostRPC.swift */; };
+		7475CC5F96CF898410FE2D30 /* MobileHostRPCRequest+PairedMac.swift in Sources */ = {isa = PBXBuildFile; fileRef = 53507DDA733A522FD022F3A3 /* MobileHostRPCRequest+PairedMac.swift */; };
 		C7A50B000000000000000014 /* MobileHostService+Capabilities.swift in Sources */ = {isa = PBXBuildFile; fileRef = C7A50B000000000000000013 /* MobileHostService+Capabilities.swift */; };
 		1E9CC403E92A196A84C438C2 /* MobileHostService+PairedMacStatus.swift in Sources */ = {isa = PBXBuildFile; fileRef = E6928AD7CB9A2C39E423C318 /* MobileHostService+PairedMacStatus.swift */; };
 		D7E9A1B20000000000000002 /* MobileHostService+PhonePushKeyExchange.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7E9A1B20000000000000001 /* MobileHostService+PhonePushKeyExchange.swift */; };
@@ -6725,6 +6727,7 @@
 				DEC1CE00000000000000001F /* DeviceTerminalMirrorSession.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = "Devices/DeviceTerminalMirrorSession.swift"; sourceTree = "<group>"; };
 				DEC1CE00000000000000004D /* DeviceTerminalMirrorTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DeviceTerminalMirrorTests.swift; sourceTree = "<group>"; };
 		31BC57F798C6D5C4A630DAAB /* DeviceWaitingPaneNotice.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteMac/DeviceWaitingPaneNotice.swift; sourceTree = "<group>"; };
+		76AA73A40D304C173DF0F981 /* DeviceWorkspaceCreationAnalyticsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "DeviceWorkspaceCreationAnalyticsTests.swift"; sourceTree = "<group>"; };
 				283165BD31DF96F756C7E0ED /* DeviceWorkspaceCreationCoordinator.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = "Devices/DeviceWorkspaceCreationCoordinator.swift"; sourceTree = "<group>"; };
 				4DB8C0CE9BCAADFE859771A3 /* DeviceWorkspaceLayoutCoordinator.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = "Devices/DeviceWorkspaceLayoutCoordinator.swift"; sourceTree = "<group>"; };
 				D0BA2600E6A1047B2750B088 /* DeviceWorkspaceLayoutHost.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = "Devices/DeviceWorkspaceLayoutHost.swift"; sourceTree = "<group>"; };
@@ -7409,6 +7412,7 @@
 		A1B2C3D4E5F60718293A4C04 /* MobileHostOrderedInputTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MobileHostOrderedInputTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60718293A4C02 /* MobileHostOrderedRequestQueue.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MobileHostOrderedRequestQueue.swift; sourceTree = "<group>"; };
 		47BDC06F004C02A52B05E4A0 /* MobileHostRPC.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MobileHostRPC.swift; sourceTree = "<group>"; };
+		53507DDA733A522FD022F3A3 /* MobileHostRPCRequest+PairedMac.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "RemoteMac/MobileHostRPCRequest+PairedMac.swift"; sourceTree = "<group>"; };
 		C7A50B000000000000000013 /* MobileHostService+Capabilities.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MobileHostService+Capabilities.swift"; sourceTree = "<group>"; };
 		E6928AD7CB9A2C39E423C318 /* MobileHostService+PairedMacStatus.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "RemoteMac/MobileHostService+PairedMacStatus.swift"; sourceTree = "<group>"; };
 		D7E9A1B20000000000000001 /* MobileHostService+PhonePushKeyExchange.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MobileHostService+PhonePushKeyExchange.swift"; sourceTree = "<group>"; };
@@ -12819,6 +12823,7 @@
 				CBF6B4D0343CC856FB1472DF /* RemoteMacAlerting.swift */,
 				EC8163EC4DE544C5D192BF04 /* RemoteMacAlerts.swift */,
 				1D11DF41A0A8258295812B30 /* DeviceTerminalGrid.swift */,
+				53507DDA733A522FD022F3A3 /* MobileHostRPCRequest+PairedMac.swift */,
 			);
 			path = Sources;
 			sourceTree = "<group>";
@@ -14450,6 +14455,7 @@
 				59ED05A619D562649D272BE4 /* RemoteMacNoticesTests.swift */,
 				824B0AF5515F339DCA74051A /* RemoteMacTestAlerts.swift */,
 				3E14FE887FB82C92A1CCB6B6 /* RemoteMacTestGate.swift */,
+				76AA73A40D304C173DF0F981 /* DeviceWorkspaceCreationAnalyticsTests.swift */,
 				8A71B43227158A17F6867DDC /* RemoteMacWindowCaptureTests.swift */,
 			);
 			path = cmuxTests;
@@ -16637,6 +16643,7 @@
 				C1B181000000000000000A /* MobileHostListenerState.swift in Sources */,
 				A1B2C3D4E5F60718293A4C01 /* MobileHostOrderedRequestQueue.swift in Sources */,
 				4E673EDE464BF3AB80E94C1D /* MobileHostRPC.swift in Sources */,
+				7475CC5F96CF898410FE2D30 /* MobileHostRPCRequest+PairedMac.swift in Sources */,
 				C7A50B000000000000000014 /* MobileHostService+Capabilities.swift in Sources */,
 				1E9CC403E92A196A84C438C2 /* MobileHostService+PairedMacStatus.swift in Sources */,
 				D7E9A1B20000000000000002 /* MobileHostService+PhonePushKeyExchange.swift in Sources */,
@@ -19089,6 +19096,7 @@
 				DEC1CE00000000000000004A /* DevicesCloudTreeBuilderTests.swift in Sources */,
 				DEC1CE00000000000000004C /* DevicesSidebarModeTests.swift in Sources */,
 				DEC1CE00000000000000004E /* DeviceTerminalMirrorTests.swift in Sources */,
+				D51E3CB7A6B2999E028F1E41 /* DeviceWorkspaceCreationAnalyticsTests.swift in Sources */,
 				DEC1CE000000000000000048 /* DeviceWorkspaceProjectionTests.swift in Sources */,
 				D1FFC0DE000000000000C002 /* DiffCommentStoreTests.swift in Sources */,
 				9648DEAE0000000000000002 /* DiffViewerPickerCommandRunnerTests.swift in Sources */,

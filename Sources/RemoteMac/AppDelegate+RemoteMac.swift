@@ -48,19 +48,26 @@ extension AppDelegate {
         ).actions
     }
 
-    func makeRemoteMacController() -> RemoteMacController {
+    /// Whether a host may be on this Mac itself. Only for debug builds, to try both sides on one Mac.
+    ///
+    /// The tests run in a debug build, so they check only that value. Check the release value by hand
+    /// after any change here: in a release build, Connect to Remote dmux Host must not reach `localhost`.
+    nonisolated static let allowsRemoteMacOnLoopback: Bool = {
         #if DEBUG
-        let rules = RemoteMacAddressRules(allowsLoopback: true)
+        true
         #else
-        let rules = RemoteMacAddressRules(allowsLoopback: false)
+        false
         #endif
-        return RemoteMacController(
+    }()
+
+    func makeRemoteMacController() -> RemoteMacController {
+        RemoteMacController(
             defaults: .standard,
             pairingsFile: Self.remoteMacPairingsFile(),
             keychain: LoginKeychain(
                 service: "\(Self.safeBundleIdentifier(Bundle.main.bundleIdentifier)).remote-mac-key", account: "v1"
             ),
-            rules: rules,
+            rules: RemoteMacAddressRules(allowsLoopback: Self.allowsRemoteMacOnLoopback),
             clock: ContinuousClock(),
             registry: .shared,
             catalog: .shared,

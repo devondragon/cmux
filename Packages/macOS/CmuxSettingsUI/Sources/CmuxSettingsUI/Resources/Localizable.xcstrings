@@ -18382,6 +18382,65 @@
         }
       }
     },
+    "settings.remoteMacs.host.mayListThisMac": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "\"%@\" may list this Mac as paired. If it does, remove this Mac there."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@“ führt diesen Mac möglicherweise als gekoppelt auf. Entfernen Sie diesen Mac in diesem Fall dort."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "« %@ » liste peut-être ce Mac comme associé. Si c’est le cas, supprimez-y ce Mac."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Es posible que «%@» muestre este Mac como emparejado. Si es así, elimina este Mac allí."
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "قد يُدرج «%@» جهاز Mac هذا كجهاز مقترن. إذا كان الأمر كذلك، فأزِل جهاز Mac هذا من هناك."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「%@」では、この Mac がペアリング済みとして表示されている可能性があります。その場合は、そちらでこの Mac を削除してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@”의 목록에 이 Mac이 페어링된 것으로 표시될 수 있습니다. 그런 경우 그 Mac에서 이 Mac을 제거하세요."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@”可能将这台 Mac 列为已配对。如果是这样，请在那台 Mac 上移除这台 Mac。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「%@」可能將這部 Mac 列為已配對。如果是這樣，請在那部 Mac 上移除這部 Mac。"
+          }
+        }
+      }
+    },
     "settings.remoteMacs.host.stillListsThisMac": {
       "extractionState": "manual",
       "localizations": {

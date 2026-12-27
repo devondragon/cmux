@@ -1,4 +1,5 @@
 import CmuxCloud
+import CmuxRemoteMac
 import Foundation
 
 /// Fork: what `mobile.host.status` tells a paired Mac.
@@ -27,7 +28,8 @@ extension MobileHostService {
         }
         var payload: [String: Any] = [
             "mac_device_id": deviceID,
-            "mac_instance_tag": MobileHostIdentity.instanceTag(),
+            // As in the profile that the laptop saved, because it compares the two.
+            "mac_instance_tag": RemoteMacProfile(name: "", instanceTag: MobileHostIdentity.instanceTag()).instanceTag,
             "terminal_theme_revision_epoch": terminalThemeRevisionEpoch,
             "capabilities": mobileHostCapabilities.filter(pairedMacCapabilities.contains)
         ]

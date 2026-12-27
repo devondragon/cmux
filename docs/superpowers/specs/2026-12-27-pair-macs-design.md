@@ -267,8 +267,10 @@ An unpaired key can send only that first message, once per connection. It never
 reaches request handling. The answer to "pair" is "code not accepted" whether no
 code is showing or the code is wrong.
 
-If the connection drops between steps 4 and 5, the host lists a laptop that
-doesn't know it is paired. Pairing again with a new code replaces that entry.
+If the connection drops between steps 4 and 5, the host may list a laptop that
+doesn't know it is paired. The laptop asks it to forget the pairing. If that
+fails too, the laptop says that the host may still list it. Pairing again with
+a new code replaces that entry.
 
 ### What a paired Mac can request
 
@@ -337,6 +339,10 @@ bypasses the terminal the host's user can see.
 - The setting, the code and the pairings can be changed only in the app's own
   windows (my call). There is no CLI command, socket method or `cmux.json` key
   for them, because agents and projects can use those.
+- The socket methods that capture dmux's own windows, `window.screenshot` and
+  `window.record.start`, refuse a window that shows or hosts the Pair sheet or
+  the pairing form, and a running recording of it ends. An agent could
+  otherwise read the code from an image.
 - Logs contain no code, no HMAC and no full key. Names and addresses are
   marked private.
 - Names received from the other Mac are cut to a fixed length and stripped of
@@ -363,7 +369,16 @@ a check.
   as SSH to that host. The security review checks that mirrored output can't
   do more on the laptop than output from a local terminal.
 - Devices on the same network can see that the port is open and can slow
-  pairing or connecting by using up handshakes.
+  pairing or connecting by using up handshakes. The limit of two is for each
+  address, and one device can have several, which is easy with IPv6. So a
+  single device can hold all eight handshakes and keep paired Macs out for as
+  long as it goes on.
+- Anyone who can answer at the host's address with another key stops the
+  laptop's automatic reconnecting. It stays stopped until the user clicks
+  Connect. They get no access, because the laptop still accepts only the key
+  it stored.
+- Pairing sends the laptop's name to whoever answers at the typed address,
+  before that Mac has proved that it knows the code.
 
 ## How it fits the existing code
 

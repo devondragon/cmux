@@ -113,6 +113,34 @@ extension MobileHostAuthorizationTests {
             #expect(registry.count == 0)
         }
 
+        /// The list covers only parameters. A ticket could otherwise have what a paired Mac creates added to it.
+        @Test func aPairedMacsAccountCredentialsReachNoHandler() async throws {
+            let seen = AsyncStream<MobileHostRPCRequest>.makeStream()
+            let (client, serving) = serve(handleLayout: { request in
+                seen.continuation.yield(request)
+                return .ok([:])
+            })
+            let params = ["workspace_id": UUID().uuidString]
+            let auth = ["attach_token": "ticket", "stack_access_token": "account"]
+            #expect(try await client.request("device.workspace.layout", params, auth: auth).errorCode == nil)
+            var requests = seen.stream.makeAsyncIterator()
+            let request = try #require(await requests.next())
+            #expect(request.params as? [String: String] == params)
+            #expect(request.auth == nil)
+            await client.close()
+            await serving.value
+        }
+
+        /// The same message from an account connection does carry them, so the test above tests something.
+        @Test func accountCredentialsAreReadFromOtherConnections() {
+            let request = MobileHostRPCRequest(
+                id: "1", method: "mobile.terminal.create", params: [:],
+                auth: MobileHostRPCAuth(attachToken: "ticket", stackAccessToken: "account")
+            )
+            #expect(request.readable(by: .stackBearer).auth?.attachToken == "ticket")
+            #expect(request.readable(by: .pairedMac(id)).auth == nil)
+        }
+
         /// Exact on purpose: the account's status also has push settings, routes and tags.
         @Test func statusTellsAPairedMacOnlyWhatMirroringNeeds() async throws {
             let (client, serving) = serve()

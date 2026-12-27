@@ -1006,6 +1006,7 @@ final class MobileHostService {
                 return true
             },
             handleRequest: { request in
+                let request = request.readable(by: authorization) // Fork
                 if let result = await peerRequestHandler?(request) { return result }
                 if request.method == "mobile.host.status" {
                     return await Self.connectionStatusResult(

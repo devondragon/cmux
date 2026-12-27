@@ -578,7 +578,7 @@ extension MobileHostAuthorizationTests {
             #expect(try await laptop.store.pairings().hosts.isEmpty)
             #expect(try await host.store.pairings().laptops.isEmpty)
             #expect(laptop.notices.unread.map(\.text) == (hostStays ? [] : [
-                "The pairing was removed on this Mac, but \"studio.local\" couldn't be reached and still lists this Mac as paired. Remove this Mac there, too.",
+                "\"studio.local\" may list this Mac as paired. If it does, remove this Mac there.",
             ]))
             await tearDown(host)
         }
@@ -632,8 +632,9 @@ extension MobileHostAuthorizationTests {
             await dialer.answerUnpairing()
             await laptop.wait { laptop.hosts.unsettledPairings == 0 }
             #expect(await dialer.unpaired == [host.id])
+            // Without an answer, nobody here knows whether the host saved this Mac.
             #expect(laptop.notices.unread.map(\.text) == (canUnpair ? [] : [
-                "The pairing was removed on this Mac, but \"studio.local\" couldn't be reached and still lists this Mac as paired. Remove this Mac there, too.",
+                "\"studio.local\" may list this Mac as paired. If it does, remove this Mac there.",
             ]))
             #expect(laptop.hosts.entries.isEmpty)
             laptop.tearDown()

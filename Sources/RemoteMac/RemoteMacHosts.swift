@@ -208,7 +208,7 @@ final class RemoteMacHosts: PairedMacPaneOwner, RemoteMacHostList {
             undoPairing(with: PairedHost(
                 id: attempt.host, profile: RemoteMacProfile(name: address.host, instanceTag: ""), address: address,
                 pairedAt: Date()
-            ), dialer, if: isNew)
+            ), dialer, if: isNew, isSaved: false)
             try Task.checkCancellation()
             throw RemoteMacConnectionError.unreachable
         case .paired(let paired):
@@ -246,25 +246,28 @@ final class RemoteMacHosts: PairedMacPaneOwner, RemoteMacHostList {
     ///
     /// Until that is done, nobody can pair. Otherwise it could end a newer pairing with the same host.
     ///
-    /// - Parameter isNeeded: Whether the host has to forget it at all.
+    /// - Parameters:
+    ///   - isNeeded: Whether the host has to forget it at all.
+    ///   - isSaved: Whether the host is known to have saved it.
     /// - Returns: The attempt. It has its own task, because the one that paired may be canceled.
     @discardableResult
     private func undoPairing(
-        with host: PairedHost, _ dialer: any RemoteMacDialing, if isNeeded: Bool = true
+        with host: PairedHost, _ dialer: any RemoteMacDialing, if isNeeded: Bool = true, isSaved: Bool = true
     ) -> Task<Void, Never> {
         if isNeeded { startedRemovals.append(host.id) }
         return Task {
             if isNeeded {
-                do { try await dialer.unpair(from: host) } catch { reportThatItListsThisMac(host) }
+                do { try await dialer.unpair(from: host) } catch { reportThatItListsThisMac(host, isKnown: isSaved) }
             }
             unsettledPairings -= 1
         }
     }
 
-    private func reportThatItListsThisMac(_ host: PairedHost) {
-        notices.add(RemoteMacNotice(about: .host(host.id), text: RemoteMacsSettingsSnapshot.Host(
-            id: host.id.hex, name: host.profile.name, pairedAt: host.pairedAt
-        ).stillListsThisMacMessage))
+    private func reportThatItListsThisMac(_ host: PairedHost, isKnown: Bool = true) {
+        let row = RemoteMacsSettingsSnapshot.Host(id: host.id.hex, name: host.profile.name, pairedAt: host.pairedAt)
+        notices.add(RemoteMacNotice(
+            about: .host(host.id), text: isKnown ? row.stillListsThisMacMessage : row.mayListThisMacMessage
+        ))
     }
 
     /// Forgets a host on this Mac. It is gone from ``entries`` even when that can't be saved.

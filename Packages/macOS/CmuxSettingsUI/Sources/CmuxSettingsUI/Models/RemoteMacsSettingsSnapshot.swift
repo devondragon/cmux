@@ -3,8 +3,8 @@ import Foundation
 /// What the Remote Macs page shows. The app sends a new one after every change.
 ///
 /// Names and messages are display text. The app builds the messages, and takes the ones whose
-/// wording is fixed from here: ``portInUseMessage``, ``Laptop/removalNotSavedMessage`` and
-/// ``Host/stillListsThisMacMessage``.
+/// wording is fixed from here: ``portInUseMessage``, ``Laptop/removalNotSavedMessage``,
+/// ``Host/stillListsThisMacMessage`` and ``Host/mayListThisMacMessage``.
 public struct RemoteMacsSettingsSnapshot: Equatable, Sendable {
     /// A Mac that can connect to this one.
     public struct Laptop: Identifiable, Equatable, Sendable {
@@ -75,6 +75,16 @@ public struct RemoteMacsSettingsSnapshot: Equatable, Sendable {
             String(
                 localized: "settings.remoteMacs.host.stillListsThisMac",
                 defaultValue: "The pairing was removed on this Mac, but \"\(name)\" couldn't be reached and still lists this Mac as paired. Remove this Mac there, too.",
+                bundle: .module
+            )
+        }
+
+        /// Says that the other Mac may have saved a pairing that this one doesn't have, because its
+        /// answer got lost and it can't be asked to forget it.
+        public var mayListThisMacMessage: String {
+            String(
+                localized: "settings.remoteMacs.host.mayListThisMac",
+                defaultValue: "\"\(name)\" may list this Mac as paired. If it does, remove this Mac there.",
                 bundle: .module
             )
         }

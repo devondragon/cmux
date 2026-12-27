@@ -446,6 +446,25 @@ import Testing
         #expect(try JSONDecoder().decode(PairedLaptop.self, from: laptopJSON).name == expected)
     }
 
+    @Test(arguments: [
+        ("dmx11", "dmx11"),
+        (" dmx\u{0}1\n1\u{202E}\u{200B} ", "dmx11"),
+        (String(repeating: "x", count: 65), String(repeating: "x", count: 64)),
+        ("", ""),
+        ("\n\u{202E}\u{200D} ", ""),
+    ])
+    func instanceTagsAreCleaned(tag: String, expected: String) throws {
+        #expect(RemoteMacProfile(name: "Host", instanceTag: tag).instanceTag == expected)
+
+        // A tag from the other Mac or the file always names an app.
+        let json = try JSONEncoder().encode(["name": "Host", "instanceTag": tag])
+        if expected.isEmpty {
+            #expect(throws: DecodingError.self) { try JSONDecoder().decode(RemoteMacProfile.self, from: json) }
+        } else {
+            #expect(try JSONDecoder().decode(RemoteMacProfile.self, from: json).instanceTag == expected)
+        }
+    }
+
     // MARK: Helpers
 
     enum UndoneChange: CaseIterable {

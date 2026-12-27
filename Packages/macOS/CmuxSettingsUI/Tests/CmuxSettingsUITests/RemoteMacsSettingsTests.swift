@@ -120,6 +120,7 @@ import Testing
     @Test func removalWarningAfterAFailedSave() {
         #expect(laptop.removalNotSavedMessage == "MacBook Air was removed, but the change couldn't be saved. It will be able to connect again after dmux restarts.")
         #expect(host.stillListsThisMacMessage == "The pairing was removed on this Mac, but \"Studio\" couldn't be reached and still lists this Mac as paired. Remove this Mac there, too.")
+        #expect(host.mayListThisMacMessage == "\"Studio\" may list this Mac as paired. If it does, remove this Mac there.")
     }
 
     @Test func unwiredHostOffersNoCode() async {
