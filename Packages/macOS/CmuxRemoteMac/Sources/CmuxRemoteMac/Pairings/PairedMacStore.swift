@@ -35,6 +35,9 @@ public actor PairedMacStore {
     /// Whether the last save failed. The file may then hold a change that won't last,
     /// so the next change is written even when the file already matches it.
     private var lastSaveFailed = false
+    /// Used instead of the file's pairings while the file holds a change that was
+    /// reported as not saved and couldn't be undone.
+    private var pairingsBeforeFailedUndo: PairedMacs?
     private var subscribers: [UUID: Subscriber] = [:]
 
     /// Makes a store. It doesn't touch the file until it is used.
@@ -77,7 +80,10 @@ public actor PairedMacStore {
     /// Lets a Mac connect to this one. An entry with the same ID is replaced.
     ///
     /// - Parameter laptop: The Mac that paired.
-    /// - Throws: ``PairedMacStoreError``. The Mac is then not added.
+    /// - Throws: ``PairedMacStoreError``. This store then doesn't add the Mac. In rare
+    ///   cases the disk fails so that the file keeps the Mac anyway. Only this running
+    ///   store knows that, so the Mac could connect after the app restarts, unless a
+    ///   later save works first.
     public func add(_ laptop: PairedLaptop) throws {
         try change { pairings in
             pairings.laptops.removeAll { $0.id == laptop.id }
@@ -189,6 +195,7 @@ public actor PairedMacStore {
             lastSaveFailed = true
             do { try save(pairings, orRestore: previous) } catch { throw PairedMacStoreError.notSaved }
             lastSaveFailed = false
+            pairingsBeforeFailedUndo = nil
         }
         unsavedLaptopRemovals = []
         unsavedHostRemovals = []
@@ -220,7 +227,7 @@ public actor PairedMacStore {
             // out, so it is made private, and it still counts when that fails.
             _ = fchmod(descriptor, 0o600)
         }
-        return PairedMacs(laptops: contents.laptops, hosts: contents.hosts)
+        return pairingsBeforeFailedUndo ?? PairedMacs(laptops: contents.laptops, hosts: contents.hosts)
     }
 
     /// Saves the pairings so that they survive a power failure.
@@ -241,7 +248,7 @@ public actor PairedMacStore {
         try replaceFile(with: pairings)
         // The new name is in the folder, so it lasts only when the folder is synced too.
         guard syncFolder(folderDescriptor) else {
-            try? replaceFile(with: previous)
+            do { try replaceFile(with: previous) } catch { pairingsBeforeFailedUndo = previous }
             throw PairedMacStoreError.notSaved
         }
     }

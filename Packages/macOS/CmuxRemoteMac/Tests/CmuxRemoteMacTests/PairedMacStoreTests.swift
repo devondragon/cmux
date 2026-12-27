@@ -298,6 +298,55 @@ import Testing
         #expect(try await PairedMacStore(fileURL: file).pairings() == PairedMacs())
     }
 
+    /// Here the sync fails and so does putting the earlier pairings back, so the
+    /// file keeps a change that was reported as not saved.
+    @Test(arguments: UndoneChange.allCases)
+    func changeThatCannotBeUndoneIsNotUsed(change: UndoneChange) async throws {
+        let (store, failure) = try await storeThatCannotUndo()
+        let original = PairedMacs(laptops: [laptop], hosts: [host])
+        let other = PairedLaptop(id: Self.newID(), name: "Other", pairedAt: Date())
+        await #expect(throws: PairedMacStoreError.notSaved) {
+            switch change {
+            case .newLaptop: try await store.add(other)
+            case .replacedLaptop: try await store.add(PairedLaptop(id: self.laptop.id, name: "New", pairedAt: Date()))
+            case .address: try await store.setAddress(RemoteMacAddress(host: "192.0.2.2", port: 1), forHost: self.host.id)
+            }
+        }
+        try setMode(0o700, of: folder)
+        #expect(try await PairedMacStore(fileURL: file).pairings() != original, "The file must hold the change")
+
+        #expect(try await store.laptop(other.id) == nil)
+        #expect(try await store.pairings() == original)
+        #expect(try await next(1, from: store.changes()) == [original])
+
+        // The next save starts from the earlier pairings, and the file is then used again.
+        try FileManager.default.removeItem(at: failure)
+        let last = PairedLaptop(id: Self.newID(), name: "Last", pairedAt: Date())
+        let expected = PairedMacs(laptops: [laptop, last], hosts: [host])
+        try await store.add(last)
+        #expect(try await store.pairings() == expected)
+        let relaunched = PairedMacStore(fileURL: file)
+        #expect(try await relaunched.pairings() == expected)
+        try await relaunched.removeLaptop(last.id)
+        #expect(try await store.pairings() == original)
+    }
+
+    @Test func removalHoldsAfterAChangeThatCannotBeUndone() async throws {
+        let (store, failure) = try await storeThatCannotUndo()
+        let other = PairedLaptop(id: Self.newID(), name: "Other", pairedAt: Date())
+        await #expect(throws: PairedMacStoreError.notSaved) { try await store.add(other) }
+
+        // The folder is read-only now, so this save fails too.
+        await #expect(throws: PairedMacStoreError.notSaved) { try await store.removeLaptop(self.laptop.id) }
+        #expect(try await store.pairings() == PairedMacs(hosts: [host]))
+
+        try setMode(0o700, of: folder)
+        try FileManager.default.removeItem(at: failure)
+        try await store.removeLaptop(laptop.id)
+        #expect(try await store.pairings() == PairedMacs(hosts: [host]))
+        #expect(try await PairedMacStore(fileURL: file).pairings() == PairedMacs(hosts: [host]))
+    }
+
     @Test(arguments: [false, true])
     func leftoverFromACrashIsReplaced(isLink: Bool) async throws {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
@@ -398,6 +447,25 @@ import Testing
     }
 
     // MARK: Helpers
+
+    enum UndoneChange: CaseIterable {
+        case newLaptop, replacedLaptop, address
+    }
+
+    /// A store with one laptop and one host. While the returned file exists, a folder
+    /// sync fails and makes the folder read-only, so the write after it fails as well.
+    private func storeThatCannotUndo() async throws -> (store: PairedMacStore, failure: URL) {
+        let failure = root.appendingPathComponent("sync-fails")
+        let store = PairedMacStore(fileURL: file) { [folder] _ in
+            guard FileManager.default.fileExists(atPath: failure.path) else { return true }
+            chmod(folder.path, 0o500)
+            return false
+        }
+        try await store.add(laptop)
+        try await store.add(host)
+        try Data().write(to: failure)
+        return (store, failure)
+    }
 
     private static func newID() -> RemoteMacID {
         RemoteMacID(publicKey: P256.Signing.PrivateKey().publicKey)
