@@ -86,6 +86,7 @@ final class DeviceLink {
     private let authorization: any DeviceLinkAuthorizationSource
     private let routeSelector: DeviceRouteSelector
     private let clock: any Clock<Duration>
+    private let isAllowed: @MainActor () -> Bool
     private let diagnostics: DeviceLinkDiagnostics?
     private var policy = DeviceLinkReconnectPolicy()
     private var client: MobileCoreRPCClient?
@@ -102,7 +103,9 @@ final class DeviceLink {
         authorization: any DeviceLinkAuthorizationSource,
         routeSelector: DeviceRouteSelector? = nil,
         clock: any Clock<Duration> = ContinuousClock(),
-        diagnostics: DeviceLinkDiagnostics? = nil
+        diagnostics: DeviceLinkDiagnostics? = nil,
+        // Fork: a link that needs no account isn't gated by the account feature.
+        isAllowed: @escaping @MainActor () -> Bool = { DevicesFeature.isEnabled }
     ) {
         instance = record.instance
         self.record = record
@@ -110,6 +113,7 @@ final class DeviceLink {
         self.authorization = authorization
         self.routeSelector = routeSelector ?? runtime.routeSelector
         self.clock = clock
+        self.isAllowed = isAllowed
         self.diagnostics = diagnostics
     }
 
@@ -227,7 +231,7 @@ final class DeviceLink {
 
     /// Keeps large replay replies encoded until their decoder leaves the UI actor.
     func requestData(_ method: String, params: [String: Any] = [:], timeoutNanoseconds: UInt64? = nil) async throws -> Data {
-        guard DevicesFeature.isEnabled, let client, phase == .connected else { throw DeviceLinkError.notConnected }
+        guard isAllowed(), let client, phase == .connected else { throw DeviceLinkError.notConnected }
         let requestGeneration = generation
         let requestData = try MobileCoreRPCClient.requestData(method: method, params: params)
         do {

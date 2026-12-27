@@ -649,6 +649,11 @@ struct cmuxApp: App {
 
 #if DEBUG
             CommandMenu("Debug") {
+                // Fork: DMX-11
+                Button("Open Remote Mac Workspace…") { appDelegate.remoteMacPrototype?.showWorkspaceMenu() }
+                    .disabled(appDelegate.remoteMacPrototype == nil)
+                Divider()
+
                 Button("New Tab With Lorem Search Text") {
                     appDelegate.openDebugLoremTab(nil)
                 }

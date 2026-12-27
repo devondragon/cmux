@@ -901,7 +901,8 @@ final class MobileHostService {
             startNetworkPathMonitorIfNeeded()
         } else {
             stopNetworkPathMonitor()
-            for connection in MobileHostConnectionRegistry.shared.removeAll() {
+            // Fork: a paired Mac doesn't depend on iPhone pairing, which is off by default.
+            for connection in MobileHostConnectionRegistry.shared.removeConnectionsRequiringPairing() {
                 Task { await connection.close(reason: "iOS pairing disabled") }
             }
         }
@@ -952,6 +953,10 @@ final class MobileHostService {
             0
         case .stackBearer:
             MobileHostConnection.defaultFirstFrameTimeoutNanoseconds
+        #if DEBUG
+        case .pairedMac: // Fork
+            MobileHostConnection.defaultFirstFrameTimeoutNanoseconds
+        #endif
         }
         let session = MobileHostConnection(
             id: id,
@@ -1062,6 +1067,10 @@ final class MobileHostService {
             return await stackAuthorization(request)
         case .irohAdmission:
             return nil
+        #if DEBUG
+        case .pairedMac: // Fork: the handshake already proved the key.
+            return nil
+        #endif
         }
     }
 
@@ -1091,6 +1100,10 @@ final class MobileHostService {
                 phonePushAdmission: phonePushStatus.0,
                 phonePushQueuePersistenceStatus: phonePushStatus.1
             )
+        #if DEBUG
+        case .pairedMac: // Fork
+            return MobileHostPublicStatusCache.result(includeIdentity: true, deviceID: hostDeviceID)
+        #endif
         }
     }
 

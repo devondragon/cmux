@@ -15,6 +15,10 @@ import os
 enum MobileHostConnectionAuthorizationContext: Equatable, Sendable {
     case stackBearer
     case irohAdmission(CmxIrohAdmittedPeer)
+    #if DEBUG
+    // Fork: a Mac that proved the DMX-11 prototype's shared key in the TLS handshake.
+    case pairedMac
+    #endif
 }
 
 /// Immutable trust context carried from transport admission into RPC dispatch.
@@ -161,6 +165,16 @@ final class MobileHostConnectionRegistry: @unchecked Sendable {
             NotificationCenter.default.post(name: .mobileHostStatusDidChange, object: nil)
         }
         return values
+    }
+
+    /// Fork: every connection except a paired Mac's, unless policy bans remote control.
+    func removeConnectionsRequiringPairing() -> [MobileHostConnection] {
+        #if DEBUG
+        guard MobileRemoteControlPolicy.isDisabled else {
+            return removeConnections { $0 != .pairedMac }
+        }
+        #endif
+        return removeAll()
     }
 
     func removeStackBearerConnections() -> [MobileHostConnection] {
