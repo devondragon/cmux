@@ -601,6 +601,74 @@ struct CloudNativeLayoutProjectionTests {
         func authorization(for instance: SurfaceDeviceInstanceID, route: CmxAttachRoute) -> CmxLegacyTailscaleAuthorizationEvidence? { nil }
     }
 
+    /// Fork: a tab added to an existing pane sends no layout event on the owner.
+    @MainActor
+    @Test func terminalListedWithoutALayoutEventFetchesTheLayoutOnce() async throws {
+        let manager = TabManager()
+        let viewer = try #require(manager.selectedWorkspace)
+        let first = try #require(viewer.focusedPanelId)
+        defer { viewer.teardownAllPanels(); manager.tabs = [] }
+        let instance = SurfaceDeviceInstanceID(deviceID: "new-tab-owner", tag: "test")
+        let machine = SurfaceMachineID.device(instance)
+        let remoteID = UUID().uuidString, remoteA = UUID().uuidString, remoteB = UUID().uuidString
+        let live = LiveWorkspaceFixture()
+        live.register(viewer)
+        let catalog = SurfaceCatalog(live: live)
+        // The catalog drops resources of a machine without a registered provider.
+        let defaultsName = "DeviceNewTab-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: defaultsName))
+        defer { defaults.removePersistentDomain(forName: defaultsName) }
+        let record = DeviceDirectoryRecord(instance: instance, deviceName: "Source", platform: "mac",
+            bundleID: nil, presenceState: .online, isPaired: false, lastSeenAt: nil, routes: [],
+            ownerUserID: "test", accountTrust: .sameAccount)
+        let link = DeviceLink(record: record, runtime: DeviceLinkRuntime(tokens: HiveAccountTokenSource(
+            auth: makeDeviceTestAuth(defaults: defaults),
+            identity: AuthenticatedSessionIdentity(generation: 0, accountID: "test"), teamID: nil
+        )), authorization: UnpairedDeviceLayoutSource())
+        let provider = DeviceSurfaceProvider(record: record, link: link, catalog: catalog)
+        defer { provider.stop() }
+        catalog.register(provider)
+        let remoteWorkspace = SurfaceRemoteWorkspace(id: remoteID, name: "Source", index: 0, focused: false)
+        func list(_ remote: String) -> SurfaceResource {
+            let resource = SurfaceResource(id: .init(machine: machine, kind: .terminal, key: remote),
+                title: remote, detail: nil, lifecycle: .running, agent: nil, remoteWorkspace: remoteWorkspace,
+                remoteViews: [SurfaceRemoteView(tabID: remote, workspace: remoteWorkspace)], port: nil, url: nil)
+            catalog.upsert(resource)
+            return resource
+        }
+        catalog.record(.init(resource: list(remoteA).id, workspaceID: viewer.id, panelID: first,
+            remoteWorkspaceID: remoteID, remoteTabID: remoteA))
+        var fetches = 0
+        let center = NotificationCenter()
+        let coordinator = DeviceWorkspaceLayoutCoordinator(machine: machine, catalog: catalog,
+            workspace: { $0 == viewer.id ? viewer : nil },
+            request: { method, _ in
+                #expect(method == "device.workspace.layout")
+                fetches += 1
+                return try JSONEncoder().encode(DeviceWorkspaceLayoutSnapshot(workspaceID: remoteID,
+                    layout: .pane(id: "source", surfaceIDs: [remoteA, remoteB], selectedSurfaceID: remoteA),
+                    revision: "added", sequence: 2))
+            }, refresh: {}, isConnected: { true }, didAccept: {}, notificationCenter: center)
+        defer { coordinator.stop() }
+        coordinator.accept(DeviceWorkspaceLayoutSnapshot(workspaceID: remoteID,
+            layout: .pane(id: "source", surfaceIDs: [remoteA], selectedSurfaceID: remoteA),
+            revision: "initial", sequence: 1))
+        await coordinator.waitForIdle()
+        #expect(fetches == 0)
+
+        _ = list(remoteB)
+        #expect(catalog.resources.count == 2)
+        for _ in 0 ..< 3 {
+            center.post(name: SurfaceCatalog.didChangeNotification, object: catalog)
+            // The observer hops through a task before it schedules work.
+            for _ in 0 ..< 20 { await Task.yield() }
+            await coordinator.waitForIdle()
+        }
+
+        #expect(fetches == 1)
+        #expect(coordinator.snapshots[remoteID]?.revision == "added")
+    }
+
     @Test func nativeMirrorTabInsertionHonorsTheSourceOrder() throws {
         let manager = TabManager(autoWelcomeIfNeeded: false)
         let workspace = try #require(manager.selectedWorkspace)
