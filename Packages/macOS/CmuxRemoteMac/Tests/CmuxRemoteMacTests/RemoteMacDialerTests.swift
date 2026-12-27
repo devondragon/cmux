@@ -56,6 +56,21 @@ import Testing
         }
     }
 
+    /// The spec stops the retries for exactly the first four.
+    @Test func onlyAFinalAnswerStopsRetries() {
+        for error: RemoteMacConnectionError in [.notPaired, .differentKey, .unsupportedVersion, .blockedByPolicy] {
+            #expect(!error.isRetryable)
+        }
+        // Anyone who can answer a name lookup can cause the first of these.
+        for error: RemoteMacConnectionError in [.addressNotAllowed, .unavailable, .unreachable] {
+            #expect(error.isRetryable)
+        }
+        // These come only from pairing, which a person starts.
+        for error: RemoteMacConnectionError in [.codeNotAccepted, .thisMac] {
+            #expect(!error.isRetryable)
+        }
+    }
+
     @Test func aSlowLookupDoesNotHoldUpTheDialer() async throws {
         let resolver = StuckResolver()
         let attempt = ObservedTask { [self] in
@@ -131,7 +146,7 @@ import Testing
         let attempt = ObservedTask { try await transport.connect() }
         let accepted = LoopbackConnection(starting: try await FirstValue(stream: silent.connections).next())
         await transport.close()
-        await #expect(throws: (any Error).self) { try await attempt.finish() }
+        await #expect(throws: CancellationError.self) { try await attempt.finish() }
         // The host's side ends too. First come the bytes with which TLS began.
         await #expect(throws: LoopbackConnection.Ended.self) { while true { _ = try await accepted.receive() } }
 

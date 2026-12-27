@@ -16,6 +16,12 @@ import OSLog
 /// still in its handshake. A connection that was handed to `serve` belongs to the app,
 /// which has to close it, also after ``stop()`` and after a removal.
 public actor RemoteMacListener {
+    /// Finds the two ends of a connection that has not started. The local one can be missing.
+    typealias Endpoints = @Sendable (NWConnection) -> (peer: NWEndpoint, local: NWEndpoint?)
+
+    /// What Network.framework says about a connection.
+    static let endpoints: Endpoints = { ($0.endpoint, $0.currentPath?.localEndpoint) }
+
     /// A connection that nobody has been let in on yet.
     private struct Handshake {
         let peer: NWEndpoint.Host
@@ -42,6 +48,7 @@ public actor RemoteMacListener {
     private let isAllowed: @Sendable () -> Bool
     private let redeem: @Sendable (Data, RemoteMacID, RemoteMacID) async -> Data?
     private let address: NWEndpoint.Host?
+    private let endpoints: Endpoints
     private let serve: @Sendable (any CmxByteTransport, PairedLaptop) async -> Void
     // Network.framework requires a callback queue. The callbacks only fill a stream.
     private let queue = DispatchQueue(label: "com.devondragon.dmux.remote-mac.listener")
@@ -87,7 +94,7 @@ public actor RemoteMacListener {
         self.init(
             identity: identity, profile: profile, store: store, rules: rules, clock: clock, isAllowed: isAllowed,
             redeem: { await offers.redeem($0, host: $1, laptop: $2) },
-            address: nil, serve: serve
+            address: nil, endpoints: Self.endpoints, serve: serve
         )
     }
 
@@ -96,6 +103,8 @@ public actor RemoteMacListener {
     /// - Parameters:
     ///   - redeem: Uses up the code for a proof, the host's ID and the laptop's ID.
     ///   - address: The only address to listen on, or nil for all of them.
+    ///   - endpoints: Where a connection comes from and arrives. Everything but a test passes
+    ///     ``endpoints``.
     init(
         identity: RemoteMacIdentity,
         profile: RemoteMacProfile,
@@ -105,6 +114,7 @@ public actor RemoteMacListener {
         isAllowed: @escaping @Sendable () -> Bool,
         redeem: @escaping @Sendable (Data, RemoteMacID, RemoteMacID) async -> Data?,
         address: NWEndpoint.Host?,
+        endpoints: @escaping Endpoints,
         serve: @escaping @Sendable (any CmxByteTransport, PairedLaptop) async -> Void
     ) {
         id = identity.id
@@ -116,11 +126,16 @@ public actor RemoteMacListener {
         self.isAllowed = isAllowed
         self.redeem = redeem
         self.address = address
+        self.endpoints = endpoints
         self.serve = serve
     }
 
     deinit {
-        // No handshake can be open here, because each one keeps the listener alive.
+        // A handshake keeps the listener alive only once `admit` runs, so one may still be waiting.
+        for handshake in handshakes.values {
+            handshake.limit.cancel()
+            Task { await handshake.connection.close() }
+        }
         listener?.cancel()
         retry?.cancel()
         stateSubscribers.finish()
@@ -263,8 +278,14 @@ public actor RemoteMacListener {
         report(.failed(String(describing: error)))
         retry = Task { [weak self, clock] in
             guard (try? await clock.sleep(for: Self.retryDelay)) != nil else { return }
-            await self?.open()
+            await self?.openAgain()
         }
+    }
+
+    /// Runs in the retry task. A stop or a new start can cancel that task just after its wait ended.
+    private func openAgain() {
+        guard !Task.isCancelled else { return }
+        open()
     }
 
     private func closeEverything() {
@@ -285,9 +306,10 @@ public actor RemoteMacListener {
 
     /// Starts a handshake, or closes the connection before TLS sends a byte.
     private func accept(_ connection: NWConnection) {
+        let ends = endpoints(connection)
         guard !isClosing,
-              case let .hostPort(peer, _) = connection.endpoint,
-              case let .hostPort(local, _)? = connection.currentPath?.localEndpoint,
+              case let .hostPort(peer, _) = ends.peer,
+              case let .hostPort(local, _)? = ends.local,
               rules.accepts(peer: peer, local: local),
               limits.allow(peer, during: handshakes.values.map(\.peer)),
               isAllowed() else {
@@ -321,14 +343,15 @@ public actor RemoteMacListener {
         do {
             try await transport.connect()
             if let peer = tls.peerID(of: connection) {
-                let answer: RemoteMacAnswer
+                var answer: RemoteMacAnswer?
                 do {
                     let purpose = try await link.read(RemoteMacHello.self).purpose
-                    (answer, admitted) = await decide(purpose, from: peer, handshake)
+                    if isOpen(handshake) { (answer, admitted) = await decide(purpose, from: peer, handshake) }
                 } catch is RemoteMacHello.UnsupportedVersion {
                     answer = .unsupportedVersion(RemoteMacHello.currentVersion)
                 }
-                try await link.send(answer)
+                // The only place that answers. A host that may not accept anyone says nothing.
+                if let answer, isOpen(handshake) { try await link.send(answer) } else { admitted = nil }
             }
         } catch {
             // Not a dmux laptop, or it left. It gets no answer.
@@ -345,21 +368,20 @@ public actor RemoteMacListener {
 
     /// Chooses the answer for a key that TLS proved.
     ///
-    /// - Returns: The answer, and the laptop only when it may connect.
+    /// - Returns: The answer, or nil when the handshake ended meanwhile. The laptop comes with
+    ///   it only when it may connect.
     private func decide(
         _ purpose: RemoteMacHello.Purpose, from peer: RemoteMacID, _ handshake: UUID
-    ) async -> (RemoteMacAnswer, PairedLaptop?) {
-        guard isOpen(handshake) else { return (.unavailable, nil) }
+    ) async -> (RemoteMacAnswer?, PairedLaptop?) {
         do {
             switch purpose {
             case .connect:
                 guard let laptop = try await store.laptop(peer) else { return (.notPaired, nil) }
-                guard isOpen(handshake) else { return (.unavailable, nil) }
                 return (.accepted, laptop)
             case let .pair(proof, name):
                 guard let reply = await redeem(proof, id, peer) else { return (.codeNotAccepted, nil) }
                 // The code is used up, so canceling it can't stop this pairing any more.
-                guard isOpen(handshake) else { return (.unavailable, nil) }
+                guard isOpen(handshake) else { return (nil, nil) }
                 let laptop = PairedLaptop(id: peer, name: name, pairedAt: Date())
                 try await store.add(laptop)
                 pairedSubscribers.send(laptop)

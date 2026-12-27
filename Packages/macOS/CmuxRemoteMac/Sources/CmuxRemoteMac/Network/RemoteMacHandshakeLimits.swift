@@ -1,6 +1,8 @@
 import Network
 
 /// How many connections may be unfinished at once, so silent devices can't keep a paired Mac out.
+///
+/// One device can use several IPv6 addresses and so take more than its share, which the spec accepts.
 struct RemoteMacHandshakeLimits: Sendable {
     var perAddress = 2
     var total = 8

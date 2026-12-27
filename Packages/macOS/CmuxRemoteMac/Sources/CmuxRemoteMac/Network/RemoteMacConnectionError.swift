@@ -1,6 +1,6 @@
 /// Why a laptop couldn't connect to, pair with or unpair from a host.
 ///
-/// Trying again can help only with ``unavailable`` and ``unreachable``.
+/// ``isRetryable`` says whether trying again by itself makes sense.
 public enum RemoteMacConnectionError: Error, Equatable, Sendable {
     /// The host proved its key and said that it doesn't have this Mac paired.
     case notPaired
@@ -20,4 +20,17 @@ public enum RemoteMacConnectionError: Error, Equatable, Sendable {
     case thisMac
     /// Nothing answered, or the connection ended before the host's answer.
     case unreachable
+
+    /// Whether to keep trying without asking the user.
+    ///
+    /// Only an answer that another attempt can't change stops the retries. An address that
+    /// isn't allowed doesn't, because anyone who can answer a name lookup could cause it, and
+    /// the next lookup may be right. ``codeNotAccepted`` and ``thisMac`` come only from
+    /// pairing, which is never repeated by itself.
+    public var isRetryable: Bool {
+        switch self {
+        case .addressNotAllowed, .unavailable, .unreachable: true
+        case .notPaired, .differentKey, .unsupportedVersion, .blockedByPolicy, .codeNotAccepted, .thisMac: false
+        }
+    }
 }

@@ -22,8 +22,14 @@ import Testing
 
         // A listener that asks for a stream later still learns the current state.
         #expect(try await FirstValue(stream: await second.listener.states()).next() == .portInUse(port.rawValue))
-        let other = try await second.start()
-        #expect(other != port)
+        // With 0 macOS picks a port, and the state names it.
+        await second.listener.start(port: 0)
+        let listening = try await FirstValue(stream: states).next()
+        guard case let .listening(other) = listening else {
+            Issue.record("Expected a listener, got \(listening)")
+            return
+        }
+        #expect(other != 0 && other != port.rawValue)
         await second.tearDown()
         await first.tearDown()
     }

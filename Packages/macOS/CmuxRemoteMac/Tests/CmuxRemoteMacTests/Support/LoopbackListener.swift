@@ -1,7 +1,7 @@
 import Foundation
 import Network
 
-/// A listener on 127.0.0.1 with a port that macOS picks.
+/// A listener on 127.0.0.1 with a free port.
 struct LoopbackListener: Sendable {
     let port: NWEndpoint.Port
     /// Incoming connections, not started yet. Ends after ``stop()``.
@@ -10,7 +10,16 @@ struct LoopbackListener: Sendable {
 
     /// Returns once the port accepts connections.
     init(using parameters: NWParameters) async throws {
-        parameters.requiredLocalEndpoint = .hostPort(host: .ipv4(.loopback), port: .any)
+        while true {
+            do {
+                try await self.init(using: parameters, port: .forListener())
+                return
+            } catch NWError.posix(.EADDRINUSE) {}
+        }
+    }
+
+    private init(using parameters: NWParameters, port: NWEndpoint.Port) async throws {
+        parameters.requiredLocalEndpoint = .hostPort(host: .ipv4(.loopback), port: port)
         let listener = try NWListener(using: parameters)
         let (connections, accepted) = AsyncStream<NWConnection>.makeStream()
         let (states, changes) = AsyncStream<NWListener.State>.makeStream()
@@ -20,7 +29,7 @@ struct LoopbackListener: Sendable {
             if case .cancelled = state { accepted.finish() }
         }
         listener.start(queue: DispatchQueue(label: "loopback-listener"))
-        port = try await Deadline().run {
+        self.port = try await Deadline().run {
             for await state in states {
                 switch state {
                 case .ready:

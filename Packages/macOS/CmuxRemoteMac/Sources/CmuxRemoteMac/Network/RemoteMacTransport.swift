@@ -7,6 +7,10 @@ import Foundation
 /// On the host it starts out connected. On the laptop ``connect()`` dials, checks
 /// the host's key and waits until the host accepts. A dial that failed can be tried
 /// again, and looks up the address again.
+///
+/// One caller at a time may use ``connect()``, because canceling it ends the dial for
+/// everyone who waits for it. `MobileCoreRPCSession` keeps to this: it makes a transport for
+/// each connection and calls `connect()` on it once, in one task that all its requests share.
 actor RemoteMacTransport: CmxByteTransport {
     private let dial: @Sendable () async throws -> RemoteMacLink
     private var link: RemoteMacLink?
@@ -26,8 +30,8 @@ actor RemoteMacTransport: CmxByteTransport {
 
     /// Connects, unless it is connected already.
     ///
-    /// - Throws: ``RemoteMacConnectionError``, `CancellationError`, or
-    ///   `CmxNetworkByteTransportError.alreadyClosed` after ``close()``.
+    /// - Throws: ``RemoteMacConnectionError``, `CancellationError` when the task is canceled or
+    ///   ``close()`` ends the dial, or `CmxNetworkByteTransportError.alreadyClosed` after ``close()``.
     func connect() async throws {
         guard !isClosed else { throw CmxNetworkByteTransportError.alreadyClosed }
         if let link { return try await link.connection.connect() }

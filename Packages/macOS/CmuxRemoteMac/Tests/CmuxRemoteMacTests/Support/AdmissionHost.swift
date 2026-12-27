@@ -20,12 +20,15 @@ struct AdmissionHost: Sendable {
     private let laptops: AsyncStream<PairedLaptop>
     private let serving: AsyncStream<PairedLaptop>.Continuation
 
-    /// - Parameter greeting: What the host sends as soon as it serves a connection.
+    /// - Parameters:
+    ///   - greeting: What the host sends as soon as it serves a connection.
+    ///   - endpoints: The addresses that the listener sees for a connection. The real ones by default.
     init(
         identity: RemoteMacIdentity = RemoteMacIdentity(privateKey: P256.Signing.PrivateKey()),
         allowsLoopback: Bool = true,
         address: NWEndpoint.Host = .ipv4(.loopback),
         greeting: Data = Data(),
+        endpoints: @escaping RemoteMacListener.Endpoints = RemoteMacListener.endpoints,
         isAllowed: @escaping @Sendable () -> Bool = { true }
     ) {
         self.identity = identity
@@ -51,6 +54,7 @@ struct AdmissionHost: Sendable {
                 return reply
             },
             address: address,
+            endpoints: endpoints,
             serve: { transport, laptop in
                 serving.yield(laptop)
                 try? await transport.send(greeting)
@@ -60,15 +64,16 @@ struct AdmissionHost: Sendable {
         )
     }
 
-    /// Listens on a port that macOS picks.
+    /// Listens on a free port.
     func start() async throws -> NWEndpoint.Port {
         let states = await listener.states()
-        await listener.start(port: 0)
-        return try await Deadline().run {
-            for await state in states {
-                if case let .listening(port) = state, let port = NWEndpoint.Port(rawValue: port) { return port }
+        while true {
+            let port = NWEndpoint.Port.forListener()
+            await listener.start(port: port.rawValue)
+            let outcome = try await FirstValue(stream: states).next {
+                $0 == .listening(port: port.rawValue) || $0 == .portInUse(port.rawValue)
             }
-            throw CancellationError()
+            if case .listening = outcome { return port }
         }
     }
 

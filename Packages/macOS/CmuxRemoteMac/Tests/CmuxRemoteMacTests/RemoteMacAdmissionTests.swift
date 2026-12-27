@@ -132,8 +132,8 @@ import Testing
             }
         }
 
-        // A stop closes the connection, so only the policy leaves someone to answer.
-        await #expect(throws: change == .policy ? RemoteMacConnectionError.unavailable : .unreachable) {
+        // The connection closes without an answer.
+        await #expect(throws: RemoteMacConnectionError.unreachable) {
             try await pair(laptop, at: host.address(at: port), code: code)
         }
         #expect(try await host.store.pairings() == PairedMacs())
@@ -406,8 +406,8 @@ import Testing
         await host.tearDown()
     }
 
-    /// The host asks four times: when a connection arrives, when it reads the message, after the
-    /// lookup, and after the answer. A ban at any of them keeps the laptop out.
+    /// The host asks four times: when a connection arrives, when it has read the message, before the
+    /// answer, and after the answer. A ban at any of them keeps the laptop out.
     /// ``policyStopsBothSides()`` covers the first.
     @Test(arguments: 1...4)
     func aBanDuringTheHandshakeKeepsThePairedLaptopOut(yeses: Int) async throws {
@@ -416,15 +416,39 @@ import Testing
         let port = try await host.start()
         try await host.admit(laptop)
         let transport = dialer(laptop).transport(to: host.paired(at: port))
-        var reply: Data?
-        if (try? await connect(transport)) != nil {
-            try? await transport.send(rpc)
-            reply = try? await Deadline().run { try await transport.receive() }
+        switch yeses {
+        case 1, 2:
+            await #expect(throws: RemoteMacConnectionError.unreachable) { try await connect(transport) }
+        case 3:
+            // The answer was on its way already, and then the host closed the connection.
+            try await connect(transport)
+            #expect(try await Deadline().run { try await transport.receive() } == nil)
+        default:
+            try await connect(transport)
+            #expect(try await echo(rpc, over: transport) == rpc)
         }
-        #expect(reply == (yeses == 4 ? rpc : nil))
         await transport.close()
         #expect(await host.served() == (yeses == 4 ? [laptop.id] : []))
         await host.tearDown()
+    }
+
+    /// A ban silences the host, whatever it was about to say.
+    @Test(arguments: [
+        RemoteMacHello(purpose: .connect),
+        RemoteMacHello(purpose: .pair(proof: Data(repeating: 0, count: 32), name: "Air")),
+        RemoteMacHello(purpose: .unpair),
+        RemoteMacHello(version: 2, purpose: .connect)
+    ])
+    func aBanDuringTheHandshakeLeavesNoAnswer(hello: RemoteMacHello) async throws {
+        // One question comes with the connection. A readable message leads to one more before the answer's.
+        for yeses in 1...(hello.version == 1 ? 2 : 1) {
+            let policy = Switch(onFor: yeses)
+            let host = AdmissionHost(isAllowed: { policy.ask() })
+            let raw = try await rawConnection(laptop, to: try await host.start())
+            try await raw.send(try RemoteMacFrameCoder().frame(hello))
+            #expect(try await everything(from: raw).isEmpty)
+            await host.tearDown()
+        }
     }
 
     /// The laptop's ban can also come while it dials. It then sends no message.
@@ -452,6 +476,73 @@ import Testing
         try await expectClosedWithoutAByte(LoopbackConnection(to: port, using: .tcp))
         try await expectClosedDuringTLS(laptop, at: port)
         #expect(await host.served().isEmpty)
+        await host.tearDown()
+    }
+
+    /// The addresses are made up, and the connections are real.
+    @Test(arguments: [
+        Ends(peer: "192.168.1.2", local: "192.168.1.1", areAccepted: true),
+        Ends(peer: "192.168.1.2", local: "100.64.0.1", areAccepted: true),
+        // The same two the other way around.
+        Ends(peer: "100.64.0.1", local: "192.168.1.2", areAccepted: false),
+        Ends(peer: "192.168.1.2", local: "203.0.113.1", areAccepted: false),
+        Ends(peer: "203.0.113.1", local: "192.168.1.1", areAccepted: false),
+        Ends(peer: "192.168.1.2", local: nil, areAccepted: false)
+    ])
+    func bothEndsNeedAnAllowedAddress(ends: Ends) async throws {
+        let host = AdmissionHost(allowsLoopback: false, endpoints: { _ in
+            (.hostPort(host: ends.peer, port: 1), ends.local.map { .hostPort(host: $0, port: 1) })
+        })
+        let port = try await host.start()
+        try await host.admit(laptop)
+        if ends.areAccepted {
+            let transport = dialer(laptop).transport(to: host.paired(at: port))
+            try await connect(transport)
+            await transport.close()
+        } else {
+            try await expectClosedWithoutAByte(LoopbackConnection(to: port, using: .tcp))
+        }
+        #expect(await host.served() == (ends.areAccepted ? [laptop.id] : []))
+        await host.tearDown()
+    }
+
+    struct Ends: Sendable {
+        let peer: NWEndpoint.Host
+        let local: NWEndpoint.Host?
+        let areAccepted: Bool
+    }
+
+    /// The ports tell the two ends apart, because both addresses are 127.0.0.1.
+    @Test func endpointsAreThePeerAndThisMac() async throws {
+        let listener = try await LoopbackListener(using: .tcp)
+        let client = LoopbackConnection(to: listener.port, using: .tcp)
+        defer { client.close() }
+        try await client.waitUntilReady()
+        let accepted = try await FirstValue(stream: listener.connections).next()
+        let ends = RemoteMacListener.endpoints(accepted)
+        #expect(ends.peer == client.connection.currentPath?.localEndpoint)
+        #expect(ends.local == .hostPort(host: .ipv4(.loopback), port: listener.port))
+        accepted.cancel()
+        listener.stop()
+    }
+
+    @Test func eightSilentPeersAreTheMost() async throws {
+        // Each connection seems to come from an address of its own.
+        let host = AdmissionHost(allowsLoopback: false, endpoints: { connection in
+            guard case let .hostPort(_, port) = connection.endpoint else { return (connection.endpoint, nil) }
+            let peer = NWEndpoint.Host("10.0.\(port.rawValue >> 8).\(port.rawValue & 0xFF)")
+            return (.hostPort(host: peer, port: port), .hostPort(host: "10.0.0.1", port: 1))
+        })
+        let port = try await host.start()
+        let silent = (0..<8).map { _ in LoopbackConnection(to: port, using: .tcp) }
+        try await waitForSleepers(8, on: host.clock)
+        try await expectClosedWithoutAByte(LoopbackConnection(to: port, using: .tcp))
+        #expect(host.clock.sleeperCount == 8)
+
+        host.clock.advance(by: .seconds(5))
+        for connection in silent { try await expectClosedWithoutAByte(connection) }
+        let next = try await rawConnection(laptop, to: port)
+        next.close()
         await host.tearDown()
     }
 
