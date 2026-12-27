@@ -38,6 +38,13 @@ public struct AgentUsageTranscriptAccumulator: Sendable {
     private var seenMainMessageIDs: Set<String> = []
     private var historyIncomplete = false
     private var droppedLines = false
+    // Fork: DMX-17. Last line seen per message id since `drainMessages()`.
+    private var pendingMessages: [String: PendingMessage] = [:]
+
+    private struct PendingMessage {
+        let timestamp: String
+        let counts: AgentUsageTokenCounts
+    }
 
     /// Creates an empty accumulator.
     ///
@@ -88,6 +95,22 @@ public struct AgentUsageTranscriptAccumulator: Sendable {
     /// only a lower bound.
     public mutating func markLineDropped() {
         droppedLines = true
+    }
+
+    // Fork: DMX-17.
+    /// Returns the Claude messages seen since the last call, one per id, and
+    /// forgets them. Messages without an id, a time or any tokens are left out.
+    mutating func drainMessages() -> [AgentUsageMessage] {
+        defer { pendingMessages.removeAll() }
+        return pendingMessages.compactMap { id, pending in
+            guard let timestamp = Self.date(pending.timestamp) else { return nil }
+            return AgentUsageMessage(id: id, timestamp: timestamp, counts: pending.counts)
+        }
+    }
+
+    private static func date(_ text: String) -> Date? {
+        (try? Date.ISO8601FormatStyle(includingFractionalSeconds: true).parse(text))
+            ?? (try? Date.ISO8601FormatStyle().parse(text))
     }
 
     /// The estimated cost of every line read so far, or `nil` when it is
@@ -151,6 +174,10 @@ public struct AgentUsageTranscriptAccumulator: Sendable {
             }
             messageCosts[messageID] = .some(newCost)
             if let newCost { pricedTotal += newCost } else { unpricedMessages += 1 }
+            // Fork: DMX-17.
+            if message["id"] as? String == messageID, let timestamp = object["timestamp"] as? String {
+                pendingMessages[messageID] = PendingMessage(timestamp: timestamp, counts: counts)
+            }
         }
 
         guard !isSidechain else { return }

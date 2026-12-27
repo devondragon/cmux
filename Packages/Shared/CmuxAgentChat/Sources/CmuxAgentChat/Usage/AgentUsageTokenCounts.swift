@@ -51,4 +51,16 @@ public struct AgentUsageTokenCounts: Sendable, Equatable {
             output: lhs.output + rhs.output
         )
     }
+
+    // Fork: DMX-17.
+    /// Subtracts one count from another class by class.
+    public static func - (lhs: Self, rhs: Self) -> Self {
+        Self(
+            uncachedInput: lhs.uncachedInput - rhs.uncachedInput,
+            cacheWrite5m: lhs.cacheWrite5m - rhs.cacheWrite5m,
+            cacheWrite1h: lhs.cacheWrite1h - rhs.cacheWrite1h,
+            cacheRead: lhs.cacheRead - rhs.cacheRead,
+            output: lhs.output - rhs.output
+        )
+    }
 }
