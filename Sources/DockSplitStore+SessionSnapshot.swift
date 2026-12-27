@@ -25,7 +25,9 @@ extension DockSplitStore {
         let layoutCodec = SessionSplitContainerLayoutCodec(controller: bonsplitController)
         let rawLayout = layoutCodec.snapshot(panelIdForTabId: { [self] in surfaceIdToPanelId[$0] })
         pruneClaudeBackgroundViewerObservations()
-        let orderedPanelIds = orderedSessionPanelIds()
+        // Fork: a restored Dock can't fill in a terminal of another Mac. It would come back as a
+        // shell of this Mac under the old title.
+        let orderedPanelIds = orderedSessionPanelIds().filter { machineOwningSurface($0)?.isDevice != true }
         let terminalPanelIds = Set(
             orderedPanelIds.filter {
                 panels[$0] is TerminalPanel

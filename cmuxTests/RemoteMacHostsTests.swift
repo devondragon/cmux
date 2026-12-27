@@ -1007,12 +1007,9 @@ extension MobileHostAuthorizationTests {
             await tearDown()
         }
 
-        /// A mirrored tab can be moved into a Dock, and works there. Once closed it stays closed.
-        @Test func aMirroredTabClosedInADockDoesNotComeBackAsALocalShell() async throws {
-            let host = makeHost()
-            await start(host)
-            let id = try await laptop.addPairing(with: host)
-            await laptop.connect(id)
+        /// Mirrors the shared terminal in a new workspace, and moves that tab into the workspace's Dock.
+        private func mirrorInDock(of host: RemoteMacTestHost) async throws -> (workspace: Workspace, panel: TerminalPanel) {
+            await laptop.connect(try await laptop.addPairing(with: host))
             let source = try sharedPanel
             await laptop.wait { laptop.catalog.resources[resource(source.id, on: host)] != nil }
             let manager = try #require(shared.workspace.owningTabManager)
@@ -1029,6 +1026,18 @@ extension MobileHostAuthorizationTests {
             ) == true)
             let panel = try #require(dock.panels[mirrored] as? TerminalPanel)
             await laptop.wait { panel.deviceAttachment?.isConnected == true }
+            return (mixed, panel)
+        }
+
+        /// A mirrored tab can be moved into a Dock, and works there. Once closed it stays closed.
+        @Test func aMirroredTabClosedInADockDoesNotComeBackAsALocalShell() async throws {
+            let host = makeHost()
+            await start(host)
+            let source = try sharedPanel
+            let (mixed, panel) = try await mirrorInDock(of: host)
+            let mirrored = panel.id
+            let dock = mixed.requiredDockSplitForTesting
+            let dockPane = try #require(dock.bonsplitController.allPaneIds.first)
             try laptop.type("echo from''dock\r", into: panel, of: host)
             await laptop.wait { text(of: source).contains("fromdock") }
 
@@ -1048,6 +1057,43 @@ extension MobileHostAuthorizationTests {
 
             dock.closeAllPanels()
             close(mixed)
+            await tearDown(host)
+        }
+
+        /// Quitting saves the Dock. A restored Dock has nothing that could fill in another Mac's tab.
+        @Test func aMirroredTabInADockIsNotSaved() async throws {
+            let host = makeHost()
+            await start(host)
+            let (mixed, panel) = try await mirrorInDock(of: host)
+            let dock = mixed.requiredDockSplitForTesting
+            let dockPane = try #require(dock.bonsplitController.allPaneIds.first)
+            let own = try #require(dock.newSurface(
+                kind: .terminal, inPane: dockPane, workingDirectory: "/tmp", focus: false
+            ))
+            let cloud = try #require(dock.newSurface(
+                kind: .terminal, inPane: dockPane, workingDirectory: "/tmp", focus: false
+            ))
+            dock.panels[cloud]?.retainTransferredSurfaceMachine(.cloud("vm"))
+            #expect(dock.machineOwningSurface(cloud) == .cloud("vm"))
+            #expect(Set(dock.panels.keys) == [panel.id, own, cloud])
+
+            let saved = try #require(mixed.sessionSnapshot(includeScrollback: false).dock)
+            #expect(Set(saved.panels.map(\.id)) == [own, cloud])
+            // Without its link the tab still shows the other Mac's last output.
+            laptop.hosts.stop()
+            #expect(laptop.provider(host) == nil)
+            let later = try #require(mixed.sessionSnapshot(includeScrollback: false).dock)
+            #expect(Set(later.panels.map(\.id)) == [own, cloud])
+
+            let manager = try #require(mixed.owningTabManager)
+            let restored = try #require(manager.addWorkspaceIfActive(autoWelcomeIfNeeded: false))
+            restored.requiredDockSplitForTesting.restoreSessionSnapshot(saved)
+            #expect(restored.requiredDockSplitForTesting.panels.count == 2)
+
+            for workspace in [mixed, restored] {
+                workspace.requiredDockSplitForTesting.closeAllPanels()
+                close(workspace)
+            }
             await tearDown(host)
         }
 
