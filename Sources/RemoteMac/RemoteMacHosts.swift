@@ -420,9 +420,12 @@ final class RemoteMacHosts: PairedMacPaneOwner {
         guard let id = machine.pairedHostID else { return false }
         Task {
             if !hosts.contains(where: { $0.id == id }) { await readHosts() }
-            if entry(for: machine) != nil { connect(id) }
-            // A pane that nobody lists any more is told here.
-            status.setBlockedReason(reasonToGiveUp(on: machine))
+            if entry(for: machine) != nil {
+                connect(id)
+            } else {
+                // The catalog may not know this pane any more, so it is told directly.
+                status.setBlockedReason(reasonWithoutLink(to: machine))
+            }
         }
         return true
     }
@@ -432,12 +435,18 @@ final class RemoteMacHosts: PairedMacPaneOwner {
         guard hasReadHosts else { return }
         for pane in catalog.projections.union(catalog.pendingRestoredProjections.projections) {
             let machine = pane.resource.machine
-            guard let id = machine.pairedHostID, links[id]?.provider.sessions[pane.panelID] == nil,
+            guard let id = machine.pairedHostID else { continue }
+            let provider = links[id]?.provider
+            guard provider?.sessions[pane.panelID] == nil,
                   let status = Workspace.liveWorkspace(id: pane.workspaceID)?.terminalPanel(for: pane.panelID)?
                       .deviceAttachment else { continue }
-            let reason = reasonToGiveUp(on: machine)
-            status.setBlockedReason(reason)
-            guard reason == nil else { continue }
+            if let provider, provider.machine == machine {
+                if provider.showWhyItWaits(pane, in: status) { continue }
+            } else {
+                let reason = reasonWithoutLink(to: machine)
+                status.setBlockedReason(reason)
+                if reason != nil { continue }
+            }
             let isConnecting = if case .connecting = entry(for: machine)?.phase { true } else { false }
             status.update(connected: false, connecting: isConnecting)
         }
@@ -447,8 +456,8 @@ final class RemoteMacHosts: PairedMacPaneOwner {
         entries.first { machine == .device($0.host.deviceInstance) }
     }
 
-    /// Why trying again by itself won't fill the panes of a machine, or nil when it may.
-    private func reasonToGiveUp(on machine: SurfaceMachineID) -> String? {
+    /// Why the panes of a machine without a link stay empty, or nil when there may be a link soon.
+    private func reasonWithoutLink(to machine: SurfaceMachineID) -> String? {
         guard let entry = entry(for: machine) else {
             return pairingsAreUnreadable
                 ? DeviceLinkFailure.classify(PairedMacStoreError.unreadable, hostName: "").message
@@ -457,6 +466,7 @@ final class RemoteMacHosts: PairedMacPaneOwner {
                     defaultValue: "This Mac is no longer paired with the Mac of this terminal. Pair again with File > Connect to Remote dmux Host."
                 )
         }
+        // Without a link, only the key can be in the way.
         guard case let .blocked(failure) = entry.phase else { return nil }
         return failure.message
     }

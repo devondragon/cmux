@@ -13,6 +13,8 @@ final class DeviceTerminalAttachmentStatus {
     @ObservationIgnored var acceptsInput = false
     /// Fork: why the link gave up, so that Retry isn't the only advice.
     private(set) var blockedReason: String?
+    /// Fork: the other Mac is there and doesn't have the terminal, so there is nothing to retry.
+    private(set) var isTerminalClosed = false
     @ObservationIgnored var onRetry: (() -> Void)?
     @ObservationIgnored var onChange: (() -> Void)?
 
@@ -30,9 +32,11 @@ final class DeviceTerminalAttachmentStatus {
     }
 
     /// Fork: nil once the link tries again.
-    func setBlockedReason(_ reason: String?) {
-        guard blockedReason != reason || (reason != nil && isConnecting) else { return }
+    func setBlockedReason(_ reason: String?, isTerminalClosed: Bool = false) {
+        guard blockedReason != reason || self.isTerminalClosed != isTerminalClosed
+            || (reason != nil && isConnecting) else { return }
         blockedReason = reason
+        self.isTerminalClosed = isTerminalClosed
         if reason != nil { isConnecting = false }
         onChange?()
     }
@@ -52,10 +56,12 @@ final class DeviceTerminalAttachmentStatus {
     var presentation: CloudTerminalReconnectOverlayPolicy.Presentation? {
         guard !isConnected, !isDismissed, hasDisconnected else { return nil }
         return .init(
-            title: String(localized: "devices.terminal.disconnected.title", defaultValue: "Mac disconnected"),
+            title: isTerminalClosed // Fork
+                ? String(localized: "devices.terminal.closed.title", defaultValue: "Terminal closed")
+                : String(localized: "devices.terminal.disconnected.title", defaultValue: "Mac disconnected"),
             detail: blockedReason ?? String(localized: "devices.terminal.disconnected.detail", defaultValue: "Your layout and scrollback are preserved. Retry when the other Mac is available."),
             showsProgress: isConnecting,
-            showsReconnectButton: true
+            showsReconnectButton: !isTerminalClosed // Fork
         )
     }
 }

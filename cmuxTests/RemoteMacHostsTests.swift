@@ -473,6 +473,28 @@ extension MobileHostAuthorizationTests {
             await tearDown(host, other)
         }
 
+        /// The other direction would leave the host without a pairing that the laptop still has.
+        @Test func aFailedSaveKeepsAnOlderPairing() async throws {
+            let host = makeHost()
+            await start(host)
+            let id = try await laptop.addPairing(with: host)
+            await laptop.connect(id)
+            let before = try #require(laptop.entry(id)).host
+            let code = try await host.host.startPairing()
+            try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: laptop.folder.path)
+            await #expect(throws: PairedMacStoreError.notSaved) {
+                try await laptop.hosts.pair(address: "mac.local:\(host.preferences.port)", code: code.display)
+            }
+            try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: laptop.folder.path)
+
+            #expect(try await host.store.pairings().laptops.map(\.id) == [laptop.identity.id])
+            #expect(laptop.hosts.entries.map(\.host) == [before])
+            laptop.hosts.disconnect(id)
+            await laptop.connect(id)
+            #expect(await laptop.resolver.names.last == "studio.local")
+            await tearDown(host)
+        }
+
         @Test func pairingWaitsForARemoval() async throws {
             let host = makeHost()
             await start(host)
@@ -877,6 +899,154 @@ extension MobileHostAuthorizationTests {
             let pane = try #require(laptop.catalog.pendingRestoredProjections.projections.first)
             let status = try #require(mixed.terminalPanel(for: pane.panelID)?.deviceAttachment)
             await laptop.wait { status.blockedReason?.contains("no longer paired") == true }
+            close(mixed)
+            await tearDown(host)
+        }
+
+        /// Closing a tab of a mirrored workspace closes the terminal on the host too.
+        @Test func aReopenedTabSaysThatItsTerminalIsClosed() async throws {
+            let host = makeHost()
+            await start(host)
+            let id = try await laptop.addPairing(with: host)
+            await laptop.connect(id)
+            let pane = try #require(shared.workspace.bonsplitController.allPaneIds.first)
+            let second = try #require(shared.workspace.newTerminalSurface(inPane: pane, focus: false))
+            shared.workspace.updatePanelShellActivityState(panelId: second.id, state: .promptIdle)
+            await laptop.wait { laptop.catalog.resources[resource(second.id, on: host)] != nil }
+            let mirror = try await laptop.open(shared.workspace, on: host).workspace
+            await laptop.wait { laptop.panes(of: host).count == 2 }
+            await laptop.provider(host)?.layoutSync.waitForIdle()
+
+            let closing = try #require(laptop.panes(of: host).first { $0.resource.key == second.id.uuidString }).panelID
+            let entry = ClosedPanelHistoryEntry(
+                workspaceId: mirror.id, paneId: try #require(mirror.paneId(forPanelId: closing)).id, tabIndex: 0,
+                snapshot: try #require(mirror.sessionSnapshot(includeScrollback: false).panels.first { $0.id == closing }),
+                projection: laptop.catalog.projectionRecord(forPanel: closing)
+            )
+            #expect(mirror.closePanel(closing, force: true))
+            await laptop.wait { laptop.catalog.resources[resource(second.id, on: host)] == nil }
+            #expect(shared.workspace.panels[second.id] == nil)
+
+            let reopened = try #require(mirror.restoreClosedPanel(entry))
+            let status = try #require(mirror.terminalPanel(for: reopened)?.deviceAttachment)
+            await laptop.wait { status.isTerminalClosed }
+            #expect(status.presentation?.title == "Terminal closed")
+            #expect(status.presentation?.detail == "This terminal is no longer open on the other Mac.")
+            #expect(status.presentation?.showsReconnectButton == false)
+            #expect(laptop.entry(id)?.phase == .connected)
+
+            // Whoever retries anyway gets the same answer.
+            status.retry()
+            #expect(status.isConnecting)
+            await laptop.wait { !status.isConnecting }
+            #expect(status.isTerminalClosed)
+
+            // Without a connection nobody knows, so the pane says only that.
+            laptop.hosts.disconnect(id)
+            #expect(!status.isTerminalClosed)
+            #expect(status.presentation?.title == "Mac disconnected")
+            close(mirror)
+            await tearDown(host)
+        }
+
+        private func resource(_ terminal: UUID, on host: RemoteMacTestHost) -> SurfaceResourceID {
+            SurfaceResourceID(machine: laptop.machine(host), kind: .terminal, key: terminal.uuidString)
+        }
+
+        /// Without the account's Devices service there is no dial, so the link gives up at once.
+        @Test func aRestoredPaneOfAnAccountMacEndsItsProgress() async throws {
+            await start()
+            let instance = SurfaceDeviceInstanceID(deviceID: UUID().uuidString, tag: "default")
+            let record = DeviceDirectoryRecord(
+                instance: instance, deviceName: "Mac mini", platform: "mac", bundleID: nil,
+                presenceState: .online, isPaired: true, lastSeenAt: nil,
+                routes: [try CmxAttachRoute(
+                    id: "iroh", kind: .iroh,
+                    endpoint: .peer(
+                        identity: CmxIrohPeerIdentity(endpointID: MobileHostAuthorizationTests.newMacID().hex), pathHints: []
+                    )
+                )],
+                ownerUserID: "test", accountTrust: .sameAccount, controlPlaneSupport: .outdated
+            )
+            let link = DeviceLink(
+                record: record,
+                runtime: DeviceLinkRuntime(
+                    provingTransport: CmxNetworkByteTransportFactory(),
+                    routeSelector: DeviceRouteSelector(allowsIroh: true, allowsLegacyTailscale: false)
+                ),
+                authorization: RemoteMacLinkAuthorization()
+            )
+            let provider = DeviceSurfaceProvider(record: record, link: link, catalog: laptop.catalog)
+            laptop.catalog.register(provider)
+
+            let manager = try #require(shared.workspace.owningTabManager)
+            let restored = try #require(manager.addWorkspaceIfActive(autoWelcomeIfNeeded: false))
+            var snapshot = restored.sessionSnapshot(includeScrollback: false)
+            snapshot.surfaceProjections = [SurfaceProjectionRecord(
+                panelID: try #require(restored.focusedPanelId),
+                resource: SurfaceResourceID(machine: provider.machine, kind: .terminal, key: UUID().uuidString)
+            )]
+            restored.restoreSessionSnapshot(snapshot)
+            provider.update(record: record)
+            guard case let .blocked(failure) = link.phase else {
+                Issue.record("The link is \(link.phase)")
+                return
+            }
+            let status = try #require(restored.focusedPanelId.flatMap(restored.terminalPanel)?.deviceAttachment)
+            #expect(status.presentation?.detail == failure.message)
+
+            status.retry()
+            #expect(status.presentation?.showsProgress == true)
+            await laptop.wait { !status.isConnecting }
+            #expect(status.presentation?.detail == failure.message)
+            #expect(status.presentation?.showsReconnectButton == true)
+
+            close(restored)
+            provider.stop()
+            laptop.catalog.unregister(machine: provider.machine)
+            await tearDown()
+        }
+
+        /// A mirrored tab can be moved into a Dock, and works there. Once closed it stays closed.
+        @Test func aMirroredTabClosedInADockDoesNotComeBackAsALocalShell() async throws {
+            let host = makeHost()
+            await start(host)
+            let id = try await laptop.addPairing(with: host)
+            await laptop.connect(id)
+            let source = try sharedPanel
+            await laptop.wait { laptop.catalog.resources[resource(source.id, on: host)] != nil }
+            let manager = try #require(shared.workspace.owningTabManager)
+            let mixed = try #require(manager.addWorkspaceIfActive(autoWelcomeIfNeeded: false))
+            let mirrored = try await laptop.catalog.project(
+                resource(source.id, on: host), into: .workspace(id: mixed.id, placement: .tab), focus: false,
+                reuseExisting: false
+            ).projection.panelID
+            let dock = mixed.requiredDockSplitForTesting
+            let dockPane = try #require(dock.bonsplitController.allPaneIds.first)
+            #expect(AppDelegate.shared?.moveSurfaceIntoDock(
+                sourceTabId: try #require(mixed.surfaceIdFromPanelId(mirrored)).uuid, destinationDock: dock,
+                destination: .insert(targetPane: dockPane, targetIndex: nil)
+            ) == true)
+            let panel = try #require(dock.panels[mirrored] as? TerminalPanel)
+            await laptop.wait { panel.deviceAttachment?.isConnected == true }
+            try laptop.type("echo from''dock\r", into: panel, of: host)
+            await laptop.wait { text(of: source).contains("fromdock") }
+
+            // A terminal of this Mac still comes back.
+            let own = try #require(dock.newSurface(
+                kind: .terminal, inPane: dockPane, workingDirectory: "/tmp", focus: false
+            ))
+            // Closed by the user, without the question that a busy terminal asks.
+            panel.surface.setNeedsConfirmCloseOverrideForTesting(false)
+            try #require(dock.panels[own] as? TerminalPanel).surface.setNeedsConfirmCloseOverrideForTesting(false)
+            #expect(dock.closePanel(mirrored))
+            #expect(!dock.reopenMostRecentlyClosedPanel())
+            #expect(Set(dock.panels.keys) == [own])
+            #expect(dock.closePanel(own))
+            #expect(dock.reopenMostRecentlyClosedPanel())
+            #expect(dock.panels.count == 1)
+
+            dock.closeAllPanels()
             close(mixed)
             await tearDown(host)
         }
