@@ -498,6 +498,8 @@ import Testing
         if ends.areAccepted {
             let transport = dialer(laptop).transport(to: host.paired(at: port))
             try await connect(transport)
+            // The host records the laptop only after its answer is on the way. An echo comes after that.
+            #expect(try await echo(rpc, over: transport) == rpc)
             await transport.close()
         } else {
             try await expectClosedWithoutAByte(LoopbackConnection(to: port, using: .tcp))
