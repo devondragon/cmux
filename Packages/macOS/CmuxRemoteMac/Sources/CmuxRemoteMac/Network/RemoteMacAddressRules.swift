@@ -50,6 +50,9 @@ public struct RemoteMacAddressRules: Sendable {
     ///
     /// A typed name can resolve to a public address, which the host would refuse.
     ///
+    /// Connect to the exact `NWEndpoint.Host` value that was checked, never to
+    /// the typed name again, because a second lookup can give a different address.
+    ///
     /// - Parameter host: A numeric address. Resolve a name first.
     /// - Returns: False for a refused or unrecognized address.
     public func canDial(_ host: NWEndpoint.Host) -> Bool {

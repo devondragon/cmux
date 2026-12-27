@@ -29,6 +29,30 @@ import Testing
     }
 
     @Test(arguments: [
+        "fd00::1\0evil text", "[fd00::1\0/x y]:5000", "fd00::1\0", "fe80::1\0%lo0",
+    ])
+    func refusesTextHiddenAfterANul(typed: String) {
+        #expect(RemoteMacAddress(typed: typed) == nil)
+    }
+
+    @Test(arguments: [
+        "10.1", "3232235777", "0xC0A80105", "0XC0A80105", "010.0.0.1", "192.168.1.05",
+        "192.168.1.256", "192.168.0x1.5", "1.2.3.4.5", "10.0.0.1.", "10.1.", "studio.42",
+        "studio.0x1f:5000",
+    ])
+    func refusesOldIPv4Spellings(typed: String) {
+        #expect(RemoteMacAddress(typed: typed) == nil)
+    }
+
+    @Test(arguments: [
+        "studio2", "mac-10.local", "10.example", "studio.local.", "0xstudio", "0.0.0.0",
+        "255.255.255.255", "10.0.0.1",
+    ])
+    func keepsNamesAndStrictIPv4(typed: String) {
+        #expect(RemoteMacAddress(typed: typed)?.host == typed)
+    }
+
+    @Test(arguments: [
         (RemoteMacAddress(host: "studio", port: 47611), "studio"),
         (RemoteMacAddress(host: "studio", port: 5000), "studio:5000"),
         (RemoteMacAddress(host: "fd00::1", port: 47611), "fd00::1"),
@@ -137,6 +161,23 @@ import Testing
     func resolvesNumericAddresses(literal: String) async throws {
         let addresses = try await SystemResolver().addresses(for: literal)
         #expect(addresses == [NWEndpoint.Host(literal)])
+    }
+
+    @Test(arguments: ["fe80::1%lo0", "fe80::1%1"])
+    func resolverKeepsTheZone(typed: String) async throws {
+        let addresses = try await SystemResolver().addresses(for: typed)
+        guard case .ipv6(let address) = try #require(addresses.first) else {
+            Issue.record("Expected an IPv6 address, got \(addresses)")
+            return
+        }
+        #expect(address.interface?.name == "lo0")
+    }
+
+    @Test(arguments: ["fe80::1%bogus9", "fe80::1%25lo0"])
+    func resolverThrowsForAZoneThisMacLacks(typed: String) async {
+        await #expect(throws: URLError.self) {
+            _ = try await SystemResolver().addresses(for: typed)
+        }
     }
 
     @Test func resolverThrowsWhenThereIsNoAddress() async {

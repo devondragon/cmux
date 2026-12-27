@@ -13,7 +13,8 @@ public struct SystemResolver: RemoteMacResolving {
     ///
     /// - Parameter host: A host name or a numeric address.
     /// - Returns: The addresses in the system's order of preference.
-    /// - Throws: `URLError(.cannotFindHost)` when the host has no address.
+    /// - Throws: `URLError(.cannotFindHost)` when the host has no address, or
+    ///   when it names a `%zone` that this Mac lacks for a link-local address.
     public func addresses(for host: String) async throws -> [NWEndpoint.Host] {
         // `getaddrinfo` blocks its thread, for many seconds when a name server
         // does not answer. Swift's concurrency pool has one thread per core and
@@ -50,7 +51,14 @@ public struct SystemResolver: RemoteMacResolving {
                 decoding: text.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) },
                 as: UTF8.self
             )
-            addresses.append(NWEndpoint.Host(numeric))
+            let address = NWEndpoint.Host(numeric)
+            // An unknown zone is dropped without an error, and a link-local
+            // address without its interface cannot be reached.
+            if host.contains("%"), case .ipv6(let ipv6) = address,
+               ipv6.isLinkLocal, ipv6.interface == nil {
+                throw URLError(.cannotFindHost)
+            }
+            addresses.append(address)
         }
         guard !addresses.isEmpty else { throw URLError(.cannotFindHost) }
         return addresses

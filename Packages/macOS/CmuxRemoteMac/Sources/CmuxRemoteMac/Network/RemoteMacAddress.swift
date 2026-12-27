@@ -29,6 +29,8 @@ public struct RemoteMacAddress: Hashable, Codable, Sendable {
     ///
     /// Accepts a host name or numeric address with an optional `:port`. An IPv6
     /// address needs brackets to carry a port. Space around the text is ignored.
+    /// An IPv4 address must be four decimal parts without leading zeros, so a
+    /// host whose last label is a number in any other shape is refused.
     ///
     /// - Parameter typed: The text, such as `studio.local` or `[fd00::1]:5000`.
     public init?(typed: String) {
@@ -56,7 +58,8 @@ public struct RemoteMacAddress: Hashable, Codable, Sendable {
             } else {
                 host = parts.first ?? ""
                 if parts.count == 2 { digits = parts[1] }
-                guard Self.isName(host) else { return nil }
+                guard Self.isName(host),
+                      !Self.endsInNumber(host) || Self.isStrictIPv4(host) else { return nil }
             }
         }
 
@@ -86,11 +89,36 @@ public struct RemoteMacAddress: Hashable, Codable, Sendable {
             && text.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || "-._".contains($0)) }
     }
 
+    /// Whether the last label of a host is a decimal or `0x` hex number.
+    ///
+    /// The system reads such a host as an IPv4 address, in shapes like `10.1`.
+    private static func endsInNumber(_ host: Substring) -> Bool {
+        guard let label = host.split(separator: ".").last else { return false }
+        if label.hasPrefix("0x") || label.hasPrefix("0X") {
+            return label.dropFirst(2).allSatisfy(\.isHexDigit)
+        }
+        return label.allSatisfy(\.isNumber)
+    }
+
+    /// Whether the text is four decimal parts from 0 to 255 without leading zeros.
+    private static func isStrictIPv4(_ text: Substring) -> Bool {
+        let parts = text.split(separator: ".", omittingEmptySubsequences: false)
+        // `UInt8` accepts `05`, so the number has to read back as it was typed.
+        return parts.count == 4 && parts.allSatisfy { part in
+            UInt8(part).map { String($0) == part } ?? false
+        }
+    }
+
     /// Whether the text is a numeric IPv6 address, with or without a `%zone`.
     private static func isIPv6(_ text: Substring) -> Bool {
         let parts = text.split(separator: "%", maxSplits: 1, omittingEmptySubsequences: false)
         if parts.count == 2, !isName(parts[1]) { return false }
+        let numeric = parts.first ?? ""
+        // `inet_pton` stops at a NUL and would ignore whatever follows it.
+        guard numeric.allSatisfy({ $0.isASCII && ($0.isHexDigit || $0 == ":" || $0 == ".") }) else {
+            return false
+        }
         var address = in6_addr()
-        return inet_pton(AF_INET6, String(parts.first ?? ""), &address) == 1
+        return inet_pton(AF_INET6, String(numeric), &address) == 1
     }
 }
