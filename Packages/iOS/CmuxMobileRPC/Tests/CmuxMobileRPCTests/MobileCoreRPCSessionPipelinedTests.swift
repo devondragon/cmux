@@ -27,6 +27,33 @@ struct MobileCoreRPCSessionPipelinedTests {
         await session.tearDown(error: .connectionClosed)
     }
 
+    /// Fork: `JSONSerialization` raises an exception that Swift can't catch for these, so a paired
+    /// host could end the app with one answer or event.
+    @Test(arguments: ["\"text\"", "5", "true", "null"])
+    func answersAndEventsThatAreNotObjectsAreHarmless(value: String) async throws {
+        let transport = ControllableResponseTransport(closeEndsReceive: true)
+        let session = MobileCoreRPCSession(makeTransport: { transport })
+        let events = await session.addEventListener(topics: ["workspace.updated"]).stream
+        try await session.beginSend(
+            payload: try Self.request(id: "odd"),
+            requestID: "odd",
+            deadlineUptimeNanoseconds: Self.deadline()
+        )
+        await transport.waitUntilSent(count: 1)
+        for json in [
+            #"{"kind":"event","topic":"workspace.updated","payload":\#(value)}"#,
+            #"{"id":"odd","ok":true,"result":\#(value)}"#,
+        ] {
+            await transport.deliverRawChunk(try MobileSyncFrameCodec.encodeFrame(Data(json.utf8)))
+        }
+
+        let response = try await session.awaitResponse(requestID: "odd")
+        #expect(String(decoding: response, as: UTF8.self) == value)
+        var iterator = events.makeAsyncIterator()
+        #expect(await iterator.next()?.payloadJSON.map { String(decoding: $0, as: UTF8.self) } == value)
+        await session.tearDown(error: .connectionClosed)
+    }
+
     @Test
     func responseCanSettleBeforeAwait() async throws {
         let transport = ControllableResponseTransport(closeEndsReceive: true)

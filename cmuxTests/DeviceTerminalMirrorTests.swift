@@ -137,6 +137,88 @@ struct DeviceTerminalMirrorTests {
         #expect(methods == ["mobile.terminal.replay"])
     }
 
+    /// Fork: the sizes that another Mac could send to make this one run out of memory or crash.
+    nonisolated private static let impossibleGrids = [
+        [2_001, 24], [80, 1_001], [65_535, 65_535], [0, 24], [80, -1], [Int(UInt32.max) + 1, 24], [Int.max, Int.max],
+    ]
+
+    @Test("A replay with an impossible size keeps the last one", .timeLimit(.minutes(1)),
+          arguments: impossibleGrids, [false, true])
+    func impossibleReplaySizeIsNotPinned(size: [Int], isRenderGrid: Bool) async throws {
+        let events = DeviceLinkTerminalEvents()
+        var replays = 0
+        let session = DeviceTerminalMirrorSession(
+            remoteWorkspaceID: "workspace", remoteSurfaceID: surfaceID,
+            events: events, isConnected: { true },
+            requestData: { _, _ in
+                replays += 1
+                // The last one is the largest that still works.
+                let next = [[80, 24], size, [2_000, 1_000]][min(replays, 3) - 1]
+                let grid = #""columns":\#(next[0]),"rows":\#(next[1])"#
+                return Data((isRenderGrid
+                    ? #"{"seq":0,"render_grid":{"format":"cmux.render-grid.v1","surface_id":"a","state_seq":0,"row_spans":[],\#(grid)}}"#
+                    : #"{"seq":0,"data_b64":"",\#(grid)}"#).utf8)
+            }
+        )
+        defer { session.stop(); events.finishAll() }
+        session.start()
+        try await Self.waitUntil { session.phase == .attached }
+        #expect(session.assignedGrid == DeviceTerminalGrid(columns: 80, rows: 24))
+
+        session.retry()
+        try await Self.waitUntil { replays == 2 && session.phase != .attaching }
+        // Raw output still shows at the old size. A frame of that size can't be painted at all.
+        #expect(session.phase == (isRenderGrid ? .detached : .attached))
+        #expect(session.assignedGrid == DeviceTerminalGrid(columns: 80, rows: 24))
+
+        session.retry()
+        try await Self.waitUntil { session.assignedGrid == DeviceTerminalGrid(columns: 2_000, rows: 1_000) }
+    }
+
+    @Test("A size event with an impossible size changes nothing", .timeLimit(.minutes(1)),
+          arguments: impossibleGrids)
+    func impossibleSizeEventIsIgnored(size: [Int]) async throws {
+        let events = DeviceLinkTerminalEvents()
+        var replays = 0
+        let session = DeviceTerminalMirrorSession(
+            remoteWorkspaceID: "workspace", remoteSurfaceID: surfaceID,
+            events: events, isConnected: { true },
+            requestData: { _, _ in
+                replays += 1
+                return Data(#"{"seq":0,"data_b64":"","columns":80,"rows":24}"#.utf8)
+            }
+        )
+        defer { session.stop(); events.finishAll() }
+        session.start()
+        try await Self.waitUntil { session.phase == .attached }
+        events.send(.updated(columns: size[0], rows: size[1]), surfaceID: surfaceID)
+        // Events are handled in order, so the first one is done when this one is.
+        events.send(.linkLost, surfaceID: surfaceID)
+        try await Self.waitUntil { session.phase == .detached }
+        #expect(session.assignedGrid == DeviceTerminalGrid(columns: 80, rows: 24))
+        #expect(replays == 1)
+    }
+
+    @Test("A replay frame that would take too much memory to paint is refused", .timeLimit(.minutes(1)),
+          arguments: [#""scrollback_rows":20001"#, #""scrollback_rows":9223372036854775807"#,
+                      // Only a full frame replaces the screen. This one could scroll any number of lines.
+                      #""full":false,"anchor":"screen","scrolled_rows":5"#])
+    func oversizedReplayFrameIsRefused(field: String) async throws {
+        let events = DeviceLinkTerminalEvents()
+        let session = DeviceTerminalMirrorSession(
+            remoteWorkspaceID: "workspace", remoteSurfaceID: surfaceID,
+            events: events, isConnected: { true },
+            requestData: { _, _ in
+                Data(#"{"render_grid":{"format":"cmux.render-grid.v1","surface_id":"a","state_seq":0,"row_spans":[],"columns":80,"rows":24,\#(field)}}"#.utf8)
+            }
+        )
+        defer { session.stop(); events.finishAll() }
+        session.start()
+        try await Self.waitUntil { session.phase == .attached || session.phase == .detached }
+        #expect(session.phase == .detached)
+        #expect(session.assignedGrid == nil)
+    }
+
     @Test("A viewing Mac decodes the host's size state and detach pushes for its surface")
     func sizingPushesDecodePerSurface() throws {
         let state = #"{"generation":2,"cols":118,"rows":38,"reason":"latest","owners":["mac:h"],"policy":{"mode":"latest","priority":[],"fixed":null},"participants":[]}"#

@@ -114,6 +114,7 @@ extension TerminalSurface {
     /// the assignment's cells at the current cell size plus the surface's
     /// own chrome, whether the view is shorter or longer. Pure so the
     /// arithmetic is testable without a runtime surface.
+    /// Fork: the view's own size when the assignment is too large to be one.
     static func assignedGridPinnedSize(
         width: UInt32,
         height: UInt32,
@@ -124,13 +125,21 @@ extension TerminalSurface {
         padWidthPx: UInt32,
         padHeightPx: UInt32
     ) -> (width: UInt32, height: UInt32) {
-        guard cellWidthPx > 0, cellHeightPx > 0, assignedColumns > 0, assignedRows > 0 else {
+        guard cellWidthPx > 0, cellHeightPx > 0, assignedColumns > 0, assignedRows > 0,
+              let pinnedWidth = assignedPixels(cells: assignedColumns, cellPx: cellWidthPx, padPx: padWidthPx),
+              let pinnedHeight = assignedPixels(cells: assignedRows, cellPx: cellHeightPx, padPx: padHeightPx) else {
             return (width, height)
         }
-        return (
-            UInt32(assignedColumns) * cellWidthPx + padWidthPx,
-            UInt32(assignedRows) * cellHeightPx + padHeightPx
-        )
+        return (pinnedWidth, pinnedHeight)
+    }
+
+    /// Fork: one axis of an assigned grid in pixels, or nil when Ghostty, which counts cells in
+    /// 16 bits and pixels in 32, can't hold it.
+    private static func assignedPixels(cells: Int, cellPx: UInt32, padPx: UInt32) -> UInt32? {
+        guard let cells = UInt16(exactly: cells) else { return nil }
+        let grid = UInt32(cells).multipliedReportingOverflow(by: cellPx)
+        let total = grid.partialValue.addingReportingOverflow(padPx)
+        return grid.overflow || total.overflow ? nil : total.partialValue
     }
 
     /// Sets the tmux-assigned grid for a manual-IO mirror pane and

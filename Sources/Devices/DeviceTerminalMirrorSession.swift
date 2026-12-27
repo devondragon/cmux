@@ -50,7 +50,7 @@ final class DeviceTerminalMirrorSession {
     }
     /// Fork: attached, with no lost or replaced link since.
     private var isLive = false
-    private(set) var assignedGrid: (columns: Int, rows: Int)?
+    private(set) var assignedGrid: DeviceTerminalGrid? // Fork
     var onAttached: (@MainActor () -> Void)?
     /// The reserved pane's early input, held until an attach sticks. Losing
     /// the link discards it, since a restarted Mac can restore a terminal
@@ -248,10 +248,9 @@ final class DeviceTerminalMirrorSession {
             surface.processRemoteOutput(offset == 0 ? data : Data(data.dropFirst(offset)))
             expectedSequence = end
         case .updated(let columns, let rows):
-            guard let columns, let rows, columns > 0, rows > 0 else { return }
-            if let assigned = assignedGrid, assigned.columns == columns, assigned.rows == rows { return }
+            guard let grid = DeviceTerminalGrid(columns: columns, rows: rows), grid != assignedGrid else { return } // Fork
             // Repaint at the geometry the source Mac reports.
-            pin(columns: columns, rows: rows)
+            pin(grid)
             scheduleAttach()
         case .resyncRequired:
             if isConnected() {
@@ -323,7 +322,7 @@ final class DeviceTerminalMirrorSession {
             guard !Task.isCancelled, phase == .attaching, isConnected() else { return }
             temporaryRetries = 0
             receiveReplaySizing(response)
-            if let columns = replay.columns, let rows = replay.rows { pin(columns: columns, rows: rows) }
+            if let grid = replay.grid { pin(grid) }
             surface?.processRemoteOutput(replay.bytes)
             expectedSequence = replay.sequence
             phase = .attached
@@ -380,8 +379,8 @@ final class DeviceTerminalMirrorSession {
 
     private struct Replay: Sendable {
         let bytes: Data
-        let columns: Int?
-        let rows: Int?
+        /// Fork: nil keeps the size that the mirror has.
+        let grid: DeviceTerminalGrid?
         let sequence: UInt64?
     }
 
@@ -397,10 +396,14 @@ final class DeviceTerminalMirrorSession {
         let sequence = (response["seq"] as? NSNumber)?.uint64Value
         if let raw = response["render_grid"] {
             let frame = try MobileTerminalRenderGridFrame.decodeJSONObject(raw)
+            // Fork: painting takes memory for every line, so an impossible frame isn't painted.
+            guard frame.full, frame.scrollbackRows <= MobileTerminalScrollbackPreference.maximumRows,
+                  let grid = DeviceTerminalGrid(columns: frame.columns, rows: frame.rows) else {
+                throw DeviceLinkError.malformedResponse("mobile.terminal.replay")
+            }
             return Replay(
                 bytes: MobileTerminalRenderGridReplay(frame).patchBytes(),
-                columns: frame.columns > 0 ? frame.columns : nil,
-                rows: frame.rows > 0 ? frame.rows : nil,
+                grid: grid,
                 sequence: sequence
             )
         } else {
@@ -412,7 +415,7 @@ final class DeviceTerminalMirrorSession {
             } else if let encoded = response["data_b64"] as? String, let data = Data(base64Encoded: encoded) {
                 bytes.append(data)
             }
-            return Replay(bytes: bytes, columns: columns.flatMap { $0 > 0 ? $0 : nil }, rows: rows.flatMap { $0 > 0 ? $0 : nil }, sequence: sequence)
+            return Replay(bytes: bytes, grid: DeviceTerminalGrid(columns: columns, rows: rows), sequence: sequence)
         }
     }
 
@@ -484,10 +487,10 @@ final class DeviceTerminalMirrorSession {
     }
 
     /// Pins only the mirror to the source grid; local resizing clips or letterboxes it.
-    private func pin(columns: Int, rows: Int) {
-        if let assigned = assignedGrid, assigned.columns == columns, assigned.rows == rows { return }
-        assignedGrid = (columns, rows)
-        surface?.setAssignedGrid(columns: columns, rows: rows)
+    private func pin(_ grid: DeviceTerminalGrid) {
+        guard grid != assignedGrid else { return }
+        assignedGrid = grid
+        surface?.setAssignedGrid(columns: grid.columns, rows: grid.rows)
     }
 }
 

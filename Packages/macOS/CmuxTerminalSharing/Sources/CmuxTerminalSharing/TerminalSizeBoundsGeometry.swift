@@ -46,8 +46,9 @@ public struct TerminalSizeBoundsGeometry: Hashable, Sendable {
         gridRect = CGRect(x: 0, y: 0, width: min(gridWidth, paneSize.width), height: min(gridHeight, paneSize.height))
         let overflowWidth = max(0, gridWidth - paneSize.width)
         let overflowHeight = max(0, gridHeight - paneSize.height)
-        hiddenColumns = min(max(grid.cols - 1, 0), Int((overflowWidth / cellWidth).rounded(.up)))
-        hiddenRows = min(max(grid.rows - 1, 0), Int((overflowHeight / cellHeight).rounded(.up)))
+        // Fork: `max` first, because the smallest number has none below it.
+        hiddenColumns = min(max(grid.cols, 1) - 1, Int((overflowWidth / cellWidth).rounded(.up)))
+        hiddenRows = min(max(grid.rows, 1) - 1, Int((overflowHeight / cellHeight).rounded(.up)))
         showsBounds = paneSize.width - gridWidth >= cellWidth || paneSize.height - gridHeight >= cellHeight
         borderEdges = showsBounds
             ? TerminalSizeBoundsEdges(rect: gridRect, in: CGRect(origin: .zero, size: paneSize))

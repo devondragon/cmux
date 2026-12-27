@@ -154,7 +154,8 @@ extension MobileCoreRPCSession {
             guard let topic = envelope["topic"] as? String else { return }
             let payloadData: Data?
             if let payload = envelope["payload"] {
-                payloadData = try? JSONSerialization.data(withJSONObject: payload)
+                // Fork: without the option, a value that isn't an object or array ends the app.
+                payloadData = try? JSONSerialization.data(withJSONObject: payload, options: .fragmentsAllowed)
             } else {
                 payloadData = nil
             }
@@ -172,7 +173,7 @@ extension MobileCoreRPCSession {
               pending[id] != nil || pipelinedPending[id] != nil else { return }
         if (envelope["ok"] as? Bool) == true {
             let result = envelope["result"] ?? [:]
-            if let data = try? JSONSerialization.data(withJSONObject: result) {
+            if let data = try? JSONSerialization.data(withJSONObject: result, options: .fragmentsAllowed) { // Fork
                 settlePendingRequest(
                     requestID: id,
                     settlement: .response(.success(data))

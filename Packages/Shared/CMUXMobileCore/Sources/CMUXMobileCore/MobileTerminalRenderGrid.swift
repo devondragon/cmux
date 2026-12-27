@@ -170,7 +170,7 @@ public struct MobileTerminalRenderGridFrame: Codable, Equatable, Sendable {
                 throw MobileTerminalRenderGridError.invalidStyleID(span.styleID)
             }
             let width = span.gridCellWidth
-            guard width > 0, span.column + width <= columns else {
+            guard width > 0, width <= columns - span.column else { // Fork: a sum could overflow
                 throw MobileTerminalRenderGridError.invalidSpanWidth(
                     row: span.row,
                     column: span.column,
@@ -191,7 +191,7 @@ public struct MobileTerminalRenderGridFrame: Codable, Equatable, Sendable {
                 throw MobileTerminalRenderGridError.invalidStyleID(span.styleID)
             }
             let width = span.gridCellWidth
-            guard width > 0, span.column + width <= columns else {
+            guard width > 0, width <= columns - span.column else { // Fork: a sum could overflow
                 throw MobileTerminalRenderGridError.invalidSpanWidth(
                     row: span.row,
                     column: span.column,
@@ -465,7 +465,8 @@ public struct MobileTerminalRenderGridFrame: Codable, Equatable, Sendable {
     }
 
     public static func decodeJSONObject(_ object: Any) throws -> MobileTerminalRenderGridFrame {
-        let data = try JSONSerialization.data(withJSONObject: object)
+        // Fork: without the option, a value that isn't an object or array ends the app.
+        let data = try JSONSerialization.data(withJSONObject: object, options: .fragmentsAllowed)
         return try JSONDecoder().decode(MobileTerminalRenderGridFrame.self, from: data)
     }
 
