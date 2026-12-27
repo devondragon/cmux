@@ -17,8 +17,10 @@ public struct RemoteMacTerminalViewer: Sendable {
     public let identity: TerminalSharingIdentity
     /// The pane's own grid, as last measured.
     public private(set) var viewport: TerminalGridSize?
-    /// The viewport generation of the latest report.
-    public private(set) var generation: UInt64 = 0
+    /// The viewport generation of the latest report. Fork: shared by every
+    /// mirror of this terminal on the link.
+    public var generation: UInt64 { generations.current }
+    private let generations: RemoteMacViewportGenerations
     /// The host's latest size state.
     public private(set) var state: TerminalSizingState?
     /// This viewer's participant id in ``state``.
@@ -31,13 +33,14 @@ public struct RemoteMacTerminalViewer: Sendable {
     /// - Parameters:
     ///   - clientID: the mobile client id of the device link.
     ///   - identity: this Mac's identity.
-    ///   - startingGeneration: Fork: where the viewport generation starts. The
-    ///     host refuses a report older than the last one it saw from this
-    ///     client, so a reopened mirror must start above the closed one's.
-    public init(clientID: String, identity: TerminalSharingIdentity, startingGeneration: UInt64 = 0) {
+    ///   - generations: Fork: the terminal's count on this device link.
+    public init(
+        clientID: String, identity: TerminalSharingIdentity,
+        generations: RemoteMacViewportGenerations = RemoteMacViewportGenerations()
+    ) {
         self.clientID = clientID
         self.identity = identity
-        generation = startingGeneration
+        self.generations = generations
     }
 
     /// What this Mac's pane draws, once the host published a state.
@@ -72,7 +75,7 @@ public struct RemoteMacTerminalViewer: Sendable {
         let viewport = viewport.clamped
         guard viewport != self.viewport else { return nil }
         self.viewport = viewport
-        generation += 1
+        generations.advance()
         return viewportParams()
     }
 
@@ -96,7 +99,7 @@ public struct RemoteMacTerminalViewer: Sendable {
     /// The `mobile.terminal.viewport` clear sent when this pane stops
     /// mirroring, so it stops counting at once.
     public func clearParams() -> [String: Any] {
-        ["client_id": clientID, "clear": true, "viewport_generation": Int(clamping: generation + 1)]
+        ["client_id": clientID, "clear": true, "viewport_generation": Int(clamping: generations.advance())]
     }
 
     private func reportFields(_ viewport: TerminalGridSize) -> [String: Any] {

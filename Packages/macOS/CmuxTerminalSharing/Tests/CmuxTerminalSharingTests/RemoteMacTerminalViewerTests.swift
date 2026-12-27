@@ -49,14 +49,24 @@ import Testing
         #expect(second["viewport_columns"] as? Int == 90)
     }
 
-    /// Fork: the host remembers the clear's generation after a mirror closes.
-    @Test func aReopenedMirrorReportsAboveTheClosedOne() throws {
-        var closed = RemoteMacTerminalViewer(clientID: "mac-1", identity: me, startingGeneration: 1_000)
-        _ = closed.paneResized(TerminalGridSize(cols: 120, rows: 40))
-        let cleared = try #require(closed.clearParams()["viewport_generation"] as? Int)
-        var reopened = RemoteMacTerminalViewer(clientID: "mac-1", identity: me, startingGeneration: 2_000)
-        let report = reopened.paneResized(TerminalGridSize(cols: 120, rows: 40))
-        #expect(try #require(report?["viewport_generation"] as? Int) > cleared)
+    /// Fork: the host refuses a report older than the last one from this client,
+    /// and every mirror of a terminal on a link has the same client ID.
+    @Test func mirrorsOfOneTerminalNeverReportAnOldGeneration() throws {
+        let generations = RemoteMacViewportGenerations()
+        func open() -> RemoteMacTerminalViewer {
+            RemoteMacTerminalViewer(clientID: "mac-1", identity: me, generations: generations)
+        }
+        func generation(_ params: [String: Any]?) throws -> Int { try #require(params?["viewport_generation"] as? Int) }
+
+        var first = open(), second = open()
+        _ = first.paneResized(TerminalGridSize(cols: 120, rows: 40))
+        for cols in [90, 91, 92] { _ = second.paneResized(TerminalGridSize(cols: cols, rows: 30)) }
+        #expect(try generation(first.replayParams()) == generation(second.replayParams()))
+
+        let cleared = try generation(second.clearParams())
+        #expect(try generation(first.replayParams()) >= cleared)
+        var reopened = open()
+        #expect(try generation(reopened.paneResized(TerminalGridSize(cols: 120, rows: 40))) > cleared)
     }
 
     @Test func snapshotShowsTheHostGridAndThisViewer() {

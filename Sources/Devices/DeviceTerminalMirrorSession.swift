@@ -87,8 +87,7 @@ final class DeviceTerminalMirrorSession {
             viewer: RemoteMacTerminalViewer(
                 clientID: link.clientID,
                 identity: TerminalController.shared.localSizingIdentity(),
-                // Fork: milliseconds since boot outrun a count of resizes.
-                startingGeneration: DispatchTime.now().uptimeNanoseconds / 1_000_000
+                generations: link.viewportGenerations(for: remoteSurfaceID) // Fork
             )
         )
     }
