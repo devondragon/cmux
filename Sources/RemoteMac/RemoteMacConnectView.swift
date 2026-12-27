@@ -115,7 +115,8 @@ struct RemoteMacConnectView: View {
 
     @ViewBuilder
     private var content: some View {
-        if !rows.isEmpty {
+        // A list that is there before its window is key doesn't get the focus.
+        if hasLoaded, !rows.isEmpty {
             List(selection: selectedLine) {
                 ForEach(lines) { line in
                     Group {
