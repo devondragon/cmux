@@ -474,7 +474,12 @@ final class DeviceTerminalMirrorSession {
             TerminalController.shared.terminalSharing.unregister(self, surfaceID: surfaceID)
         }
         surface?.onNaturalGridInputsChanged = nil
-        if viewer.viewport != nil, isConnected() { sendSizing("mobile.terminal.viewport", viewer.clearParams()) }
+        if viewer.viewport != nil {
+            // Fork: also while the link is down, so another mirror doesn't
+            // report this pane's size after a reconnect.
+            let clear = viewer.clearParams()
+            if isConnected() { sendSizing("mobile.terminal.viewport", clear) }
+        }
         sharingSurfaceID = nil
     }
 
