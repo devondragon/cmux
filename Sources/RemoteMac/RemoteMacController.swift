@@ -4,18 +4,24 @@ import Foundation
 /// Fork: puts together everything for pairing with another Mac.
 ///
 /// Making one does nothing, and starting it only reads the pairings file while the setting is off.
+/// Both sides share that file and this Mac's key.
 @MainActor
 final class RemoteMacController {
+    /// The Macs that may use this one.
     let host: RemoteMacHost
+    /// The Macs that this one may use.
+    let hosts: RemoteMacHosts
 
     /// - Parameters:
     ///   - pairingsFile: Where the pairings are.
-    ///   - keychain: Where this Mac's key is. It is asked the first time the host listens.
-    ///   - rules: Which addresses may connect.
+    ///   - keychain: Where this Mac's key is. It is asked the first time the host listens or this Mac connects.
+    ///   - rules: Which addresses may connect and be dialed.
     ///   - registry: Where connections are registered. The app's events go to its shared one.
+    ///   - catalog: Where the workspaces of other Macs are published.
     ///   - notificationCenter: Where changes of managed policy are announced.
     ///   - isBanned: Whether a policy forbids connections to this Mac.
-    ///   - profile: What to tell a laptop that pairs.
+    ///   - allowsConnecting: Whether policy allows connections to other Macs.
+    ///   - profile: What to tell a laptop that pairs. Its name also goes to a host when pairing with one.
     ///   - handleLayout: Answers the layout requests, and returns nil for every other one.
     init(
         defaults: UserDefaults,
@@ -24,17 +30,20 @@ final class RemoteMacController {
         rules: RemoteMacAddressRules,
         clock: any Clock<Duration>,
         registry: MobileHostConnectionRegistry,
+        catalog: SurfaceCatalog,
         notificationCenter: NotificationCenter,
         isBanned: @escaping @Sendable () -> Bool,
+        allowsConnecting: @escaping @Sendable () -> Bool,
         profile: @escaping @Sendable () async -> RemoteMacProfile,
         handleLayout: @escaping @Sendable (MobileHostRPCRequest) async -> MobileHostRPCResult?
     ) {
         let store = PairedMacStore(fileURL: pairingsFile)
         let offers = PairingOffers(clock: clock)
+        let keys = RemoteMacKeyStore(keychain: keychain)
         host = RemoteMacHost(
             preferences: RemoteMacPreferences(defaults: defaults),
             store: store,
-            keys: RemoteMacKeyStore(keychain: keychain),
+            keys: keys,
             offers: offers,
             registry: registry,
             notificationCenter: notificationCenter,
@@ -56,13 +65,25 @@ final class RemoteMacController {
                 )
             }
         )
+        hosts = RemoteMacHosts(
+            store: store,
+            keys: keys,
+            catalog: catalog,
+            notificationCenter: notificationCenter,
+            isAllowed: allowsConnecting,
+            name: { await profile().name },
+            makeDialer: { RemoteMacDialer(identity: $0, rules: rules, isAllowed: allowsConnecting) }
+        )
     }
 
     func start() async {
+        // The host's side can wait for a keychain prompt, and the list doesn't depend on it.
+        await hosts.start()
         await host.start()
     }
 
     func stop() async {
+        hosts.stop()
         await host.stop()
     }
 }

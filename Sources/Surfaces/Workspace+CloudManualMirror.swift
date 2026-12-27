@@ -31,7 +31,8 @@ extension Workspace {
         panel.deviceAttachment = status
         status.onChange = { [weak self] in self?.postRemoteConnectionPresentationDidChange() }
         status.onRetry = { [weak self] in
-            guard self != nil, let projection = SurfaceCatalog.shared.projection(forPanel: panelID),
+            // Fork: also before the first connection, when the pane still waits for its Mac.
+            guard self != nil, let projection = SurfaceCatalog.shared.projectionIncludingPendingRestore(forPanel: panelID),
                   let provider = SurfaceCatalog.shared.provider(for: projection.resource.machine) else { return }
             Task { await provider.refresh(force: true) }
         }

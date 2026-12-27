@@ -498,8 +498,9 @@ extension MobileHostAuthorizationTests {
             let controller = RemoteMacController(
                 defaults: defaults, pairingsFile: folder.appendingPathComponent("pairings.json"), keychain: keychain,
                 rules: RemoteMacAddressRules(allowsLoopback: false), clock: ContinuousClock(),
-                registry: MobileHostConnectionRegistry(), notificationCenter: NotificationCenter(),
-                isBanned: { false },
+                registry: MobileHostConnectionRegistry(), catalog: SurfaceCatalog(),
+                notificationCenter: NotificationCenter(),
+                isBanned: { false }, allowsConnecting: { true },
                 profile: {
                     asked.turnOn()
                     return RemoteMacTestHost.profile
@@ -509,6 +510,8 @@ extension MobileHostAuthorizationTests {
             await controller.start()
             #expect(controller.host.state == .stopped)
             #expect(controller.host.keyError == nil)
+            controller.hosts.connectRestoredHosts()
+            #expect(controller.hosts.entries.isEmpty)
             #expect(keychain.reads == 0)
             #expect(!asked.isOn)
             #expect(!FileManager.default.fileExists(atPath: folder.path))

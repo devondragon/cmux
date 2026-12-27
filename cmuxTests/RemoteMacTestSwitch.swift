@@ -8,4 +8,5 @@ final class RemoteMacTestSwitch: Sendable {
     var isOn: Bool { state.withLock { $0 } }
 
     func turnOn() { state.withLock { $0 = true } }
+    func turnOff() { state.withLock { $0 = false } }
 }

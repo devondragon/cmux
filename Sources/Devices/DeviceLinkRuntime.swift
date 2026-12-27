@@ -27,6 +27,8 @@ struct DeviceLinkRuntime: MobileSyncRuntime {
     let pairingRequestTimeoutNanoseconds: UInt64
     let now: @Sendable () -> Date
     let supportsServerPushEvents: Bool = true
+    /// Fork: the other Mac is a paired host, which its key proves, and not a Mac on the account.
+    let isPairedMac: Bool
 
     init(
         tokens: HiveAccountTokenSource,
@@ -36,6 +38,7 @@ struct DeviceLinkRuntime: MobileSyncRuntime {
         pairingRequestTimeoutNanoseconds: UInt64 = 10_000_000_000,
         now: @escaping @Sendable () -> Date = { Date() }
     ) {
+        isPairedMac = false // Fork
         self.automaticClient = automaticClient
         let routeSelector = routeSelector ?? DeviceRouteSelector(allowsIroh: automaticClient != nil, allowsLegacyTailscale: automaticClient == nil)
         self.routeSelector = routeSelector
@@ -48,6 +51,26 @@ struct DeviceLinkRuntime: MobileSyncRuntime {
         self.rpcRequestTimeoutNanoseconds = rpcRequestTimeoutNanoseconds
         self.pairingRequestTimeoutNanoseconds = pairingRequestTimeoutNanoseconds
         self.now = now
+    }
+
+    /// Fork: for a link whose transport proves the other Mac by itself. There is no account, so
+    /// there is no token to send, and asking for one fails.
+    init(provingTransport: any CmxByteTransportFactory, routeSelector: DeviceRouteSelector) {
+        isPairedMac = true
+        automaticClient = nil
+        self.routeSelector = routeSelector
+        transportFactory = provingTransport
+        // With a provider, the shared client would add `event_transport` to its subscription, which
+        // a host refuses from a paired Mac.
+        independentEventByteStreamProvider = nil
+        stackAccessTokenProvider = { throw DeviceLinkError.notConnected }
+        stackAccessTokenForceRefresher = { throw DeviceLinkError.notConnected }
+        stackAccessTokenForStatusProvider = { nil }
+        supportedRouteKinds = routeSelector.supportedKinds
+        rpcRequestTimeoutNanoseconds = 20_000_000_000
+        // This includes the dial, which gives each address of the host 4 seconds.
+        pairingRequestTimeoutNanoseconds = 30_000_000_000
+        now = { Date() }
     }
 
     func forPeer(_ instance: SurfaceDeviceInstanceID) throws -> DeviceLinkRuntime {

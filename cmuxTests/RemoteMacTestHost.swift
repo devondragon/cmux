@@ -26,6 +26,10 @@ final class RemoteMacTestHost {
     let registry: MobileHostConnectionRegistry
     /// Only this host hears about policy changes posted here.
     let center = NotificationCenter()
+    /// What this host says about itself.
+    let profile: RemoteMacProfile
+    /// Every request that arrived, with its answer.
+    let requests = RemoteMacTestRequests()
     private(set) var host: RemoteMacHost!
     /// How many App Nap exceptions the host holds.
     private(set) var activities = 0
@@ -33,13 +37,20 @@ final class RemoteMacTestHost {
 
     var pairingsFile: URL { folder.appendingPathComponent("pairings.json") }
 
-    init(registry: MobileHostConnectionRegistry = MobileHostConnectionRegistry(), showsKeychainPrompt: Bool = false) {
+    init(
+        registry: MobileHostConnectionRegistry = MobileHostConnectionRegistry(),
+        profile: RemoteMacProfile = RemoteMacTestHost.profile,
+        showsKeychainPrompt: Bool = false,
+        handleLayout: @escaping @Sendable (MobileHostRPCRequest) async -> MobileHostRPCResult? = { _ in nil }
+    ) {
         let key = P256.Signing.PrivateKey()
         identity = RemoteMacIdentity(privateKey: key)
         keychain = RemoteMacTestKeychain(key: key.rawRepresentation, showsPrompt: showsKeychainPrompt)
         preferences = RemoteMacPreferences(defaults: UserDefaults(suiteName: suiteName)!)
         store = PairedMacStore(fileURL: folder.appendingPathComponent("pairings.json"))
         self.registry = registry
+        self.profile = profile
+        let requests = requests
         let store = store
         let offers = PairingOffers()
         host = RemoteMacHost(
@@ -50,8 +61,8 @@ final class RemoteMacTestHost {
             registry: registry,
             notificationCenter: center,
             isBanned: { MobileRemoteControlPolicy.isDisabled },
-            profile: { Self.profile },
-            handleLayout: { _ in nil },
+            profile: { profile },
+            handleLayout: handleLayout,
             keepAwake: { [weak self] in
                 self?.activities += 1
                 return { self?.activities -= 1 }
@@ -62,7 +73,8 @@ final class RemoteMacTestHost {
                     rules: RemoteMacAddressRules(allowsLoopback: true), clock: ContinuousClock(),
                     isAllowed: isAllowed,
                     redeem: { await offers.redeem($0, host: $1, laptop: $2) },
-                    address: .ipv4(.loopback), endpoints: RemoteMacListener.endpoints, serve: serve
+                    address: .ipv4(.loopback), endpoints: RemoteMacListener.endpoints,
+                    serve: { await serve(RemoteMacRecordingTransport($0, requests: requests), $1) }
                 )
             }
         )
@@ -126,7 +138,7 @@ final class RemoteMacTestHost {
     /// What a laptop has saved about this host.
     var saved: PairedHost {
         PairedHost(
-            id: identity.id, profile: Self.profile,
+            id: identity.id, profile: profile,
             address: RemoteMacAddress(host: "127.0.0.1", port: preferences.port), pairedAt: Date()
         )
     }

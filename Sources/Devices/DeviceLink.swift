@@ -182,7 +182,7 @@ final class DeviceLink {
     /// A session or mutation saw the transport fail; reconnect from a fresh dial.
     func reportTransportLost(_ error: any Error) {
         deviceLinkLog.error("device link lost \(self.instance.wireValue, privacy: .private(mask: .hash)): \(String(describing: error), privacy: .private)")
-        lastFailure = DeviceLinkFailure.classify(error, hostName: record.deviceName)
+        lastFailure = DeviceLinkFailure.classify(error, hostName: record.deviceName, isPairedMac: runtime.isPairedMac) // Fork
         transition(applyPolicy(.transportLost))
         onChange?()
     }
@@ -331,7 +331,9 @@ final class DeviceLink {
                 self.onNotificationFeedChange?()
             } catch {
                 guard !Task.isCancelled, generation == self.generation else { return }
-                let classified = DeviceLinkFailure.classify(error, hostName: record.deviceName)
+                let classified = DeviceLinkFailure.classify(
+                    error, hostName: record.deviceName, isPairedMac: self.runtime.isPairedMac // Fork
+                )
                 self.lastFailure = classified
                 deviceLinkLog.error("device link connect failed \(self.instance.wireValue, privacy: .private(mask: .hash)) attempt=\(attempt): \(classified.code, privacy: .public)")
                 let event: DeviceLinkReconnectPolicy.Event = error is CancellationError

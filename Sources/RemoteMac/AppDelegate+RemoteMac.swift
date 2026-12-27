@@ -1,5 +1,6 @@
 import CmuxCloud
 import CmuxRemoteMac
+import CmuxSettings
 import Foundation
 
 /// Fork: pairing with another Mac.
@@ -21,12 +22,18 @@ extension AppDelegate {
         return folder.appendingPathComponent("pairings.json", isDirectory: false)
     }
 
-    /// Starts the host's side, which listens only while its setting is on.
+    /// Starts both sides. The host's side listens only while its setting is on, and nothing connects yet.
     ///
     /// Not under automated tests, where the settings and the keychain are the user's.
     func startRemoteMacController() {
         guard !SessionRestorePolicy.isRunningUnderAutomatedTests() else { return }
         Task { await remoteMacController.start() }
+    }
+
+    /// Connects to the paired Macs whose panes session restore brought back.
+    func connectRestoredRemoteMacs() {
+        guard !SessionRestorePolicy.isRunningUnderAutomatedTests() else { return }
+        remoteMacController.hosts.connectRestoredHosts()
     }
 
     func makeRemoteMacController() -> RemoteMacController {
@@ -44,8 +51,12 @@ extension AppDelegate {
             rules: rules,
             clock: ContinuousClock(),
             registry: .shared,
+            catalog: .shared,
             notificationCenter: .default,
             isBanned: { MobileRemoteControlPolicy.isDisabled },
+            allowsConnecting: {
+                ManagedRemoteConnectionsPolicy.isEnabled && !MobileRemoteControlPolicy.isDeviceDiscoveryDisabled()
+            },
             profile: {
                 // The first look at the device ID can read files, so it stays off the main actor.
                 await MobileHostIdentity.prewarm()

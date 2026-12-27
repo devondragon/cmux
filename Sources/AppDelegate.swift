@@ -4250,6 +4250,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             sessionScrollbackCheckpointCoordinator?.seed(sessionScrollbackCheckpointRestoredSeeds())
         }
         savedWorkspaceGroupController.saver.noteOpenGroups() // Fork: from here on, a workspace that leaves its group is noticed.
+        connectRestoredRemoteMacs() // Fork
         if Self.shouldSaveSessionSnapshotOnRestoreCompletion(isManualReopen: isManualReopen) {
             // Auto-resume input can be queued before tmux has spawned; preserve
             // restored process-detected bindings until a later live scan.

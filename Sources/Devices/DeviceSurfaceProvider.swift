@@ -35,6 +35,8 @@ final class DeviceSurfaceProvider: SurfaceProvider {
     )
     /// Fork: sizing this Mac asks for on each terminal it mirrors; nil keeps the host's.
     var preferredSizingPolicy: TerminalSizingPolicy?
+    /// Fork: called after everything this Mac publishes, which includes each change of the link.
+    var onPublish: (@MainActor () -> Void)?
     private var restoreTasks: [UUID: Task<Void, Never>] = [:]
     /// This device's notification sync: feed rows in, local notifications and
     /// `notification.feed.mark_read` round trips out.
@@ -192,6 +194,8 @@ final class DeviceSurfaceProvider: SurfaceProvider {
         let resources = projection.resources(records, layouts: layoutSync.snapshots.mapValues(\.layout))
         catalog.replaceResources(resources, on: machine, info: info, from: self)
         if link.isConnected { reconnectRestoredPanes(resources: resources) }
+        showWhyTheLinkGaveUp() // Fork
+        onPublish?() // Fork
     }
 
     /// Reuses the normal materialization path once a restored remote resource is live.
