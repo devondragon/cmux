@@ -134,6 +134,22 @@ import Testing
         #expect(await offers.redeem(right, host: host, laptop: laptop) != nil)
     }
 
+    @Test func theDecoyIsNeverAccepted() async {
+        let decoy = PairingCode()
+        let offers = PairingOffers(lifetime: .seconds(600), clock: clock, decoy: decoy)
+        let proof = decoy.proof(.laptop, host: host, laptop: laptop)
+
+        #expect(await offers.redeem(proof, host: host, laptop: laptop) == nil)
+        let code = await offers.start()
+        #expect(await offers.redeem(proof, host: host, laptop: laptop) == nil)
+        // The refusals above left the real code working.
+        #expect(await offers.redeem(code.proof(.laptop, host: host, laptop: laptop), host: host, laptop: laptop) != nil)
+        #expect(await offers.redeem(proof, host: host, laptop: laptop) == nil)
+        _ = await offers.start()
+        clock.advance(by: .seconds(600))
+        #expect(await offers.redeem(proof, host: host, laptop: laptop) == nil)
+    }
+
     @Test(arguments: [(599, true), (600, false), (601, false)])
     func expires(seconds: Int, works: Bool) async {
         let offers = PairingOffers(clock: clock)

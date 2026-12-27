@@ -17,16 +17,19 @@ final class ManualClock: Clock {
         let continuation: CheckedContinuation<Void, any Error>
     }
 
+    private struct Waiter {
+        let count: Int
+        let continuation: CheckedContinuation<Void, any Error>
+    }
+
     private struct State {
         var now = Instant()
         var sleepers: [UUID: Sleeper] = [:]
+        var waiters: [UUID: Waiter] = [:]
     }
 
     // `Clock` requires `now` to be synchronous, so an actor can't hold this state.
     private let state = OSAllocatedUnfairLock(initialState: State())
-    private let (sleeperAdded, sleeperAddedContinuation) = AsyncStream.makeStream(
-        of: Void.self, bufferingPolicy: .bufferingNewest(1)
-    )
 
     var now: Instant { state.withLock { $0.now } }
 
@@ -48,7 +51,7 @@ final class ManualClock: Clock {
                 if let outcome {
                     continuation.resume(with: outcome)
                 } else {
-                    sleeperAddedContinuation.yield()
+                    resumeSatisfiedWaiters()
                 }
             }
         } onCancel: {
@@ -58,13 +61,36 @@ final class ManualClock: Clock {
     }
 
     /// Waits until at least `count` tasks are asleep, so that a test moves the clock only after a
-    /// deadline has been set. One task at a time may wait.
-    func waitForSleepers(_ count: Int = 1) async {
-        guard sleeperCount < count else { return }
-        for await _ in sleeperAdded where sleeperCount >= count { return }
+    /// deadline has been set. Throws `CancellationError` when the task is canceled first.
+    func waitForSleepers(_ count: Int = 1) async throws {
+        let id = UUID()
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                let outcome: Result<Void, any Error>? = state.withLock { state in
+                    // The same order as in `sleep(until:tolerance:)`.
+                    if Task.isCancelled { return .failure(CancellationError()) }
+                    if state.sleepers.count >= count { return .success(()) }
+                    state.waiters[id] = Waiter(count: count, continuation: continuation)
+                    return nil
+                }
+                if let outcome { continuation.resume(with: outcome) }
+            }
+        } onCancel: {
+            let waiter = state.withLock { $0.waiters.removeValue(forKey: id) }
+            waiter?.continuation.resume(throwing: CancellationError())
+        }
     }
 
-    private var sleeperCount: Int { state.withLock { $0.sleepers.count } }
+    private func resumeSatisfiedWaiters() {
+        let satisfied = state.withLock { state in
+            let satisfied = state.waiters.filter { $0.value.count <= state.sleepers.count }
+            for id in satisfied.keys { state.waiters[id] = nil }
+            return satisfied.values
+        }
+        for waiter in satisfied { waiter.continuation.resume() }
+    }
+
+    var sleeperCount: Int { state.withLock { $0.sleepers.count } }
 
     /// Moves the clock forward and wakes every sleeper whose deadline has come, earliest first.
     func advance(by duration: Duration) {
