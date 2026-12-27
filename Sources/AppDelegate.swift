@@ -580,6 +580,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     /// Owns the process-scoped idle-sleep assertion shared by every local and
     /// mobile entrypoint.
     let caffeineController = CaffeineController()
+    /// Fork: DMX-17. Output token totals of every open window.
+    let sidebarOutputTokenStore = SidebarOutputTokenStore()
     /// Composition-root lifetime owner shared by every window's font-size
     /// queue. Window coordinators receive this dependency explicitly; no
     /// coordinator reaches back through `AppDelegate.shared`.
@@ -2826,7 +2828,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         ensureMobileWorkspaceListObserver(for: tabManager)
         MobileTerminalRenderObserver.shared.start()
         agentChatTranscriptService.start()
-        SidebarAgentUsageCoordinator { [weak self] id in self?.tabManagerFor(tabId: id)?.workspacesById[id]?.sidebarMetadata }.start()
+        SidebarAgentUsageCoordinator(
+            tokenStore: sidebarOutputTokenStore, // Fork: DMX-17
+            windowLookup: { [weak self] id in self?.tabManagerFor(tabId: id).flatMap { self?.windowId(for: $0) } }
+        ) { [weak self] id in self?.tabManagerFor(tabId: id)?.workspacesById[id]?.sidebarMetadata }.start()
         installMobileHostSettingsObserver()
         installManagedPolicyEnforcement()
         scheduleGhosttyCrashBreadcrumbIfNeeded(notificationStore: notificationStore)
@@ -5495,6 +5500,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     // (cmuxTests/AppDelegateMainWindowTestingSupport.swift, via @testable
     // import) drive the same registration paths.
     func notifyMainWindowContextsDidChange() {
+        // Fork: DMX-17. A window waiting to be recovered keeps its totals.
+        sidebarOutputTokenStore.setOpenWindows(
+            Set(mainWindowContexts.values.map(\.windowId))
+                .union(mainWindowLifecycleCoordinator.orphanedRoutes().map(\.windowId))
+        )
         NotificationCenter.default.post(name: .mainWindowContextsDidChange, object: self)
     }
 
@@ -10851,6 +10861,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             // catalog default.
             .environment(\.settingsRuntime, settingsRuntime)
             .environment(browserDataImportCoordinator)
+            .environment(sidebarOutputTokenStore) // Fork: DMX-17
             .cmuxFontMagnificationEnvironment()
 
         // Use the current key window's size for new windows so Cmd+Shift+N

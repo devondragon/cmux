@@ -1,0 +1,240 @@
+import CMUXAgentLaunch
+import CmuxAgentChat
+import CmuxSettings
+import CmuxSidebar
+import Foundation
+import Testing
+@testable import cmux_DEV
+
+// Fork: DMX-17 output tokens at the bottom of the sidebar.
+@MainActor
+@Suite("SidebarOutputTokens")
+struct SidebarOutputTokenTests {
+    /// Transcript files, a store with two open windows and a coordinator
+    /// whose workspaces can be moved between them.
+    @MainActor
+    private final class Fixture {
+        let directory: URL
+        let defaults: UserDefaults
+        let store: SidebarOutputTokenStore
+        let windowA = UUID()
+        let windowB = UUID()
+        let workspace = UUID()
+        var windowByWorkspace: [UUID: UUID] = [:]
+        private(set) var coordinator: SidebarAgentUsageCoordinator!
+        private var eventSeconds: TimeInterval = 0
+        static let openedAt = Date(timeIntervalSince1970: 1_800_000_000)
+
+        init(rows: Bool = false, tokens: Bool? = nil) throws {
+            directory = FileManager.default.temporaryDirectory.appendingPathComponent("tokens-\(UUID().uuidString)")
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            let defaults = UserDefaults(suiteName: "SidebarOutputTokenTests.\(UUID().uuidString)")!
+            defaults.set(!rows, forKey: SidebarCatalogSection().hideAllDetails.userDefaultsKey)
+            if let tokens { defaults.set(tokens, forKey: SidebarCatalogSection().showOutputTokens.userDefaultsKey) }
+            self.defaults = defaults
+            store = SidebarOutputTokenStore(now: { Self.openedAt })
+            store.setOpenWindows([windowA, windowB])
+            windowByWorkspace[workspace] = windowA
+            coordinator = SidebarAgentUsageCoordinator(
+                defaults: defaults,
+                coalesceInterval: .zero,
+                tokenStore: store,
+                windowLookup: { [unowned self] in windowByWorkspace[$0] }
+            ) { _ in nil }
+        }
+
+        deinit { try? FileManager.default.removeItem(at: directory) }
+
+        func path(_ name: String) -> String { directory.appendingPathComponent("\(name).jsonl").path }
+
+        func write(_ id: String, output: Int, to name: String, at seconds: TimeInterval = 1) throws {
+            let time = Self.openedAt.addingTimeInterval(seconds).formatted(.iso8601)
+            let line = """
+            {"type":"assistant","isSidechain":false,"timestamp":"\(time)","message":{"id":"\(id)","model":"claude-opus-4-8","usage":{"input_tokens":2,"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"output_tokens":\(output)}}}
+
+            """
+            let path = path(name)
+            if !FileManager.default.fileExists(atPath: path) { FileManager.default.createFile(atPath: path, contents: nil) }
+            let handle = try #require(FileHandle(forWritingAtPath: path))
+            defer { try? handle.close() }
+            try handle.seekToEnd()
+            try handle.write(contentsOf: Data(line.utf8))
+        }
+
+        func send(
+            _ name: WorkstreamEvent.HookEventName,
+            session: String,
+            workspace: UUID? = nil,
+            source: String = "claude"
+        ) {
+            eventSeconds += 1
+            coordinator.noteHookEvent(WorkstreamEvent(
+                sessionId: session,
+                hookEventName: name,
+                source: source,
+                workspaceId: (workspace ?? self.workspace).uuidString,
+                transcriptPath: path(session),
+                receivedAt: Date(timeIntervalSince1970: eventSeconds)
+            ))
+        }
+
+        func output(_ window: UUID) -> Int? { store.totalsByWindowID[window]?.counts.output }
+    }
+
+    // MARK: Counting
+
+    @Test func eachWindowCountsItsOwnWorkspacesWhileRowsAreHidden() async throws {
+        let fixture = try Fixture()
+        let other = UUID()
+        fixture.windowByWorkspace[other] = fixture.windowB
+        try fixture.write("a", output: 100, to: "A")
+        try fixture.write("b", output: 7, to: "B")
+        fixture.send(.preToolUse, session: "A")
+        fixture.send(.preToolUse, session: "B", workspace: other)
+        await fixture.coordinator.waitUntilIdle()
+        #expect(fixture.output(fixture.windowA) == 100)
+        #expect(fixture.output(fixture.windowB) == 7)
+    }
+
+    @Test func tokensStayWithTheWindowThatProducedThemWhenAWorkspaceMoves() async throws {
+        let fixture = try Fixture()
+        try fixture.write("a", output: 100, to: "A")
+        fixture.send(.preToolUse, session: "A")
+        await fixture.coordinator.waitUntilIdle()
+
+        fixture.windowByWorkspace[fixture.workspace] = fixture.windowB
+        try fixture.write("b", output: 30, to: "A")
+        fixture.send(.postToolUse, session: "A")
+        await fixture.coordinator.waitUntilIdle()
+        #expect(fixture.output(fixture.windowA) == 100)
+        #expect(fixture.output(fixture.windowB) == 30)
+    }
+
+    @Test func theLastMessageOfAnEndedSessionIsCounted() async throws {
+        let fixture = try Fixture()
+        try fixture.write("a", output: 100, to: "A")
+        fixture.send(.preToolUse, session: "A")
+        await fixture.coordinator.waitUntilIdle()
+
+        // The workspace closes, and only then does the agent report its end.
+        try fixture.write("last", output: 5, to: "A")
+        fixture.windowByWorkspace[fixture.workspace] = nil
+        fixture.send(.sessionEnd, session: "A")
+        await fixture.coordinator.waitUntilIdle()
+        #expect(fixture.output(fixture.windowA) == 105)
+    }
+
+    @Test func aReadDiscardedByTheRowStillCounts() async throws {
+        let fixture = try Fixture(rows: true)
+        try fixture.write("a", output: 100, to: "A")
+        fixture.send(.preToolUse, session: "A")
+        // SessionStart cancels the pending read and restarts the session.
+        fixture.send(.sessionStart, session: "A")
+        fixture.send(.sessionEnd, session: "A")
+        await fixture.coordinator.waitUntilIdle()
+        #expect(fixture.output(fixture.windowA) == 100)
+
+        fixture.send(.sessionStart, session: "A")
+        await fixture.coordinator.waitUntilIdle()
+        #expect(fixture.output(fixture.windowA) == 100, "resuming the transcript reads it again")
+    }
+
+    // MARK: Setting
+
+    @Test func turningTheSettingOffStopsReadingAndOnCatchesUp() async throws {
+        let fixture = try Fixture(tokens: false)
+        try fixture.write("a", output: 100, to: "A")
+        fixture.send(.preToolUse, session: "A")
+        await fixture.coordinator.waitUntilIdle()
+        #expect(fixture.coordinator.scheduledFlushCount == 0)
+        #expect(fixture.output(fixture.windowA) == 0)
+
+        fixture.defaults.set(true, forKey: SidebarCatalogSection().showOutputTokens.userDefaultsKey)
+        fixture.coordinator.settingsDidChange()
+        await fixture.coordinator.waitUntilIdle()
+        #expect(fixture.output(fixture.windowA) == 100)
+
+        fixture.defaults.set(false, forKey: SidebarCatalogSection().showOutputTokens.userDefaultsKey)
+        fixture.coordinator.settingsDidChange()
+        let scheduled = fixture.coordinator.scheduledFlushCount
+        fixture.send(.postToolUse, session: "A")
+        await fixture.coordinator.waitUntilIdle()
+        #expect(fixture.coordinator.scheduledFlushCount == scheduled)
+    }
+
+    @Test func hiddenRowsDoNotReadCodexForTheTotal() async throws {
+        let fixture = try Fixture()
+        fixture.send(.preToolUse, session: "C", source: "codex")
+        await fixture.coordinator.waitUntilIdle()
+        #expect(fixture.coordinator.scheduledFlushCount == 0)
+    }
+
+    @Test func theSettingIsOnByDefault() {
+        #expect(SidebarCatalogSection().showOutputTokens.defaultValue)
+        #expect(SidebarFooterPresentationPolicy.isVisible(.outputTokens, presentationMode: .standard))
+        #expect(!SidebarFooterPresentationPolicy.isVisible(.outputTokens, presentationMode: .minimal))
+    }
+
+    // MARK: Store
+
+    @Test func theRateFallsToZeroAndThenNothingIsScheduled() throws {
+        var now = Fixture.openedAt
+        let store = SidebarOutputTokenStore(now: { now })
+        let window = UUID()
+        store.setOpenWindows([window])
+        #expect(!store.isRefreshScheduled)
+
+        store.record(
+            [AgentUsageMessage(id: "m", timestamp: now, counts: AgentUsageTokenCounts(output: 5000))],
+            windowID: window
+        )
+        let totals = try #require(store.totalsByWindowID[window])
+        #expect(totals.outputPerMinute == 1000)
+        #expect(store.isRefreshScheduled)
+
+        now = now.addingTimeInterval(AgentTokenLedger.rateInterval)
+        store.refresh()
+        #expect(totals.outputPerMinute == 0)
+        #expect(totals.counts.output == 5000)
+        #expect(!store.isRefreshScheduled)
+    }
+
+    @Test func appWindowsAreCountedFromOpeningToClosing() async throws {
+        await AppContextSerialGate.withExclusiveAppContext {
+            let appDelegate = AppDelegate()
+            let manager = TabManager()
+            let workspace = manager.addWorkspace(select: true)
+            let windowId = appDelegate.registerMainWindowContextForTesting(tabManager: manager)
+            #expect(appDelegate.sidebarOutputTokenStore.totalsByWindowID.keys.contains(windowId))
+            #expect(appDelegate.tabManagerFor(tabId: workspace.id).flatMap { appDelegate.windowId(for: $0) } == windowId)
+
+            // The test helper leaves the window recoverable, so it still counts.
+            appDelegate.unregisterMainWindowContextForTesting(windowId: windowId)
+            #expect(appDelegate.sidebarOutputTokenStore.totalsByWindowID.keys.contains(windowId))
+            appDelegate.forgetRecoverableMainWindowRoute(windowId: windowId)
+            appDelegate.notifyMainWindowContextsDidChange()
+            #expect(appDelegate.sidebarOutputTokenStore.totalsByWindowID.isEmpty)
+            manager.closeWorkspace(workspace)
+        }
+    }
+
+    // MARK: Text
+
+    @Test func theLineShowsTheTotalAndHidesAZeroRate() {
+        let formatter = SidebarOutputTokenFormatter(locale: Locale(identifier: "en_US"))
+        #expect(formatter.summary(output: 1_234_567, perMinute: 14_200) == "1.2M output · 14K/min")
+        #expect(formatter.summary(output: 950, perMinute: 0) == "950 output")
+    }
+
+    @Test func theTooltipListsEveryTokenClass() {
+        let formatter = SidebarOutputTokenFormatter(locale: Locale(identifier: "en_US"))
+        let counts = AgentUsageTokenCounts(uncachedInput: 1200, cacheWrite5m: 30, cacheWrite1h: 4, cacheRead: 5_000_000, output: 678)
+        #expect(formatter.helpText(for: counts) == """
+        Claude tokens since this window opened
+        Input: 1,200
+        Cache write: 34
+        Cache read: 5,000,000
+        Output: 678
+        """)
+    }
+}

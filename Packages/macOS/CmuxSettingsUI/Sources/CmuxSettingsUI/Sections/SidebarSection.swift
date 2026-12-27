@@ -34,6 +34,7 @@ public struct SidebarSection: View {
     @State var showAgentActivity: DefaultsValueModel<Bool>
     @State var showAgentUsage: DefaultsValueModel<Bool>
     @State var showAgentUsageCost: DefaultsValueModel<Bool> // Fork: DMX-4
+    @State var showOutputTokens: DefaultsValueModel<Bool> // Fork: DMX-17
     @State var agentQuietMinutes: DefaultsValueModel<Int> // Fork: DMX-5
     @State var agentQuietNotification: DefaultsValueModel<Bool> // Fork: DMX-5
     @State var loadingSpinnerPosition: DefaultsValueModel<SidebarIndicatorPosition>
@@ -71,6 +72,7 @@ public struct SidebarSection: View {
         _showAgentActivity = State(initialValue: DefaultsValueModel(store: defaultsStore, key: catalog.sidebar.showAgentActivity))
         _showAgentUsage = State(initialValue: DefaultsValueModel(store: defaultsStore, key: catalog.sidebar.showAgentUsage))
         _showAgentUsageCost = State(initialValue: DefaultsValueModel(store: defaultsStore, key: catalog.sidebar.showAgentUsageCost)) // Fork: DMX-4
+        _showOutputTokens = State(initialValue: DefaultsValueModel(store: defaultsStore, key: catalog.sidebar.showOutputTokens)) // Fork: DMX-17
         _agentQuietMinutes = State(initialValue: DefaultsValueModel(store: defaultsStore, key: catalog.sidebar.agentQuietMinutes)) // Fork: DMX-5
         _agentQuietNotification = State(initialValue: DefaultsValueModel(store: defaultsStore, key: catalog.sidebar.agentQuietNotification)) // Fork: DMX-5
         _loadingSpinnerPosition = State(initialValue: DefaultsValueModel(store: defaultsStore, key: catalog.sidebar.loadingSpinnerPosition))
@@ -113,6 +115,7 @@ public struct SidebarSection: View {
             portLinks,
             showSSH, showPorts, showLog,
             showProgress, showAgentActivity, showAgentUsage, showAgentUsageCost, // Fork: DMX-4 cost
+            showOutputTokens, // Fork: DMX-17
             agentQuietMinutes, agentQuietNotification, // Fork: DMX-5
             loadingSpinnerPosition,
             notificationBadgePosition,

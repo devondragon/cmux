@@ -25,13 +25,22 @@ import Foundation
 /// prerequisites, "Hide All Details" off and metadata shown) on samples every
 /// known session immediately; turning it off cancels pending samples,
 /// clears shown usage, and drops the sampler's cursors. There is no polling.
+///
+/// **Output tokens** (Fork: DMX-17). `sidebar.showOutputTokens` is a second
+/// reason to sample Claude sessions, with or without the rows. Every read's
+/// messages go to the ``SidebarOutputTokenStore``, even when the row's own
+/// update is discarded, because the sampler hands out each message once.
 @MainActor
 final class SidebarAgentUsageCoordinator {
     typealias MetadataLookup = @MainActor (UUID) -> WorkspaceSidebarMetadataModel?
+    typealias WindowLookup = @MainActor (UUID) -> UUID? // Fork: DMX-17
 
     private struct SessionRecord {
         let source: AgentUsageSource
         var workspaceID: UUID
+        /// Fork: DMX-17. The window the workspace was last found in; kept
+        /// after the workspace closes.
+        var windowID: UUID?
         var transcriptPath: String?
         var lastEventAt: Date
         /// Bumped on `SessionStart`, so a sample started for the previous
@@ -63,6 +72,8 @@ final class SidebarAgentUsageCoordinator {
     private let coalesceInterval: Duration
     private let clock: any Clock<Duration>
     private let metadataLookup: MetadataLookup
+    private let tokenStore: SidebarOutputTokenStore? // Fork: DMX-17
+    private let windowLookup: WindowLookup // Fork: DMX-17
     private var sessions: [String: SessionRecord] = [:]
     private var flushTasks: [String: Task<Void, Never>] = [:]
     private var dirtyWhileReading: Set<String> = []
@@ -72,6 +83,7 @@ final class SidebarAgentUsageCoordinator {
     private var rowOwners: [RowKey: String] = [:]
     private var epochCounter: UInt64 = 0
     private var lastKnownEnabled: Bool
+    private var lastKnownCountsTokens: Bool // Fork: DMX-17
     private var observationTasks: [Task<Void, Never>] = []
     /// The last sampler reset (disable) or forget (session end), chained in
     /// issue order; flushes wait for it so a quick off→on or a resumed
@@ -87,12 +99,17 @@ final class SidebarAgentUsageCoordinator {
     ///   - coalesceInterval: Delay that folds a burst of hook events (tool
     ///     storms) into one transcript read per session.
     ///   - clock: Clock driving the coalescing delay (tests inject their own).
+    ///   - tokenStore: Receives the messages of every read, or `nil` to
+    ///     show row usage only.
+    ///   - windowLookup: Resolves a workspace id to the window showing it.
     ///   - metadataLookup: Resolves a workspace id to its sidebar metadata.
     init(
         sampler: AgentUsageSampler = AgentUsageSampler(),
         defaults: UserDefaults = .standard,
         coalesceInterval: Duration = .milliseconds(750),
         clock: any Clock<Duration> = ContinuousClock(),
+        tokenStore: SidebarOutputTokenStore? = nil,
+        windowLookup: @escaping WindowLookup = { _ in nil },
         metadataLookup: @escaping MetadataLookup
     ) {
         self.sampler = sampler
@@ -100,7 +117,10 @@ final class SidebarAgentUsageCoordinator {
         self.coalesceInterval = coalesceInterval
         self.clock = clock
         self.metadataLookup = metadataLookup
+        self.tokenStore = tokenStore
+        self.windowLookup = windowLookup
         lastKnownEnabled = Self.isEnabled(defaults: defaults)
+        lastKnownCountsTokens = tokenStore != nil && Self.countsTokens(defaults: defaults)
     }
 
     /// Starts consuming accepted agent hook events and settings changes for
@@ -123,7 +143,7 @@ final class SidebarAgentUsageCoordinator {
         })
     }
 
-    /// Whether usage is displayed, and therefore sampled.
+    /// Whether row usage is displayed, and therefore sampled.
     var isEnabled: Bool {
         Self.isEnabled(defaults: defaults)
     }
@@ -141,16 +161,35 @@ final class SidebarAgentUsageCoordinator {
             && !settings.value(for: sidebar.hideAllDetails)
     }
 
+    // Fork: DMX-17.
+    private var countsTokens: Bool {
+        tokenStore != nil && Self.countsTokens(defaults: defaults)
+    }
+
+    private static func countsTokens(defaults: UserDefaults) -> Bool {
+        UserDefaultsSettingsClient(defaults: defaults).value(for: sidebarSection.showOutputTokens)
+    }
+
+    private func shouldSample(_ source: AgentUsageSource) -> Bool {
+        isEnabled || (source == .claude && countsTokens)
+    }
+
     /// Reacts to a settings change: samples every known session when usage
-    /// becomes visible, clears everything when it stops being visible.
+    /// or the token total becomes visible, clears the rows when usage stops
+    /// being visible, and stops reading when neither is.
     func settingsDidChange() {
         let enabled = isEnabled
-        guard enabled != lastKnownEnabled else { return }
+        let countsTokens = countsTokens
+        guard enabled != lastKnownEnabled || countsTokens != lastKnownCountsTokens else { return }
         lastKnownEnabled = enabled
-        if enabled {
-            for sessionID in sessions.keys { scheduleFlush(sessionID: sessionID) }
-        } else {
-            clearAll()
+        lastKnownCountsTokens = countsTokens
+        if !enabled { clearRows() }
+        if !enabled, !countsTokens {
+            stopSampling()
+            return
+        }
+        for (sessionID, record) in sessions where shouldSample(record.source) {
+            scheduleFlush(sessionID: sessionID)
         }
     }
 
@@ -171,6 +210,7 @@ final class SidebarAgentUsageCoordinator {
         var record = sessions[sessionID] ?? SessionRecord(
             source: source,
             workspaceID: workspaceID,
+            windowID: nil,
             transcriptPath: nil,
             lastEventAt: event.receivedAt,
             epoch: 0,
@@ -192,6 +232,7 @@ final class SidebarAgentUsageCoordinator {
         }
         let previousWorkspaceID = record.workspaceID
         record.workspaceID = workspaceID
+        record.windowID = windowLookup(workspaceID) ?? record.windowID // Fork: DMX-17
         record.lastEventAt = max(record.lastEventAt, event.receivedAt)
         if let newTranscriptPath {
             record.transcriptPath = newTranscriptPath
@@ -202,7 +243,7 @@ final class SidebarAgentUsageCoordinator {
         if previousWorkspaceID != workspaceID {
             publish(RowKey(workspaceID: previousWorkspaceID, source: source))
         }
-        if isEnabled, record.transcriptPath != nil {
+        if shouldSample(source), record.transcriptPath != nil {
             scheduleFlush(sessionID: sessionID)
         }
     }
@@ -214,8 +255,15 @@ final class SidebarAgentUsageCoordinator {
             // Also discards a sample of this transcript that is still running.
             // Chained so a resumed session's first flush waits for it.
             let previous = resetTask
+            // Fork: DMX-17. The canceled read would have been the only one to
+            // see the session's last message, so read once more first.
+            let countsLastMessage = tokenStore != nil && record.source == .claude && shouldSample(.claude)
             resetTask = Task { [sampler] in
                 await previous?.value
+                if countsLastMessage {
+                    let last = await sampler.sampleUsage(transcriptPath: path, source: record.source)
+                    self.recordTokens(last, for: record)
+                }
                 await sampler.forget(transcriptPath: path)
             }
         }
@@ -224,6 +272,13 @@ final class SidebarAgentUsageCoordinator {
             rowOwners.removeValue(forKey: row)
             publish(row)
         }
+    }
+
+    // Fork: DMX-17.
+    private func recordTokens(_ sample: AgentUsageSample, for record: SessionRecord) {
+        guard !sample.messages.isEmpty, record.source == .claude,
+              let windowID = record.windowID ?? windowLookup(record.workspaceID) else { return }
+        tokenStore?.record(sample.messages, windowID: windowID)
     }
 
     private func cancelPending(sessionID: String) {
@@ -260,13 +315,15 @@ final class SidebarAgentUsageCoordinator {
                 if dirtyWhileReading.remove(sessionID) != nil { scheduleFlush(sessionID: sessionID) }
             }
         }
-        guard isEnabled, let record = sessions[sessionID], let path = record.transcriptPath else { return }
+        guard let record = sessions[sessionID], shouldSample(record.source),
+              let path = record.transcriptPath else { return }
         readingSessionIDs.insert(sessionID)
         await resetTask?.value
-        let snapshot = await sampler.sample(transcriptPath: path, source: record.source)
+        let sample = await sampler.sampleUsage(transcriptPath: path, source: record.source)
+        recordTokens(sample, for: record) // Fork: DMX-17, before any reason to discard the row's update.
         // The setting may have flipped, or the session ended or restarted,
         // while sampling; `nil` means "nothing new" and keeps what is shown.
-        guard !Task.isCancelled, isEnabled, let snapshot,
+        guard !Task.isCancelled, isEnabled, let snapshot = sample.snapshot,
               var current = sessions[sessionID],
               current.epoch == record.epoch,
               current.transcriptPath == path else { return }
@@ -305,11 +362,7 @@ final class SidebarAgentUsageCoordinator {
         }
     }
 
-    private func clearAll() {
-        for task in flushTasks.values { task.cancel() }
-        flushTasks.removeAll()
-        dirtyWhileReading.removeAll()
-        readingSessionIDs.removeAll()
+    private func clearRows() {
         for sessionID in Array(sessions.keys) {
             sessions[sessionID]?.snapshot = nil
         }
@@ -318,6 +371,13 @@ final class SidebarAgentUsageCoordinator {
         }
         rowsShowingUsage.removeAll()
         rowOwners.removeAll()
+    }
+
+    private func stopSampling() {
+        for task in flushTasks.values { task.cancel() }
+        flushTasks.removeAll()
+        dirtyWhileReading.removeAll()
+        readingSessionIDs.removeAll()
         let previousReset = resetTask
         resetTask = Task { [sampler] in
             await previousReset?.value
@@ -331,6 +391,7 @@ final class SidebarAgentUsageCoordinator {
         while let task = flushTasks.values.first {
             await task.value
         }
+        await resetTask?.value // Fork: DMX-17 the last read of an ended session.
     }
 
     static func sidebarUsage(_ snapshot: AgentUsageSnapshot) -> SidebarAgentUsage {
