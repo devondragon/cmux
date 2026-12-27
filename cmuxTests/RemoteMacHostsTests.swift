@@ -275,6 +275,13 @@ extension MobileHostAuthorizationTests {
                 #expect(!failure(error).isRetryable, "\(error)")
                 #expect(failure(error).message == message)
             }
+            let store: [(PairedMacStoreError, String)] = [
+                (.unreadable, "dmux can't read its list of paired Macs."),
+                (.notSaved, "dmux couldn't save its list of paired Macs. Check that your disk isn't full, then try again."),
+            ]
+            for (error, message) in store {
+                #expect(DeviceLinkFailure.classify(error, hostName: "Studio").message == message)
+            }
             // The account's own links keep their wording.
             let account = DeviceLinkFailure.classify(DeviceLinkError.identityMismatch, hostName: "Studio")
             #expect(account.message.contains("Settings › Devices"))
@@ -307,8 +314,7 @@ extension MobileHostAuthorizationTests {
             let id = try await laptop.addPairing(with: host, profile: old)
             laptop.hosts.connect(id)
             let message = try #require(await laptop.waitUntilBlocked(id)).message
-            #expect(message.contains("File > Connect to Remote dmux Host"))
-            #expect(!message.contains("Settings"))
+            #expect(message == "Your pairing is for another copy of dmux on Studio. To use the one that is running now, pair again with File > Connect to Remote dmux Host.")
             #expect(!host.requests.methods.contains("mobile.events.subscribe"))
             await tearDown(host)
         }
@@ -523,7 +529,7 @@ extension MobileHostAuthorizationTests {
             if end == .hostIsAway {
                 await laptop.wait { !laptop.notices.unread.isEmpty }
                 #expect(laptop.notices.unread.map(\.text) == [
-                    "Studio was removed from this Mac, but it couldn't be reached. It still lists this Mac as paired.",
+                    "The pairing was removed on this Mac, but \"Studio\" couldn't be reached and still lists this Mac as paired. Remove this Mac there, too.",
                 ])
             } else {
                 for _ in 0..<20 { _ = try await laptop.store.pairings() }
@@ -572,7 +578,7 @@ extension MobileHostAuthorizationTests {
             #expect(try await laptop.store.pairings().hosts.isEmpty)
             #expect(try await host.store.pairings().laptops.isEmpty)
             #expect(laptop.notices.unread.map(\.text) == (hostStays ? [] : [
-                "studio.local was removed from this Mac, but it couldn't be reached. It still lists this Mac as paired.",
+                "The pairing was removed on this Mac, but \"studio.local\" couldn't be reached and still lists this Mac as paired. Remove this Mac there, too.",
             ]))
             await tearDown(host)
         }
@@ -627,7 +633,7 @@ extension MobileHostAuthorizationTests {
             await laptop.wait { laptop.hosts.unsettledPairings == 0 }
             #expect(await dialer.unpaired == [host.id])
             #expect(laptop.notices.unread.map(\.text) == (canUnpair ? [] : [
-                "studio.local was removed from this Mac, but it couldn't be reached. It still lists this Mac as paired.",
+                "The pairing was removed on this Mac, but \"studio.local\" couldn't be reached and still lists this Mac as paired. Remove this Mac there, too.",
             ]))
             #expect(laptop.hosts.entries.isEmpty)
             laptop.tearDown()
@@ -655,7 +661,7 @@ extension MobileHostAuthorizationTests {
             await tearDown(host)
         }
 
-        /// "It still lists this Mac" would make the user remove the new pairing.
+        /// "Remove this Mac there, too" would make the user remove the new pairing.
         @Test func pairingAgainDropsWhatWasSaidAboutTheHost() async throws {
             let host = makeHost(), other = makeHost(name: "Mini")
             await start(host, other)

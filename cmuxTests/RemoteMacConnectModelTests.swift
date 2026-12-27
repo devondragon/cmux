@@ -387,7 +387,7 @@ extension MobileHostAuthorizationTests {
             await tearDown(host)
         }
 
-        private let unreachable = "Mini was removed from this Mac, but it couldn't be reached. It still lists this Mac as paired."
+        private let unreachable = "The pairing was removed on this Mac, but \"Mini\" couldn't be reached and still lists this Mac as paired. Remove this Mac there, too."
 
         @Test func removalReportsAnUnreachableHost() async throws {
             let host = makeHost(), away = makeHost(name: "Mini")

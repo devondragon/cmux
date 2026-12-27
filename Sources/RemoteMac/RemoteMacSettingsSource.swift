@@ -135,7 +135,7 @@ struct RemoteMacSettingsSource {
         guard !host.isStarting else {
             return .unavailable(String(
                 localized: "remoteMac.settings.starting",
-                defaultValue: "dmux is still starting to listen for other Macs. Try again in a few seconds."
+                defaultValue: "dmux is still getting ready for connections. Try again in a moment."
             ))
         }
         // Read first, so the time shown never outlasts the code.
@@ -176,7 +176,7 @@ struct RemoteMacSettingsSource {
         guard snapshot.isAllowed else {
             return String(
                 localized: "remoteMac.settings.off",
-                defaultValue: "This Mac doesn't allow connections from your other Macs. Turn that on first."
+                defaultValue: "Turn on \"Allow connections from my other Macs\" first."
             )
         }
         return snapshot.pairingsMessage ?? snapshot.keyMessage ?? snapshot.listenerMessage

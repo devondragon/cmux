@@ -74,7 +74,7 @@ public struct RemoteMacsSettingsSnapshot: Equatable, Sendable {
         public var stillListsThisMacMessage: String {
             String(
                 localized: "settings.remoteMacs.host.stillListsThisMac",
-                defaultValue: "\(name) was removed from this Mac, but it couldn't be reached. It still lists this Mac as paired.",
+                defaultValue: "The pairing was removed on this Mac, but \"\(name)\" couldn't be reached and still lists this Mac as paired. Remove this Mac there, too.",
                 bundle: .module
             )
         }

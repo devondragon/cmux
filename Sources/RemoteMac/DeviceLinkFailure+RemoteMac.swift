@@ -23,22 +23,34 @@ extension DeviceLinkFailure {
                 localized: "remoteMac.error.key",
                 defaultValue: "dmux can't use this Mac's pairing key. Unlock the login keychain and try again."
             ))
-        case is PairedMacStoreError:
-            return DeviceLinkFailure(kind: .unsupported, code: "remote-mac:pairings", message: String(
-                localized: "remoteMac.error.pairings",
-                defaultValue: "dmux can't read or save its list of paired Macs."
-            ))
+        case let error as PairedMacStoreError:
+            return DeviceLinkFailure(kind: .unsupported, code: "remote-mac:pairings", message: message(for: error))
         case DeviceLinkError.identityMismatch where isPairedMac, DeviceLinkError.identityUnproven where isPairedMac:
             // The key is right, but dmux on the host now goes by another instance tag.
             return DeviceLinkFailure(kind: .identity, code: "remote-mac:profile", message: String(
                 format: String(
                     localized: "remoteMac.error.profile",
-                    defaultValue: "dmux on %@ has changed since you paired. Pair again with File > Connect to Remote dmux Host."
+                    defaultValue: "Your pairing is for another copy of dmux on %@. To use the one that is running now, pair again with File > Connect to Remote dmux Host."
                 ),
                 hostName
             ))
         default:
             return nil
+        }
+    }
+
+    private static func message(for error: PairedMacStoreError) -> String {
+        switch error {
+        case .unreadable:
+            String(
+                localized: "remoteMac.error.pairings",
+                defaultValue: "dmux can't read its list of paired Macs."
+            )
+        case .notSaved:
+            String(
+                localized: "remoteMac.error.pairingsNotSaved",
+                defaultValue: "dmux couldn't save its list of paired Macs. Check that your disk isn't full, then try again."
+            )
         }
     }
 

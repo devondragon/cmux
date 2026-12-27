@@ -191,7 +191,7 @@ extension MobileHostAuthorizationTests {
             let expected: String
             switch reason {
             case .off:
-                expected = "This Mac doesn't allow connections from your other Macs. Turn that on first."
+                expected = "Turn on \"Allow connections from my other Macs\" first."
             case .policy:
                 await host.listenOnAFreePort()
                 MobileRemoteControlPolicy.overrideForTesting = true
@@ -251,7 +251,7 @@ extension MobileHostAuthorizationTests {
             #expect(page.snapshot?.keyMessage == nil)
 
             #expect(await source(host, listenerLimit: .milliseconds(50)).actions.startPairing() == .unavailable(
-                "dmux is still starting to listen for other Macs. Try again in a few seconds."
+                "dmux is still getting ready for connections. Try again in a moment."
             ))
             let offer = Task { await actions.startPairing() }
             for _ in 0..<20 { _ = try await host.store.pairings() }

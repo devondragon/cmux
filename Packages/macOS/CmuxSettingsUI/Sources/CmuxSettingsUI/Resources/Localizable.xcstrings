@@ -18388,55 +18388,55 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ was removed from this Mac, but it couldn't be reached. It still lists this Mac as paired."
+            "value": "The pairing was removed on this Mac, but \"%@\" couldn't be reached and still lists this Mac as paired. Remove this Mac there, too."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ wurde von diesem Mac entfernt, war aber nicht erreichbar. Dieser Mac ist dort weiterhin als gekoppelt aufgeführt."
+            "value": "Die Kopplung wurde auf diesem Mac entfernt, aber „%@“ war nicht erreichbar und führt diesen Mac weiterhin als gekoppelt auf. Entfernen Sie diesen Mac auch dort."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ a été supprimé de ce Mac, mais il n’a pas pu être joint. Ce Mac y figure toujours comme associé."
+            "value": "L’association a été supprimée sur ce Mac, mais « %@ » n’a pas pu être joint et liste toujours ce Mac comme associé. Supprimez-y également ce Mac."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Se eliminó %@ de este Mac, pero no se pudo contactar con él. Este Mac sigue apareciendo allí como emparejado."
+            "value": "El emparejamiento se eliminó en este Mac, pero no se pudo contactar con «%@», que sigue mostrando este Mac como emparejado. Elimina este Mac también allí."
           }
         },
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "تمت إزالة %@ من جهاز Mac هذا، لكن تعذّر الوصول إليه. لا يزال يُدرج جهاز Mac هذا كجهاز مقترن."
+            "value": "أُزيل الإقران على جهاز Mac هذا، لكن تعذّر الوصول إلى «%@»، ولا يزال يُدرج جهاز Mac هذا كجهاز مقترن. أزِل جهاز Mac هذا من هناك أيضًا."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ をこの Mac から削除しましたが、相手の Mac に接続できませんでした。相手の Mac では、この Mac が引き続きペアリング済みとして表示されます。"
+            "value": "この Mac ではペアリングを削除しましたが、「%@」に接続できなかったため、そちらではこの Mac が引き続きペアリング済みとして表示されます。そちらでもこの Mac を削除してください。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "이 Mac에서 %@을(를) 제거했지만 해당 Mac에 연결할 수 없었습니다. 해당 Mac의 목록에는 이 Mac이 여전히 페어링된 것으로 표시됩니다."
+            "value": "이 Mac에서 페어링을 제거했지만 “%@”에 연결할 수 없어 그 Mac의 목록에는 이 Mac이 여전히 페어링된 것으로 표시됩니다. 그 Mac에서도 이 Mac을 제거하세요."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "已从这台 Mac 上移除 %@，但无法连接到它。它仍将这台 Mac 列为已配对。"
+            "value": "已在这台 Mac 上移除配对，但无法连接到“%@”，它仍将这台 Mac 列为已配对。请在那台 Mac 上也移除这台 Mac。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "已從這部 Mac 移除 %@，但無法連線到它。它仍將這部 Mac 列為已配對。"
+            "value": "已在這部 Mac 上移除配對，但無法連線到「%@」，它仍將這部 Mac 列為已配對。請在那部 Mac 上也移除這部 Mac。"
           }
         }
       }
