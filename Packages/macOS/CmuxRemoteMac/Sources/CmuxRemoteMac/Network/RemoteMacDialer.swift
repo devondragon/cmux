@@ -11,14 +11,14 @@ import Network
 ///
 /// ```swift
 /// let dialer = RemoteMacDialer(identity: identity, rules: rules, isAllowed: { !policy.isBanned })
-/// let host = try await dialer.pair(at: address, code: code, name: "MacBook Air")
+/// let attempt = try await dialer.startPairing(at: address, code: code, name: "MacBook Air")
+/// guard case let .paired(host) = await attempt.answer.value else { return }
 /// let transport = dialer.transport(to: host)
 /// try await transport.connect()
 /// ```
 public struct RemoteMacDialer: Sendable {
     /// What came back for one message. The connection is still open.
     private struct Reply {
-        let host: RemoteMacID
         let answer: RemoteMacAnswer
         let link: RemoteMacLink
     }
@@ -80,39 +80,49 @@ public struct RemoteMacDialer: Sendable {
         RemoteMacTransport { try await connect(to: host) }
     }
 
-    /// Pairs with the host that shows a code.
+    /// Asks the host that shows a code to pair.
     ///
-    /// The host saves the pairing first. If this throws ``RemoteMacConnectionError/unreachable``,
-    /// the host may list this Mac already. Pairing again with a new code replaces that entry.
+    /// Canceling the task ends the dial. Once the host is about to get the message, it can save the
+    /// pairing at any moment, so from then on the exchange goes on by itself until its time limit.
+    /// See ``RemoteMacPairingAttempt/answer``.
     ///
     /// - Parameters:
     ///   - address: Where the host is.
     ///   - code: The code that the host shows.
     ///   - name: This Mac's name, for the host's list.
-    /// - Returns: The host to save. This doesn't save it.
-    /// - Throws: ``RemoteMacConnectionError``, or `CancellationError` when the task is canceled.
-    public func pair(at address: RemoteMacAddress, code: PairingCode, name: String) async throws -> PairedHost {
+    /// - Returns: The attempt, as soon as the host has proved a key. This doesn't save the host.
+    /// - Throws: ``RemoteMacConnectionError``, or `CancellationError` when the task is canceled. The
+    ///   host then got no message.
+    public func startPairing(
+        at address: RemoteMacAddress, code: PairingCode, name: String
+    ) async throws -> RemoteMacPairingAttempt {
+        let (link, host) = try await reach(address, expecting: nil)
         let laptop = identity.id
-        let reply = try await ask(address, expecting: nil) { host in
-            // The host cleans the name too. Doing it here keeps the message under its size limit.
-            .pair(proof: code.proof(.laptop, host: host, laptop: laptop), name: RemoteMacProfile.cleanedName(name))
-        }
-        await reply.link.connection.close()
-        switch reply.answer {
-        case let .paired(proof, profile):
-            // Without this, anyone who answers at the address would be saved as the host.
-            guard code.accepts(proof, role: .host, host: reply.host, laptop: laptop) else {
-                throw RemoteMacConnectionError.codeNotAccepted
+        // The host cleans the name too. Doing it here keeps the message under its size limit.
+        let purpose = RemoteMacHello.Purpose.pair(
+            proof: code.proof(.laptop, host: host, laptop: laptop), name: RemoteMacProfile.cleanedName(name)
+        )
+        // A task of its own, which the caller's cancellation doesn't reach.
+        let answer = Task { () -> RemoteMacPairingAttempt.Answer in
+            guard let reply = try? await exchange(purpose, over: link) else { return .unknown }
+            await reply.link.connection.close()
+            switch reply.answer {
+            case let .paired(proof, profile):
+                // Without this, anyone who answers at the address would be saved as the host.
+                guard code.accepts(proof, role: .host, host: host, laptop: laptop) else {
+                    return .refused(.codeNotAccepted)
+                }
+                return .paired(PairedHost(id: host, profile: profile, address: address, pairedAt: Date()))
+            case .codeNotAccepted:
+                return .refused(.codeNotAccepted)
+            case .notPaired:
+                // This host's key isn't known yet, so it can't say that.
+                return .refused(.unreachable)
+            case let other:
+                return .refused(refusal(other))
             }
-            return PairedHost(id: reply.host, profile: profile, address: address, pairedAt: Date())
-        case .codeNotAccepted:
-            throw RemoteMacConnectionError.codeNotAccepted
-        case .notPaired:
-            // This host's key isn't known yet, so it can't say that.
-            throw RemoteMacConnectionError.unreachable
-        case let other:
-            throw refusal(other)
         }
+        return RemoteMacPairingAttempt(host: host, answer: answer)
     }
 
     /// Asks a host to remove this Mac.
@@ -124,14 +134,14 @@ public struct RemoteMacDialer: Sendable {
     /// - Throws: ``RemoteMacConnectionError``. The host may then still list this Mac.
     ///   `CancellationError` when the task is canceled.
     public func unpair(from host: PairedHost) async throws {
-        let reply = try await ask(host.address, expecting: host.id) { _ in .unpair }
+        let reply = try await ask(host.address, expecting: host.id, .unpair)
         await reply.link.connection.close()
         guard reply.answer != .unpaired, reply.answer != .notPaired else { return }
         throw refusal(reply.answer)
     }
 
     private func connect(to host: PairedHost) async throws -> RemoteMacLink {
-        let reply = try await ask(host.address, expecting: host.id) { _ in .connect }
+        let reply = try await ask(host.address, expecting: host.id, .connect)
         guard reply.answer == .accepted else {
             await reply.link.connection.close()
             throw refusal(reply.answer)
@@ -152,23 +162,33 @@ public struct RemoteMacDialer: Sendable {
     /// Dials, sends one message and waits for the answer.
     ///
     /// - Parameters:
-    ///   - pinned: The only key to talk to, or nil while pairing.
-    ///   - purpose: Makes the message for the host that answered.
+    ///   - pinned: The only key to talk to.
+    ///   - purpose: What to ask for.
     private func ask(
-        _ address: RemoteMacAddress,
-        expecting pinned: RemoteMacID?,
-        _ purpose: (RemoteMacID) -> RemoteMacHello.Purpose
+        _ address: RemoteMacAddress, expecting pinned: RemoteMacID, _ purpose: RemoteMacHello.Purpose
     ) async throws -> Reply {
+        let (link, _) = try await reach(address, expecting: pinned)
         do {
-            var (link, host) = try await dial(address, expecting: pinned)
-            let limit = close(link.connection, after: Self.answerLimit)
-            defer { limit.cancel() }
+            return try await exchange(purpose, over: link)
+        } catch {
+            try Task.checkCancellation()
+            throw RemoteMacConnectionError.unreachable
+        }
+    }
+
+    /// Dials, and checks that a message may be sent there.
+    ///
+    /// - Parameter pinned: The only key to talk to, or nil while pairing.
+    private func reach(
+        _ address: RemoteMacAddress, expecting pinned: RemoteMacID?
+    ) async throws -> (RemoteMacLink, RemoteMacID) {
+        do {
+            let (link, host) = try await dial(address, expecting: pinned)
             do {
                 guard host != identity.id else { throw RemoteMacConnectionError.thisMac }
                 guard isAllowed() else { throw RemoteMacConnectionError.blockedByPolicy }
-                try await link.send(RemoteMacHello(purpose: purpose(host)))
-                let answer = try await link.read(RemoteMacAnswer.self)
-                return Reply(host: host, answer: answer, link: link)
+                try Task.checkCancellation()
+                return (link, host)
             } catch {
                 await link.connection.close()
                 throw error
@@ -176,6 +196,21 @@ public struct RemoteMacDialer: Sendable {
         } catch {
             try Task.checkCancellation()
             throw error as? RemoteMacConnectionError ?? .unreachable
+        }
+    }
+
+    /// Sends one message and waits for the answer. Closes the connection when that fails.
+    private func exchange(_ purpose: RemoteMacHello.Purpose, over link: RemoteMacLink) async throws -> Reply {
+        var link = link
+        let limit = close(link.connection, after: Self.answerLimit)
+        defer { limit.cancel() }
+        do {
+            try await link.send(RemoteMacHello(purpose: purpose))
+            let answer = try await link.read(RemoteMacAnswer.self)
+            return Reply(answer: answer, link: link)
+        } catch {
+            await link.connection.close()
+            throw error
         }
     }
 

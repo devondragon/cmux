@@ -540,6 +540,140 @@ extension MobileHostAuthorizationTests {
             await tearDown()
         }
 
+        /// With the real dialer. The host has used up the code when the user cancels, and saves the pairing next.
+        @Test(arguments: [true, false])
+        func cancelingBeforeTheHostAnswersIsUndone(hostStays: Bool) async throws {
+            let host = makeHost()
+            await start(host)
+            laptop.notices.beginShowing()
+            await host.pairingGate.hold()
+            let code = try await host.host.startPairing().display
+            let pairing = Task {
+                try await laptop.hosts.pair(address: "studio.local:\(host.preferences.port)", code: code)
+            }
+            await host.pairingGate.waitUntilReached()
+            pairing.cancel()
+            // The laptop waits for the answer. Asking the host to forget it now would be too early.
+            for _ in 0..<200 { _ = try await laptop.store.pairings() }
+            #expect(laptop.hosts.unsettledPairings == 1)
+            #expect(await laptop.resolver.names.count == 1)
+            var saved = host.host.paired().makeAsyncIterator()
+            if hostStays {
+                await host.pairingGate.release()
+                // It did save the pairing.
+                #expect(await saved.next()?.id == laptop.identity.id)
+            } else {
+                await host.host.setAllowsConnections(false)
+                await host.pairingGate.release()
+            }
+            await #expect(throws: CancellationError.self) { try await pairing.value }
+            await laptop.wait { laptop.hosts.unsettledPairings == 0 }
+            #expect(laptop.hosts.entries.isEmpty)
+            #expect(try await laptop.store.pairings().hosts.isEmpty)
+            #expect(try await host.store.pairings().laptops.isEmpty)
+            #expect(laptop.notices.unread.map(\.text) == (hostStays ? [] : [
+                "studio.local was removed from this Mac, but it couldn't be reached. It still lists this Mac as paired.",
+            ]))
+            await tearDown(host)
+        }
+
+        /// However the timing falls, either both Macs list each other in the end or neither does.
+        @Test func cancelingAtAnyMomentLeavesBothMacsAgreeing() async throws {
+            let host = makeHost()
+            await start(host)
+            laptop.notices.beginShowing()
+            for delay in 0..<25 {
+                let code = try await host.host.startPairing().display
+                let pairing = Task {
+                    try await laptop.hosts.pair(address: "studio.local:\(host.preferences.port)", code: code)
+                }
+                // The varied timing is the point. Nothing here waits for a state.
+                try await Task.sleep(for: .milliseconds(delay))
+                pairing.cancel()
+                let isPaired = (try? await pairing.value) != nil
+                await laptop.wait { laptop.hosts.unsettledPairings == 0 }
+                #expect(try await laptop.store.pairings().hosts.isEmpty == !isPaired, "after \(delay) ms")
+                #expect(try await host.store.pairings().laptops.isEmpty == !isPaired, "after \(delay) ms")
+                if isPaired { #expect(try await laptop.hosts.remove(host.identity.id) == .removedOnBoth) }
+            }
+            #expect(laptop.notices.unread.isEmpty)
+            await tearDown(host)
+        }
+
+        /// The connection ends after the message was sent, so the host may have saved this Mac.
+        @Test(arguments: [true, false], [true, false])
+        func aLostAnswerIsUndone(isCanceled: Bool, canUnpair: Bool) async throws {
+            let host = PairedHost(
+                id: MobileHostAuthorizationTests.newMacID(), profile: RemoteMacProfile(name: "Studio", instanceTag: "tag"),
+                address: RemoteMacAddress(host: "studio.local", port: 5000), pairedAt: Date()
+            )
+            let dialer = RemoteMacTestDialer(host: host, answersPairing: false, canUnpair: canUnpair)
+            let laptop = RemoteMacTestLaptop(dialer: dialer)
+            await laptop.hosts.start()
+            laptop.notices.beginShowing()
+            let pairing = Task { try await laptop.hosts.pair(address: "studio.local:5000", code: PairingCode().display) }
+            await dialer.waitForPairing()
+            if isCanceled { pairing.cancel() }
+            await dialer.answerPairing()
+            // The user doesn't wait for the rest.
+            if isCanceled {
+                await #expect(throws: CancellationError.self) { try await pairing.value }
+            } else {
+                await #expect(throws: RemoteMacConnectionError.unreachable) { try await pairing.value }
+            }
+            #expect(laptop.hosts.unsettledPairings == 1)
+            await dialer.waitForUnpairing()
+            await dialer.answerUnpairing()
+            await laptop.wait { laptop.hosts.unsettledPairings == 0 }
+            #expect(await dialer.unpaired == [host.id])
+            #expect(laptop.notices.unread.map(\.text) == (canUnpair ? [] : [
+                "studio.local was removed from this Mac, but it couldn't be reached. It still lists this Mac as paired.",
+            ]))
+            #expect(laptop.hosts.entries.isEmpty)
+            laptop.tearDown()
+            await tearDown()
+        }
+
+        /// The second one could otherwise end a pairing that is made right after the first.
+        @Test func twoRemovalsOfOneHostDoNotOverlap() async throws {
+            let host = makeHost()
+            await start(host)
+            let id = try await laptop.addPairing(with: host)
+            await laptop.resolver.hold()
+            let first = Task { try await laptop.hosts.remove(id) }
+            await laptop.resolver.waitForLookups(1)
+            let second = Task { try await laptop.hosts.remove(id) }
+            #expect(try await second.value == .alreadyRunning)
+            await laptop.resolver.release()
+            #expect(try await first.value == .removedOnBoth)
+            #expect(await laptop.resolver.names.count == 1)
+
+            let code = try await host.host.startPairing()
+            _ = try await laptop.hosts.pair(address: "studio.local:\(host.preferences.port)", code: code.display)
+            await laptop.wait { laptop.entry(id)?.phase == .connected }
+            #expect(try await host.store.pairings().laptops.map(\.id) == [laptop.identity.id])
+            await tearDown(host)
+        }
+
+        /// "It still lists this Mac" would make the user remove the new pairing.
+        @Test func pairingAgainDropsWhatWasSaidAboutTheHost() async throws {
+            let host = makeHost(), other = makeHost(name: "Mini")
+            await start(host, other)
+            let id = try await laptop.addPairing(with: host), otherID = try await laptop.addPairing(with: other)
+            laptop.notices.beginShowing()
+            await host.host.setAllowsConnections(false)
+            await other.host.setAllowsConnections(false)
+            _ = try await laptop.hosts.remove(id)
+            _ = try await laptop.hosts.remove(otherID)
+            #expect(laptop.notices.unread.map(\.subject) == [.host(id), .host(otherID)])
+
+            await host.listenOnAFreePort()
+            let code = try await host.host.startPairing()
+            _ = try await laptop.hosts.pair(address: "studio.local:\(host.preferences.port)", code: code.display)
+            #expect(laptop.notices.unread.map(\.subject) == [.host(otherID)])
+            await tearDown(host, other)
+        }
+
         /// The other direction would leave the host without a pairing that the laptop still has.
         @Test func aFailedSaveKeepsAnOlderPairing() async throws {
             let host = makeHost()

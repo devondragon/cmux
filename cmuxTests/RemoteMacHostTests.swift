@@ -500,7 +500,7 @@ extension MobileHostAuthorizationTests {
                 defaults: defaults, pairingsFile: folder.appendingPathComponent("pairings.json"), keychain: keychain,
                 rules: RemoteMacAddressRules(allowsLoopback: false), clock: ContinuousClock(),
                 registry: MobileHostConnectionRegistry(), catalog: SurfaceCatalog(),
-                notificationCenter: NotificationCenter(),
+                notificationCenter: NotificationCenter(), notices: RemoteMacNotices(alerts: RemoteMacTestAlerts()),
                 isBanned: { false }, allowsConnecting: { true },
                 profile: {
                     asked.turnOn()

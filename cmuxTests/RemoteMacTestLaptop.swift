@@ -30,8 +30,7 @@ final class RemoteMacTestLaptop {
     let catalog = SurfaceCatalog.shared
     private(set) var hosts: RemoteMacHosts!
     private(set) var notices: RemoteMacNotices!
-    /// Every notice that arrived while nothing showed the notices. The user dismisses each at once.
-    let alerts: AsyncStream<RemoteMacNotice>
+    let alerts = RemoteMacTestAlerts()
     private let dialer: (any RemoteMacDialing)?
 
     /// - Parameter dialer: Used in place of the real one.
@@ -41,9 +40,7 @@ final class RemoteMacTestLaptop {
         keychain = RemoteMacTestKeychain(key: key.rawRepresentation, showsPrompt: showsKeychainPrompt)
         store = PairedMacStore(fileURL: folder.appendingPathComponent("pairings.json"))
         self.dialer = dialer
-        let (alerts, alert) = AsyncStream<RemoteMacNotice>.makeStream()
-        self.alerts = alerts
-        notices = RemoteMacNotices { alert.yield($0) }
+        notices = RemoteMacNotices(alerts: alerts)
         hosts = makeHosts()
     }
 

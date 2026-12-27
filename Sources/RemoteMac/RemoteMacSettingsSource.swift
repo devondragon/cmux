@@ -86,8 +86,8 @@ struct RemoteMacSettingsSource {
                     isConnected: $0.phase == .connected, isRemoving: $0.isRemoving
                 )
             },
-            laptopNotices: notices(about: .laptop),
-            hostNotices: notices(about: .host)
+            laptopNotices: notices { if case .laptop = $0 { true } else { false } },
+            hostNotices: notices { if case .host = $0 { true } else { false } }
         )
         guard snapshot.isAllowed, snapshot.managedMessage == nil else { return snapshot }
         if host.keyError != nil { snapshot.keyMessage = keyMessage }
@@ -106,8 +106,8 @@ struct RemoteMacSettingsSource {
         return snapshot
     }
 
-    private func notices(about subject: RemoteMacNotice.Subject) -> [RemoteMacsSettingsSnapshot.Notice] {
-        hosts.notices.unread.filter { $0.subject == subject }.map { .init(id: $0.id, text: $0.text) }
+    private func notices(_ fits: (RemoteMacNotice.Subject) -> Bool) -> [RemoteMacsSettingsSnapshot.Notice] {
+        hosts.notices.unread.filter { fits($0.subject) }.map { .init(id: $0.id, text: $0.text) }
     }
 
     private var managedMessage: String {
@@ -197,7 +197,7 @@ struct RemoteMacSettingsSource {
         do {
             try await host.remove(laptop.id)
         } catch {
-            hosts.notices.add(RemoteMacNotice(about: .laptop, text: RemoteMacsSettingsSnapshot.Laptop(
+            hosts.notices.add(RemoteMacNotice(about: .laptop(laptop.id), text: RemoteMacsSettingsSnapshot.Laptop(
                 id: hex, name: laptop.name, pairedAt: laptop.pairedAt
             ).removalNotSavedMessage))
         }

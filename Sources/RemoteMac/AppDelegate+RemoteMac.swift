@@ -65,12 +65,7 @@ extension AppDelegate {
             registry: .shared,
             catalog: .shared,
             notificationCenter: .default,
-            notices: RemoteMacNotices { notice in
-                await SavedWorkspaceGroupDialogs().show(SavedWorkspaceGroupMessage(
-                    title: String(localized: "settings.section.remoteMacs", defaultValue: "Remote Macs"),
-                    text: notice.text
-                ), in: nil)
-            },
+            notices: RemoteMacNotices(alerts: RemoteMacAlerts()),
             isBanned: { MobileRemoteControlPolicy.isDisabled },
             allowsConnecting: {
                 ManagedRemoteConnectionsPolicy.isEnabled && !MobileRemoteControlPolicy.isDeviceDiscoveryDisabled()

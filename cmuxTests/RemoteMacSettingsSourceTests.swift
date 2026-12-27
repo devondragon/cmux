@@ -87,7 +87,7 @@ extension MobileHostAuthorizationTests {
             #expect(page.snapshot?.laptops.first?.pairedAt == host.host.laptops.first?.pairedAt)
             let client = try await host.connect(identity)
             await host.wait { page.snapshot?.laptops.first?.isConnected == true }
-            #expect(await actions.removeLaptop(identity.id.hex) == nil)
+            await actions.removeLaptop(identity.id.hex)
             #expect(await client.messagesUntilEnd() == 0)
             await host.wait { page.snapshot?.laptops.isEmpty == true }
 
@@ -363,10 +363,7 @@ extension MobileHostAuthorizationTests {
             // The app hears a little later that the page is gone.
             for _ in 0..<50 { _ = try await laptop.store.pairings() }
             await laptop.resolver.release()
-            for await alert in laptop.alerts {
-                #expect(alert.text == row.stillListsThisMacMessage)
-                break
-            }
+            await laptop.wait { laptop.alerts.texts == [row.stillListsThisMacMessage] }
             await removal.value
             await laptop.wait { laptop.notices.unread.isEmpty }
             await tearDown(host, away)

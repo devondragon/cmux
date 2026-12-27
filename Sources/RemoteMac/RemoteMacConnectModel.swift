@@ -89,7 +89,7 @@ final class RemoteMacConnectModel {
             try await hosts.open(workspaceID: workspaceID, on: row.id, focus: true)
             onOpened()
         } catch {
-            openingProblem = RemoteMacNotice(about: .host, text: message(for: error, hostName: row.name))
+            openingProblem = RemoteMacNotice(about: .host(row.id), text: message(for: error, hostName: row.name))
         }
     }
 

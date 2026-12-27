@@ -17,7 +17,7 @@ final class RemoteMacTestHostList: RemoteMacHostList {
 
     var entries: [RemoteMacHosts.Entry]
     var pairingsAreUnreadable = false
-    @ObservationIgnored let notices = RemoteMacNotices { _ in }
+    @ObservationIgnored let notices = RemoteMacNotices(alerts: RemoteMacTestAlerts())
     private(set) var calls: [Call] = []
     /// What pairing throws, or nil to wait until the attempt is canceled.
     @ObservationIgnored var pairingError: (any Error)?

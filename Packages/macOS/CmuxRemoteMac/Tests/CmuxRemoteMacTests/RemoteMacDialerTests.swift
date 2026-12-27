@@ -115,6 +115,55 @@ import Testing
         silent.stop()
     }
 
+    /// The host has used up the code and saves this Mac next, so nobody can stop the pairing any more.
+    @Test func cancelingAfterTheMessageStillGetsTheAnswer() async throws {
+        let host = AdmissionHost()
+        let port = try await host.start()
+        let code = await host.offers.start()
+        let (reached, reach) = AsyncStream<Void>.makeStream()
+        let (released, release) = AsyncStream<Void>.makeStream()
+        await host.afterRedeem.set {
+            reach.yield()
+            for await _ in released { break }
+        }
+        let attempts = AsyncStream<RemoteMacPairingAttempt>.makeStream()
+        let dialer = dialer(SystemResolver())
+        let caller = Task {
+            let attempt = try await dialer.startPairing(at: host.address(at: port), code: code, name: "Air")
+            attempts.continuation.yield(attempt)
+            return await attempt.answer.value
+        }
+        try await FirstValue(stream: reached).next()
+        let attempt = try await FirstValue(stream: attempts.stream).next()
+        #expect(attempt.host == host.identity.id)
+        caller.cancel()
+        release.yield()
+        guard case let .paired(paired) = try await Deadline().run({ await attempt.answer.value }) else {
+            Issue.record("The host's answer was lost")
+            return
+        }
+        #expect(paired.id == host.identity.id)
+        #expect(try await host.store.pairings().laptops.map(\.id) == [laptop.id])
+
+        // Now it can be taken back.
+        try await Deadline().run { try await dialer.unpair(from: paired) }
+        #expect(try await host.store.pairings().laptops.isEmpty)
+        await host.tearDown()
+    }
+
+    @Test func anAttemptSaysWhetherTheHostMayHaveSavedThisMac() async throws {
+        let refusing = try await AnsweringHost { _, _ in .codeNotAccepted }
+        let closing = try await AnsweringHost { _, _ in nil }
+        for (host, expected) in [(refusing, RemoteMacPairingAttempt.Answer.refused(.codeNotAccepted)), (closing, .unknown)] {
+            let dialer = dialer(SystemResolver())
+            let answer = try await Deadline().run {
+                try await dialer.startPairing(at: host.address, code: PairingCode(), name: "Air").answer.value
+            }
+            #expect(answer == expected)
+            host.stop()
+        }
+    }
+
     /// Only the host's own key can say so, and a host that is pairing has not proved one yet.
     @Test func answersThatDoNotFitAreUnreachable() async throws {
         let host = try await AnsweringHost { purpose, _ in

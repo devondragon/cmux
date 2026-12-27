@@ -453,13 +453,12 @@ extension MobileHostAuthorizationTests {
             controller.window?.close()
             #expect(controller.model == nil)
             await laptop.resolver.release()
-            var alerts = laptop.alerts.makeAsyncIterator()
-            #expect(await alerts.next()?.text == unreachable)
+            await laptop.wait { laptop.alerts.texts == [unreachable] }
             await removal.value
             await laptop.wait { laptop.notices.unread.isEmpty }
 
             await controller.show().value
-            laptop.notices.add(RemoteMacNotice(about: .host, text: unreachable))
+            laptop.notices.add(RemoteMacNotice(about: .host(id), text: unreachable))
             #expect(controller.model?.notices.map(\.text) == [unreachable])
             controller.window?.close()
             #expect(laptop.notices.unread.count == 1)
@@ -470,8 +469,8 @@ extension MobileHostAuthorizationTests {
             controller.window?.close()
 
             // With no window again, the next one is an alert. There was none in between.
-            laptop.notices.add(RemoteMacNotice(about: .host, text: "Last"))
-            #expect(await alerts.next()?.text == "Last")
+            laptop.notices.add(RemoteMacNotice(about: .host(id), text: "Last"))
+            await laptop.wait { laptop.alerts.texts == [unreachable, "Last"] }
             await tearDown(away)
         }
 
@@ -499,7 +498,7 @@ extension MobileHostAuthorizationTests {
             // Studio, its two workspaces, Mini and Air.
             #expect(await eventually { table(in: content)?.numberOfRows == 5 })
             let table = try #require(table(in: content))
-            #expect(await eventually { window.firstResponder === table })
+            window.makeFirstResponder(table)
             #expect(model.selection == connected.id)
             // Return must not end a connection.
             try pressReturn(in: window)
@@ -529,6 +528,7 @@ extension MobileHostAuthorizationTests {
             #expect(window.title == "Connect to Remote dmux Host")
             let content = try #require(window.contentView)
             #expect(await eventually { table(in: content)?.numberOfRows == 2 })
+            #expect(await eventually { window.firstResponder is NSTableView })
             // A second request brings the same window forward.
             await controller.show().value
             #expect(controller.window === window)

@@ -29,6 +29,8 @@ final class RemoteMacTestHost {
     let center = NotificationCenter()
     /// What this host says about itself.
     let profile: RemoteMacProfile
+    /// Between using up a code and saving the pairing.
+    let pairingGate = RemoteMacTestGate()
     /// Every request that arrived, with its answer.
     let requests = RemoteMacTestRequests()
     private(set) var host: RemoteMacHost!
@@ -55,6 +57,7 @@ final class RemoteMacTestHost {
         let requests = requests
         let store = store
         let offers = PairingOffers()
+        let pairingGate = pairingGate
         host = RemoteMacHost(
             preferences: preferences,
             store: store,
@@ -74,7 +77,11 @@ final class RemoteMacTestHost {
                     identity: identity, profile: profile, store: store,
                     rules: RemoteMacAddressRules(allowsLoopback: true), clock: ContinuousClock(),
                     isAllowed: isAllowed,
-                    redeem: { await offers.redeem($0, host: $1, laptop: $2) },
+                    redeem: {
+                        let reply = await offers.redeem($0, host: $1, laptop: $2)
+                        await pairingGate.pass()
+                        return reply
+                    },
                     address: address, endpoints: RemoteMacListener.endpoints,
                     serve: { await serve(RemoteMacRecordingTransport($0, requests: requests), $1) }
                 )

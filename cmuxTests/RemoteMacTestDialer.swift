@@ -7,10 +7,10 @@ import CmuxRemoteMac
 @testable import cmux
 #endif
 
-/// A dialer whose host always accepts the code, but only when the test says so. Like a host that has
-/// answered already, it doesn't care that the caller has canceled in the meantime.
+/// A dialer whose host accepts the code, but answers only when the test says so, or loses the connection.
 actor RemoteMacTestDialer: RemoteMacDialing {
     private let host: PairedHost
+    private let answersPairing: Bool
     private let canUnpair: Bool
     /// The hosts that were asked to forget this Mac.
     private(set) var unpaired: [RemoteMacID] = []
@@ -18,8 +18,9 @@ actor RemoteMacTestDialer: RemoteMacDialing {
     private var unpairing: CheckedContinuation<Void, Never>?
     private var observers: [CheckedContinuation<Void, Never>] = []
 
-    init(host: PairedHost, canUnpair: Bool) {
+    init(host: PairedHost, answersPairing: Bool = true, canUnpair: Bool) {
         self.host = host
+        self.answersPairing = answersPairing
         self.canUnpair = canUnpair
     }
 
@@ -27,12 +28,18 @@ actor RemoteMacTestDialer: RemoteMacDialing {
         MemoryByteTransport.pair().laptop
     }
 
-    func pair(at address: RemoteMacAddress, code: PairingCode, name: String) async throws -> PairedHost {
+    func startPairing(
+        at address: RemoteMacAddress, code: PairingCode, name: String
+    ) async throws -> RemoteMacPairingAttempt {
+        RemoteMacPairingAttempt(host: host.id, answer: Task { await answer() })
+    }
+
+    private func answer() async -> RemoteMacPairingAttempt.Answer {
         await withCheckedContinuation {
             pairing = $0
             notify()
         }
-        return host
+        return answersPairing ? .paired(host) : .unknown
     }
 
     func unpair(from host: PairedHost) async throws {
