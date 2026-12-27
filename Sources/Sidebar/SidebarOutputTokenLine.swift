@@ -1,4 +1,6 @@
+import CmuxFoundation
 import CmuxSettings
+import CmuxSettingsUI
 import SwiftUI
 
 // Fork: DMX-17 output tokens at the bottom of the sidebar.
@@ -14,15 +16,24 @@ struct SidebarOutputTokenLine: View {
     private var workspacePresentationMode = WorkspacePresentationModeSettings.defaultMode.rawValue
 
     var body: some View {
-        if showsOutputTokens,
-           SidebarFooterPresentationPolicy.isVisible(
-               .outputTokens,
-               presentationMode: WorkspacePresentationModeSettings.mode(for: workspacePresentationMode)
-           ),
-           let totals = store?.totalsByWindowID[windowId],
-           totals.counts.output > 0 {
+        if let totals = store?.totalsByWindowID[windowId],
+           Self.isVisible(
+               setting: showsOutputTokens,
+               presentationMode: WorkspacePresentationModeSettings.mode(for: workspacePresentationMode),
+               output: totals.counts.output
+           ) {
             line(for: totals)
         }
+    }
+
+    /// Hidden when the setting is off, in minimal mode, and before the first tokens.
+    static func isVisible(
+        setting: Bool,
+        presentationMode: WorkspacePresentationModeSettings.Mode,
+        output: Int
+    ) -> Bool {
+        setting && output > 0
+            && SidebarFooterPresentationPolicy.isVisible(.outputTokens, presentationMode: presentationMode)
     }
 
     private func line(for totals: SidebarOutputTokenTotals) -> some View {

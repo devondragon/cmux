@@ -2830,7 +2830,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         agentChatTranscriptService.start()
         SidebarAgentUsageCoordinator(
             tokenStore: sidebarOutputTokenStore, // Fork: DMX-17
-            windowLookup: { [weak self] id in self?.tabManagerFor(tabId: id).flatMap { self?.windowId(for: $0) } }
+            windowLookup: { [weak self] in self?.windowId(showingAgentIn: $0, surfaceId: $1) }
         ) { [weak self] id in self?.tabManagerFor(tabId: id)?.workspacesById[id]?.sidebarMetadata }.start()
         installMobileHostSettingsObserver()
         installManagedPolicyEnforcement()

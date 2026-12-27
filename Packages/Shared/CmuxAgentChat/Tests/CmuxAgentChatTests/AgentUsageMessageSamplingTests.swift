@@ -115,4 +115,16 @@ struct AgentUsageMessageSamplingTests {
             #expect(sample.messages.map(\.id) == ["sub"])
         }
     }
+
+    @Test func absurdCountsAreCappedInsteadOfOverflowing() {
+        var accumulator = AgentUsageTranscriptAccumulator(source: .claude)
+        var ledger = AgentTokenLedger()
+        let window = UUID()
+        ledger.openWindow(window, at: .distantPast)
+        for id in ["a", "b"] {
+            accumulator.ingest(line: Fixture.claudeAssistant(id: id, input: .max, cacheRead: .max, output: .max, timestamp: "2026-12-27T10:00:00.000Z"))
+        }
+        ledger.record(accumulator.drainMessages(), windowID: window)
+        #expect((ledger.totals(windowID: window)?.output ?? 0) > 0)
+    }
 }

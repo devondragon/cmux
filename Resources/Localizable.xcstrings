@@ -610796,7 +610796,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tokens Claude depuis l’ouverture de cette fenêtre\nEntrée: %1$@\nÉcriture du cache: %2$@\nLecture du cache: %3$@\nSortie: %4$@"
+            "value": "Tokens Claude depuis l’ouverture de cette fenêtre\nEntrée : %1$@\nÉcriture du cache : %2$@\nLecture du cache : %3$@\nSortie : %4$@"
           }
         },
         "ja": {

@@ -253,10 +253,13 @@ public struct AgentUsageTranscriptAccumulator: Sendable {
         return trimmed
     }
 
+    private static let maximumCount = 1 << 40
+
     private static func int(_ value: Any?) -> Int {
         switch value {
-        case let number as NSNumber: return max(0, number.intValue)
-        case let string as String: return max(0, Int(string) ?? 0)
+        // Fork: DMX-17 caps the value so a malformed line cannot overflow a sum.
+        case let number as NSNumber: return min(max(0, number.intValue), maximumCount)
+        case let string as String: return min(max(0, Int(string) ?? 0), maximumCount)
         default: return 0
         }
     }

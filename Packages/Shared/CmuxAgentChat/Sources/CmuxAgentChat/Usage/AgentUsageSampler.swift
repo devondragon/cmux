@@ -93,9 +93,10 @@ public actor AgentUsageSampler {
 
     // Fork: DMX-17 also returns the messages read.
     /// Reads any new transcript content and returns the current usage with
-    /// the messages that were read. Each message is handed out once, so a
+    /// the messages that were read. Each transcript line is read once, so a
     /// caller that counts tokens must not mix this with
-    /// ``sample(transcriptPath:source:)`` for the same transcript.
+    /// ``sample(transcriptPath:source:)`` for the same transcript. A message
+    /// can be returned again (see ``AgentUsageSample/messages``).
     ///
     /// - Parameters:
     ///   - transcriptPath: Absolute path of the agent transcript JSONL.

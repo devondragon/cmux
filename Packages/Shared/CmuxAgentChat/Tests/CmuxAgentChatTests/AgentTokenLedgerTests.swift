@@ -96,4 +96,31 @@ struct AgentTokenLedgerTests {
         ledger.closeWindow(windowB)
         #expect(ledger.trackedMessageCount == 0)
     }
+
+    @Test func aCorrectedMessageReplacesItsCounts() {
+        var ledger = ledger()
+        ledger.record([message("m", at: 1, output: 5, input: 1)], windowID: windowA)
+        ledger.record([message("m", at: 1, output: 5, input: 30)], windowID: windowA)
+        #expect(ledger.totals(windowID: windowA) == AgentUsageTokenCounts(uncachedInput: 30, output: 5))
+    }
+
+    @Test func anUnreadMessageFromBeforeAMoveStaysWithThePreviousWindow() {
+        var ledger = ledger(b: 100)
+        ledger.record(
+            [message("before", at: 50, output: 7), message("after", at: 150, output: 2), message("old", at: -1, output: 9)],
+            windowID: windowB,
+            previousWindowID: windowA
+        )
+        #expect(ledger.totals(windowID: windowA)?.output == 7)
+        #expect(ledger.totals(windowID: windowB)?.output == 2)
+    }
+
+    @Test func aLongHistoryIsRecordedQuickly() {
+        var ledger = ledger()
+        let messages = (0..<50_000).map { message("m\($0)", at: 1, output: 1) }
+        let elapsed = ContinuousClock().measure { ledger.record(messages, windowID: windowA) }
+        #expect(ledger.totals(windowID: windowA)?.output == 50_000)
+        // Copying the recent ids for every message takes minutes here.
+        #expect(elapsed < .seconds(5))
+    }
 }

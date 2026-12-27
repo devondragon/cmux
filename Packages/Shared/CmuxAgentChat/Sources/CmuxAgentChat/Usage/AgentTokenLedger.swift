@@ -73,22 +73,34 @@ public struct AgentTokenLedger: Sendable {
     ///   - messages: The messages, in any order, repeats allowed.
     ///   - windowID: The window whose agent wrote them. It may have closed
     ///     already; its messages are then remembered but not counted.
-    public mutating func record(_ messages: [AgentUsageMessage], windowID: UUID) {
+    ///   - previousWindowID: The window the agent was in before it moved to
+    ///     `windowID`, if any. It gets messages from before `windowID` opened.
+    public mutating func record(
+        _ messages: [AgentUsageMessage],
+        windowID: UUID,
+        previousWindowID: UUID? = nil
+    ) {
+        let openedAt = windows[windowID]?.openedAt ?? windows.values.map(\.openedAt).min()
+        let previous = previousWindowID.flatMap { id in windows[id].map { (id: id, openedAt: $0.openedAt) } }
         for message in messages {
             if let entry = entries[message.id] {
                 // An older copy of an unfinished message has fewer output
                 // tokens; it must not undo the final count.
-                guard message.counts.output > entry.counts.output else { continue }
+                guard message.counts.output >= entry.counts.output, message.counts != entry.counts else { continue }
                 entries[message.id]?.counts = message.counts
                 entries[message.id]?.timestamp = message.timestamp
                 add(message, replacing: entry.counts, to: entry.windowID)
             } else {
-                guard let openedAt = windows[windowID]?.openedAt ?? windows.values.map(\.openedAt).min(),
-                      message.timestamp >= openedAt else { continue }
-                entries[message.id] = Entry(
-                    windowID: windowID, timestamp: message.timestamp, counts: message.counts
-                )
-                add(message, replacing: .zero, to: windowID)
+                let owner: UUID
+                if let openedAt, message.timestamp >= openedAt {
+                    owner = windowID
+                } else if let previous, message.timestamp >= previous.openedAt {
+                    owner = previous.id
+                } else {
+                    continue
+                }
+                entries[message.id] = Entry(windowID: owner, timestamp: message.timestamp, counts: message.counts)
+                add(message, replacing: .zero, to: owner)
             }
         }
     }
@@ -98,15 +110,16 @@ public struct AgentTokenLedger: Sendable {
         replacing previous: AgentUsageTokenCounts,
         to windowID: UUID
     ) {
-        guard var window = windows[windowID] else { return }
-        window.totals = window.totals + message.counts - previous
-        window.recentIDs.insert(message.id)
-        windows[windowID] = window
+        // Changed in place: a local copy would copy every recent id each time.
+        guard let totals = windows[windowID]?.totals else { return }
+        windows[windowID]?.totals = totals - previous + message.counts
+        windows[windowID]?.recentIDs.insert(message.id)
     }
 
-    /// The tokens counted for a window, or `nil` when it is not open.
+    /// The tokens counted for a window.
     ///
     /// - Parameter windowID: The window.
+    /// - Returns: The counts, or `nil` when the window is not open.
     public func totals(windowID: UUID) -> AgentUsageTokenCounts? {
         windows[windowID]?.totals
     }

@@ -10,6 +10,15 @@ import Testing
 @MainActor
 @Suite("SidebarOutputTokens")
 struct SidebarOutputTokenTests {
+    private struct UnlimitedLog: SidebarLogEntryLimitProviding {
+        let configuredMaxSidebarLogEntries: Int? = nil
+    }
+
+    @MainActor
+    private final class WallClock {
+        var now = Fixture.openedAt
+    }
+
     /// Transcript files, a store with two open windows and a coordinator
     /// whose workspaces can be moved between them.
     @MainActor
@@ -20,6 +29,8 @@ struct SidebarOutputTokenTests {
         let windowA = UUID()
         let windowB = UUID()
         let workspace = UUID()
+        let metadata = WorkspaceSidebarMetadataModel(limitProvider: UnlimitedLog())
+        let clock = WallClock()
         var windowByWorkspace: [UUID: UUID] = [:]
         private(set) var coordinator: SidebarAgentUsageCoordinator!
         private var eventSeconds: TimeInterval = 0
@@ -32,15 +43,15 @@ struct SidebarOutputTokenTests {
             defaults.set(!rows, forKey: SidebarCatalogSection().hideAllDetails.userDefaultsKey)
             if let tokens { defaults.set(tokens, forKey: SidebarCatalogSection().showOutputTokens.userDefaultsKey) }
             self.defaults = defaults
-            store = SidebarOutputTokenStore(now: { Self.openedAt })
+            store = SidebarOutputTokenStore(now: { [clock] in clock.now })
             store.setOpenWindows([windowA, windowB])
             windowByWorkspace[workspace] = windowA
             coordinator = SidebarAgentUsageCoordinator(
                 defaults: defaults,
                 coalesceInterval: .zero,
                 tokenStore: store,
-                windowLookup: { [unowned self] in windowByWorkspace[$0] }
-            ) { _ in nil }
+                windowLookup: { [unowned self] workspace, _ in windowByWorkspace[workspace] }
+            ) { [metadata] _ in metadata }
         }
 
         deinit { try? FileManager.default.removeItem(at: directory) }
@@ -128,15 +139,51 @@ struct SidebarOutputTokenTests {
         let fixture = try Fixture(rows: true)
         try fixture.write("a", output: 100, to: "A")
         fixture.send(.preToolUse, session: "A")
-        // SessionStart cancels the pending read and restarts the session.
+        await yield { fixture.coordinator.isReading(sessionID: "A") }
+        try #require(fixture.coordinator.isReading(sessionID: "A"))
+
+        // SessionStart cancels the read in progress, and no other read sees its message.
         fixture.send(.sessionStart, session: "A")
+        await fixture.coordinator.waitUntilIdle()
+        await yield { fixture.output(fixture.windowA) == 100 }
+        #expect(fixture.output(fixture.windowA) == 100)
+    }
+
+    @Test func aSessionThatEndsBeforeItsFirstReadIsCountedAndCanResume() async throws {
+        let fixture = try Fixture()
+        try fixture.write("a", output: 100, to: "A")
+        fixture.send(.preToolUse, session: "A")
         fixture.send(.sessionEnd, session: "A")
         await fixture.coordinator.waitUntilIdle()
         #expect(fixture.output(fixture.windowA) == 100)
 
+        try fixture.write("b", output: 5, to: "A")
         fixture.send(.sessionStart, session: "A")
         await fixture.coordinator.waitUntilIdle()
-        #expect(fixture.output(fixture.windowA) == 100, "resuming the transcript reads it again")
+        #expect(fixture.output(fixture.windowA) == 105, "the whole transcript is read again, and only the new message counts")
+    }
+
+    @Test func aMessageUnreadBeforeAMoveToANewWindowStaysWithTheOldWindow() async throws {
+        let fixture = try Fixture()
+        try fixture.write("a", output: 1, to: "A", at: 1)
+        fixture.send(.preToolUse, session: "A")
+        await fixture.coordinator.waitUntilIdle()
+        try fixture.write("b", output: 100, to: "A", at: 5)
+
+        let windowC = UUID()
+        fixture.clock.now = Fixture.openedAt.addingTimeInterval(10)
+        fixture.store.setOpenWindows([fixture.windowA, fixture.windowB, windowC])
+        fixture.windowByWorkspace[fixture.workspace] = windowC
+        try fixture.write("c", output: 30, to: "A", at: 20)
+        fixture.send(.postToolUse, session: "A")
+        await fixture.coordinator.waitUntilIdle()
+        #expect(fixture.output(fixture.windowA) == 101)
+        #expect(fixture.output(windowC) == 30)
+    }
+
+    /// Lets other main-actor work run until `condition` holds, within a bound.
+    private func yield(until condition: () -> Bool) async {
+        for _ in 0..<10_000 where !condition() { await Task.yield() }
     }
 
     // MARK: Setting
@@ -162,6 +209,35 @@ struct SidebarOutputTokenTests {
         #expect(fixture.coordinator.scheduledFlushCount == scheduled)
     }
 
+    @Test func turningTheSettingOnShowsWhatRowUsageAlreadyRead() async throws {
+        let fixture = try Fixture(rows: true, tokens: false)
+        try fixture.write("a", output: 100, to: "A")
+        fixture.send(.preToolUse, session: "A")
+        await fixture.coordinator.waitUntilIdle()
+
+        fixture.defaults.set(true, forKey: SidebarCatalogSection().showOutputTokens.userDefaultsKey)
+        fixture.coordinator.settingsDidChange()
+        await fixture.coordinator.waitUntilIdle()
+        #expect(fixture.output(fixture.windowA) == 100)
+    }
+
+    @Test func hidingTheRowsClearsThemAndKeepsCounting() async throws {
+        let fixture = try Fixture(rows: true)
+        try fixture.write("a", output: 100, to: "A")
+        fixture.send(.preToolUse, session: "A")
+        await fixture.coordinator.waitUntilIdle()
+        #expect(!fixture.metadata.agentUsageByStatusKey.isEmpty)
+
+        fixture.defaults.set(true, forKey: SidebarCatalogSection().hideAllDetails.userDefaultsKey)
+        fixture.coordinator.settingsDidChange()
+        #expect(fixture.metadata.agentUsageByStatusKey.isEmpty)
+        try fixture.write("b", output: 5, to: "A")
+        fixture.send(.postToolUse, session: "A")
+        await fixture.coordinator.waitUntilIdle()
+        #expect(fixture.output(fixture.windowA) == 105)
+        #expect(fixture.metadata.agentUsageByStatusKey.isEmpty)
+    }
+
     @Test func hiddenRowsDoNotReadCodexForTheTotal() async throws {
         let fixture = try Fixture()
         fixture.send(.preToolUse, session: "C", source: "codex")
@@ -169,53 +245,76 @@ struct SidebarOutputTokenTests {
         #expect(fixture.coordinator.scheduledFlushCount == 0)
     }
 
-    @Test func theSettingIsOnByDefault() {
-        #expect(SidebarCatalogSection().showOutputTokens.defaultValue)
-        #expect(SidebarFooterPresentationPolicy.isVisible(.outputTokens, presentationMode: .standard))
-        #expect(!SidebarFooterPresentationPolicy.isVisible(.outputTokens, presentationMode: .minimal))
+    @Test func theLineShowsByDefaultOnceTokensArriveOutsideMinimalMode() {
+        let setting = SidebarCatalogSection().showOutputTokens.defaultValue
+        #expect(SidebarOutputTokenLine.isVisible(setting: setting, presentationMode: .standard, output: 1))
+        #expect(!SidebarOutputTokenLine.isVisible(setting: setting, presentationMode: .standard, output: 0))
+        #expect(!SidebarOutputTokenLine.isVisible(setting: setting, presentationMode: .minimal, output: 1))
+        #expect(!SidebarOutputTokenLine.isVisible(setting: false, presentationMode: .standard, output: 1))
     }
 
     // MARK: Store
 
-    @Test func theRateFallsToZeroAndThenNothingIsScheduled() throws {
-        var now = Fixture.openedAt
-        let store = SidebarOutputTokenStore(now: { now })
+    @Test func theRateFallsToZeroOnItsOwnAndThenNothingIsScheduled() async throws {
+        let wall = WallClock()
+        let clock = SidebarTestManualClock()
+        let store = SidebarOutputTokenStore(now: { wall.now }, clock: clock)
         let window = UUID()
         store.setOpenWindows([window])
         #expect(!store.isRefreshScheduled)
 
         store.record(
-            [AgentUsageMessage(id: "m", timestamp: now, counts: AgentUsageTokenCounts(output: 5000))],
+            [AgentUsageMessage(id: "m", timestamp: wall.now, counts: AgentUsageTokenCounts(output: 5000))],
             windowID: window
         )
         let totals = try #require(store.totalsByWindowID[window])
         #expect(totals.outputPerMinute == 1000)
         #expect(store.isRefreshScheduled)
 
-        now = now.addingTimeInterval(AgentTokenLedger.rateInterval)
-        store.refresh()
+        await clock.waitUntilSleeping(for: .seconds(AgentTokenLedger.rateInterval))
+        wall.now += AgentTokenLedger.rateInterval
+        clock.advance(by: .seconds(AgentTokenLedger.rateInterval))
+        await yield { !store.isRefreshScheduled }
         #expect(totals.outputPerMinute == 0)
         #expect(totals.counts.output == 5000)
         #expect(!store.isRefreshScheduled)
     }
 
-    @Test func appWindowsAreCountedFromOpeningToClosing() async throws {
-        await AppContextSerialGate.withExclusiveAppContext {
-            let appDelegate = AppDelegate()
-            let manager = TabManager()
-            let workspace = manager.addWorkspace(select: true)
-            let windowId = appDelegate.registerMainWindowContextForTesting(tabManager: manager)
-            #expect(appDelegate.sidebarOutputTokenStore.totalsByWindowID.keys.contains(windowId))
-            #expect(appDelegate.tabManagerFor(tabId: workspace.id).flatMap { appDelegate.windowId(for: $0) } == windowId)
+    @Test(.exclusiveAppContext)
+    func appWindowsAreCountedFromOpeningToClosing() {
+        let appDelegate = AppDelegate()
+        let manager = TabManager()
+        let windowId = appDelegate.registerMainWindowContextForTesting(tabManager: manager)
+        #expect(appDelegate.sidebarOutputTokenStore.totalsByWindowID.keys.contains(windowId))
 
-            // The test helper leaves the window recoverable, so it still counts.
-            appDelegate.unregisterMainWindowContextForTesting(windowId: windowId)
-            #expect(appDelegate.sidebarOutputTokenStore.totalsByWindowID.keys.contains(windowId))
-            appDelegate.forgetRecoverableMainWindowRoute(windowId: windowId)
-            appDelegate.notifyMainWindowContextsDidChange()
-            #expect(appDelegate.sidebarOutputTokenStore.totalsByWindowID.isEmpty)
-            manager.closeWorkspace(workspace)
+        // The test helper leaves the window recoverable, so it still counts.
+        appDelegate.unregisterMainWindowContextForTesting(windowId: windowId)
+        #expect(appDelegate.sidebarOutputTokenStore.totalsByWindowID.keys.contains(windowId))
+        appDelegate.forgetRecoverableMainWindowRoute(windowId: windowId)
+        appDelegate.notifyMainWindowContextsDidChange()
+        #expect(appDelegate.sidebarOutputTokenStore.totalsByWindowID.isEmpty)
+    }
+
+    @Test(.exclusiveAppContext)
+    func anAgentBelongsToTheWindowShowingItsPane() throws {
+        let appDelegate = AppDelegate()
+        let (managerA, managerB) = (TabManager(), TabManager())
+        let workspaceA = managerA.addWorkspace(select: true)
+        let workspaceB = managerB.addWorkspace(select: true)
+        let windowA = appDelegate.registerMainWindowContextForTesting(tabManager: managerA)
+        let windowB = appDelegate.registerMainWindowContextForTesting(tabManager: managerB)
+        defer {
+            for windowId in [windowA, windowB] {
+                appDelegate.unregisterMainWindowContextForTesting(windowId: windowId)
+                appDelegate.forgetRecoverableMainWindowRoute(windowId: windowId)
+            }
         }
+        let paneB = try #require(workspaceB.focusedPanelId)
+
+        #expect(appDelegate.windowId(showingAgentIn: workspaceA.id, surfaceId: nil) == windowA)
+        #expect(appDelegate.windowId(showingAgentIn: workspaceA.id, surfaceId: paneB) == windowB, "the event names the workspace the pane left")
+        #expect(appDelegate.windowId(showingAgentIn: windowB, surfaceId: nil) == windowB, "an agent in the window's Dock")
+        #expect(appDelegate.windowId(showingAgentIn: UUID(), surfaceId: UUID()) == nil)
     }
 
     // MARK: Text

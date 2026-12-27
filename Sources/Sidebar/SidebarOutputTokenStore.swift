@@ -60,9 +60,10 @@ final class SidebarOutputTokenStore {
     /// - Parameters:
     ///   - messages: The messages, repeats allowed.
     ///   - windowID: The window whose agent wrote them.
-    func record(_ messages: [AgentUsageMessage], windowID: UUID) {
+    ///   - previousWindowID: The window the agent was in before, if it moved.
+    func record(_ messages: [AgentUsageMessage], windowID: UUID, previousWindowID: UUID? = nil) {
         guard !messages.isEmpty else { return }
-        ledger.record(messages, windowID: windowID)
+        ledger.record(messages, windowID: windowID, previousWindowID: previousWindowID)
         refresh()
     }
 

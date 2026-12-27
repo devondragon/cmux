@@ -9,7 +9,7 @@ import Foundation
 ///
 /// Every accepted Claude Code / Codex hook event updates a lightweight
 /// per-session record (workspace, transcript path, last activity); no I/O.
-/// While the setting is on, the event also schedules a coalesced sample of
+/// While row usage or output tokens are on, the event also schedules a coalesced sample of
 /// that session's transcript through the ``AgentUsageSampler`` actor, which
 /// reads only new bytes off the main actor.
 ///
@@ -23,17 +23,19 @@ import Foundation
 ///
 /// **Setting changes** are observed directly: turning the setting (or its
 /// prerequisites, "Hide All Details" off and metadata shown) on samples every
-/// known session immediately; turning it off cancels pending samples,
-/// clears shown usage, and drops the sampler's cursors. There is no polling.
+/// known session immediately; turning it off clears shown usage. When output
+/// tokens are off too, that also cancels pending samples and drops the
+/// sampler's cursors. There is no polling.
 ///
 /// **Output tokens** (Fork: DMX-17). `sidebar.showOutputTokens` is a second
 /// reason to sample Claude sessions, with or without the rows. Every read's
 /// messages go to the ``SidebarOutputTokenStore``, even when the row's own
-/// update is discarded, because the sampler hands out each message once.
+/// update is discarded, because the sampler reads each line only once.
 @MainActor
 final class SidebarAgentUsageCoordinator {
     typealias MetadataLookup = @MainActor (UUID) -> WorkspaceSidebarMetadataModel?
-    typealias WindowLookup = @MainActor (UUID) -> UUID? // Fork: DMX-17
+    /// Fork: DMX-17. Takes a workspace id and, when known, the agent's pane id.
+    typealias WindowLookup = @MainActor (UUID, UUID?) -> UUID?
 
     private struct SessionRecord {
         let source: AgentUsageSource
@@ -41,6 +43,8 @@ final class SidebarAgentUsageCoordinator {
         /// Fork: DMX-17. The window the workspace was last found in; kept
         /// after the workspace closes.
         var windowID: UUID?
+        /// Fork: DMX-17. The window before that, when the workspace moved.
+        var previousWindowID: UUID?
         var transcriptPath: String?
         var lastEventAt: Date
         /// Bumped on `SessionStart`, so a sample started for the previous
@@ -56,6 +60,8 @@ final class SidebarAgentUsageCoordinator {
 
     /// Records kept for idle sessions; the least recently active is dropped.
     static let maxTrackedSessions = 64
+    /// Fork: DMX-17. Most reads of a transcript when its session ends.
+    private static let maxLastReads = 8
 
     /// The sidebar settings keys ``isEnabled`` reads, built once.
     private static let sidebarSection = SidebarCatalogSection()
@@ -101,7 +107,7 @@ final class SidebarAgentUsageCoordinator {
     ///   - clock: Clock driving the coalescing delay (tests inject their own).
     ///   - tokenStore: Receives the messages of every read, or `nil` to
     ///     show row usage only.
-    ///   - windowLookup: Resolves a workspace id to the window showing it.
+    ///   - windowLookup: Resolves an agent's workspace and pane to a window.
     ///   - metadataLookup: Resolves a workspace id to its sidebar metadata.
     init(
         sampler: AgentUsageSampler = AgentUsageSampler(),
@@ -109,7 +115,7 @@ final class SidebarAgentUsageCoordinator {
         coalesceInterval: Duration = .milliseconds(750),
         clock: any Clock<Duration> = ContinuousClock(),
         tokenStore: SidebarOutputTokenStore? = nil,
-        windowLookup: @escaping WindowLookup = { _ in nil },
+        windowLookup: @escaping WindowLookup = { _, _ in nil },
         metadataLookup: @escaping MetadataLookup
     ) {
         self.sampler = sampler
@@ -232,7 +238,11 @@ final class SidebarAgentUsageCoordinator {
         }
         let previousWorkspaceID = record.workspaceID
         record.workspaceID = workspaceID
-        record.windowID = windowLookup(workspaceID) ?? record.windowID // Fork: DMX-17
+        // Fork: DMX-17.
+        if let windowID = windowLookup(workspaceID, event.surfaceId.flatMap(UUID.init(uuidString:))), windowID != record.windowID {
+            record.previousWindowID = record.windowID
+            record.windowID = windowID
+        }
         record.lastEventAt = max(record.lastEventAt, event.receivedAt)
         if let newTranscriptPath {
             record.transcriptPath = newTranscriptPath
@@ -260,8 +270,10 @@ final class SidebarAgentUsageCoordinator {
             let countsLastMessage = tokenStore != nil && record.source == .claude && shouldSample(.claude)
             resetTask = Task { [sampler] in
                 await previous?.value
-                if countsLastMessage {
+                // One read is bounded, so a very large rest takes several.
+                for _ in 0..<(countsLastMessage ? Self.maxLastReads : 0) {
                     let last = await sampler.sampleUsage(transcriptPath: path, source: record.source)
+                    guard !last.messages.isEmpty else { break }
                     self.recordTokens(last, for: record)
                 }
                 await sampler.forget(transcriptPath: path)
@@ -277,8 +289,8 @@ final class SidebarAgentUsageCoordinator {
     // Fork: DMX-17.
     private func recordTokens(_ sample: AgentUsageSample, for record: SessionRecord) {
         guard !sample.messages.isEmpty, record.source == .claude,
-              let windowID = record.windowID ?? windowLookup(record.workspaceID) else { return }
-        tokenStore?.record(sample.messages, windowID: windowID)
+              let windowID = record.windowID ?? windowLookup(record.workspaceID, nil) else { return }
+        tokenStore?.record(sample.messages, windowID: windowID, previousWindowID: record.previousWindowID)
     }
 
     private func cancelPending(sessionID: String) {
@@ -384,6 +396,9 @@ final class SidebarAgentUsageCoordinator {
             await sampler.reset()
         }
     }
+
+    /// Fork: DMX-17. Whether a session's transcript is being read (tests).
+    func isReading(sessionID: String) -> Bool { readingSessionIDs.contains(sessionID) }
 
     /// Waits until no sample is scheduled or running (tests use this to
     /// observe the result of a coalesced sample deterministically).
