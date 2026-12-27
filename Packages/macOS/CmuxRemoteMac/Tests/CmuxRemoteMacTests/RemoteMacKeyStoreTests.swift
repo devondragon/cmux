@@ -43,6 +43,20 @@ import CmuxRemoteMac
         #expect(id == RemoteMacIdentity(privateKey: key).id)
     }
 
+    @Test func aKeyThatCantBeSavedIsNotUsed() async throws {
+        let keychain = FakeKeychain()
+        keychain.addFailure = locked
+        let store = RemoteMacKeyStore(keychain: keychain)
+        await #expect(throws: locked) { try await store.identity() }
+        #expect(keychain.stored == nil)
+
+        keychain.addFailure = nil
+        let id = try await store.identity().id
+        #expect(keychain.adds == 2)
+        let saved = try P256.Signing.PrivateKey(rawRepresentation: #require(keychain.stored))
+        #expect(RemoteMacIdentity(privateKey: saved).id == id)
+    }
+
     @Test func damagedKeyIsReportedNotReplaced() async {
         let damaged = Data([1, 2, 3, 4, 5])
         let keychain = FakeKeychain(stored: damaged)

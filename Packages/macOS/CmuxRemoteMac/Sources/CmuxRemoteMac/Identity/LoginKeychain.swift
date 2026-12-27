@@ -1,10 +1,12 @@
 public import Foundation
 import Security
 
-/// The key item in the user's login keychain.
+/// The key item in the user's file-based keychain, normally the login keychain.
 ///
-/// This is the file-based keychain, because the newer data-protection keychain needs
-/// an entitlement that dmux is signed without. The item does not sync through iCloud.
+/// The newer data-protection keychain needs an entitlement that dmux is signed without.
+/// No keychain is named in the queries, so reads search the user's keychain search list
+/// and adds go to the default keychain. Both are normally the login keychain. The item
+/// does not sync through iCloud.
 ///
 /// ```swift
 /// let keychain = LoginKeychain(service: "\(bundleIdentifier).remote-mac-key", account: "v1")
@@ -25,7 +27,8 @@ public struct LoginKeychain: RemoteMacKeychain {
 
     /// Reads the saved key.
     ///
-    /// - Returns: The saved bytes, or nil when there is no item.
+    /// - Returns: The saved bytes, or nil when macOS reports no item. It can report that
+    ///   for a keychain file it can't read, too.
     /// - Throws: ``RemoteMacKeyError/unavailable(_:)`` when the keychain is locked or
     ///   refuses access, or ``RemoteMacKeyError/damaged`` when the item has no bytes.
     public func read() throws -> Data? {

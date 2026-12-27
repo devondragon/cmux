@@ -1,7 +1,5 @@
 import CmuxRemoteMac
-import CryptoKit
 import Foundation
-import Security
 
 /// A keychain item held in memory, so no test reads or writes the user's keychain.
 final class FakeKeychain: RemoteMacKeychain {
@@ -12,6 +10,7 @@ final class FakeKeychain: RemoteMacKeychain {
     /// What another process saves between this process's `read` and `add`.
     nonisolated(unsafe) var savedByAnotherProcess: Data?
     nonisolated(unsafe) var refusesAsDuplicate = false
+    nonisolated(unsafe) var addFailure: RemoteMacKeyError?
     nonisolated(unsafe) private(set) var reads = 0
     nonisolated(unsafe) private(set) var adds = 0
 
@@ -27,6 +26,7 @@ final class FakeKeychain: RemoteMacKeychain {
 
     func add(_ key: Data) throws {
         adds += 1
+        if let addFailure { throw addFailure }
         if let savedByAnotherProcess { stored = savedByAnotherProcess }
         if refusesAsDuplicate || stored != nil { throw RemoteMacKeyError.duplicate }
         stored = key

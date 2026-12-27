@@ -7,9 +7,10 @@ public import Foundation
 public protocol RemoteMacKeychain: Sendable {
     /// Reads the saved key.
     ///
-    /// - Returns: The saved bytes, or nil only when the keychain says there is no item.
-    /// - Throws: ``RemoteMacKeyError`` for every other failure, so that a locked
-    ///   keychain is never taken for a missing key.
+    /// - Returns: The saved bytes, or nil when the keychain says there is no item. An
+    ///   unreadable keychain file can look the same way.
+    /// - Throws: ``RemoteMacKeyError`` for every failure the keychain reports, such as
+    ///   being locked, so that a reported failure is not taken for a missing key.
     func read() throws -> Data?
 
     /// Saves a key without replacing one that is already there.

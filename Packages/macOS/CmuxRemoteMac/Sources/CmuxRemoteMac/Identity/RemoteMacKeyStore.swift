@@ -21,6 +21,10 @@ public actor RemoteMacKeyStore {
     /// The keychain is read until the first success. A failure is not remembered, so
     /// a later call tries again.
     ///
+    /// The call can wait for as long as macOS shows a keychain prompt, and it holds the
+    /// store until the prompt is answered. A caller must not treat a slow call as a
+    /// failure.
+    ///
     /// - Returns: The identity of the saved key, or of a new key that was just saved.
     /// - Throws: ``RemoteMacKeyError`` when the key can't be read or saved.
     public func identity() throws -> RemoteMacIdentity {
