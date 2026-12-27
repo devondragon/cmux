@@ -99,6 +99,13 @@ final class DeviceWorkspaceLayoutCoordinator {
     private var deliveries: [UUID: Delivery] = [:]
     private var metadataRefreshes: [String: String] = [:]
     private var fetchRequested: Set<String> = []
+    /// Fork: listed terminals the accepted layout lacks, and how many refetches
+    /// for them may still run: none after a success, up to three failures.
+    private struct UnplacedFetch {
+        let terminals: Set<String>
+        var remaining = 3
+    }
+    private var unplacedFetches: [String: UnplacedFetch] = [:]
     private var suspended: Set<UUID> = []
     private var deferredNativeChanges: Set<UUID> = []
     private var reconcileTask: Task<Void, Never>?
@@ -163,6 +170,7 @@ final class DeviceWorkspaceLayoutCoordinator {
         wasConnected = connected
         sequences.removeAll()
         metadataRefreshes.removeAll()
+        unplacedFetches.removeAll()
         deliveries.removeAll()
         if !connected {
             for task in writers.values { task.cancel() }
@@ -452,6 +460,26 @@ final class DeviceWorkspaceLayoutCoordinator {
                 }
                 guard let snapshot = snapshots[target.remoteID] else { continue }
                 let sourceIDs = try snapshot.layout.validatedSurfaceIDs()
+                // Fork: adding a tab to an existing pane sends no layout event,
+                // but the workspace list names the new terminal. Fetch once per
+                // set of such terminals, so one the owner never places can't loop.
+                let unplaced = listedTerminalKeys(remoteID: target.remoteID).subtracting(sourceIDs)
+                if unplaced.isEmpty {
+                    unplacedFetches[target.remoteID] = nil
+                } else {
+                    var attempt = unplacedFetches[target.remoteID].flatMap { $0.terminals == unplaced ? $0 : nil }
+                        ?? UnplacedFetch(terminals: unplaced)
+                    if attempt.remaining > 0 {
+                        attempt.remaining -= 1
+                        unplacedFetches[target.remoteID] = attempt
+                        // A failed fetch still applies the accepted layout below;
+                        // the next catalog update tries again.
+                        if (try? await fetch(target.remoteID)) != nil {
+                            unplacedFetches[target.remoteID]?.remaining = 0
+                            continue
+                        }
+                    }
+                }
                 if let previous = deliveries[id],
                    !previous.sourceIDs.intersection(sourceIDs).isSubset(of: Set(target.mapping.values)) {
                     // Closing a local mirror tab detaches that view; it must
@@ -523,6 +551,14 @@ final class DeviceWorkspaceLayoutCoordinator {
                 // catalog/event update retries; no polling loop is started.
             }
         }
+    }
+
+    /// Fork: the terminals the workspace list names for one remote workspace.
+    private func listedTerminalKeys(remoteID: String) -> Set<String> {
+        guard let catalog else { return [] }
+        return Set(catalog.resources.values.lazy.filter {
+            $0.machine == self.machine && $0.kind == .terminal && $0.remoteWorkspace?.id == remoteID
+        }.map(\.id.key))
     }
 
     func waitForIdle() async {

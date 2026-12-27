@@ -206,6 +206,8 @@ extension TerminalController {
     /// Explicit keyboard, paste or mouse input on the Mac pane. O(1) when the
     /// terminal is not shared, because it runs on every keystroke.
     func noteLocalTerminalSizingActivity(surfaceID: UUID) {
+        // Fork: the device that typed already claimed the size.
+        guard !MobileTerminalByteTee.shared.isPerformingMobileInput else { return }
         guard var host = localSizingHostsBySurfaceID[surfaceID] else { return }
         let previous = host.state
         guard host.noteActivity(host.macParticipantID) else { return }

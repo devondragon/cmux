@@ -182,6 +182,72 @@ struct DeviceTerminalMirrorTests {
         try await Self.waitUntil { session.viewer?.detachment != nil }
     }
 
+    /// Fork: a size change refreshes the mirror, often right after the first
+    /// key typed on another Mac. A reconnect also attaches again, but its
+    /// terminal can hold a new shell.
+    @Test("Input typed during a screen refresh is sent, but not input typed while the link reconnects",
+          .timeLimit(.minutes(1)), arguments: [false, true])
+    func inputDuringARefreshIsSent(reconnects: Bool) async throws {
+        let events = DeviceLinkTerminalEvents()
+        let gate = AsyncStream<Void>.makeStream()
+        var replays = 0
+        var sent: [String] = []
+        let session = DeviceTerminalMirrorSession(
+            remoteWorkspaceID: "workspace", remoteSurfaceID: surfaceID,
+            events: events, isConnected: { true },
+            requestData: { method, params in
+                if method == "mobile.terminal.input", let text = params["text"] as? String {
+                    sent.append(text)
+                    return try JSONSerialization.data(withJSONObject: [String: Any]())
+                }
+                replays += 1
+                if replays == 2 { for await _ in gate.stream { break } }
+                return try JSONSerialization.data(withJSONObject: [
+                    "columns": replays == 1 ? 80 : 100, "rows": 30, "seq": 0, "data_b64": ""
+                ])
+            }
+        )
+        defer { session.stop(); events.finishAll(); gate.continuation.finish() }
+        session.start()
+        try await Self.waitUntil { session.phase == .attached }
+        session.inputRouter.enqueue(.bytes(Data("a".utf8)))
+        try await Self.waitUntil { sent == ["a"] }
+
+        events.send(reconnects ? .linkReconnected : .updated(columns: 100, rows: 30), surfaceID: surfaceID)
+        try await Self.waitUntil { replays == 2 }
+        #expect(session.phase == .attaching)
+        session.inputRouter.enqueue(.bytes(Data("b".utf8)))
+        // The router takes input in order, so by now it has accepted or dropped "b".
+        try await Task.sleep(for: .milliseconds(100))
+        gate.continuation.yield(())
+        try await Self.waitUntil { session.phase == .attached }
+        session.inputRouter.enqueue(.bytes(Data("c".utf8)))
+        try await Self.waitUntil { sent.last?.hasSuffix("c") == true }
+        #expect(sent.joined() == (reconnects ? "ac" : "abc"))
+    }
+
+    /// Fork: a restarted Mac answers "still resizing" until its restored
+    /// background terminals run, which takes longer than a few quick retries.
+    @Test("A mirror attaches once a restarted Mac's terminal is ready", .timeLimit(.minutes(1)),
+          arguments: ["viewport_transition", "server_busy"])
+    func mirrorWaitsForARestartedTerminal(code: String) async throws {
+        let events = DeviceLinkTerminalEvents()
+        var replays = 0
+        let session = DeviceTerminalMirrorSession(
+            remoteWorkspaceID: "workspace", remoteSurfaceID: surfaceID,
+            events: events, isConnected: { true },
+            requestData: { _, _ in
+                replays += 1
+                if replays <= 6 { throw DeviceLinkError.hostRejected(code: code, message: "not yet") }
+                return try JSONSerialization.data(withJSONObject: ["columns": 80, "rows": 24, "seq": 0, "data_b64": ""])
+            }
+        )
+        defer { session.stop(); events.finishAll() }
+        session.start()
+        try await Self.waitUntil { session.phase == .attached || session.phase == .detached }
+        #expect(session.phase == .attached)
+    }
+
     @Test("A reserved pane delivers what was typed before its Mac attached", .timeLimit(.minutes(1)))
     func adoptedPaneDeliversInputTypedBeforeAttach() async throws {
         let events = DeviceLinkTerminalEvents()

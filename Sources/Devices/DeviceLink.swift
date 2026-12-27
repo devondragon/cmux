@@ -3,6 +3,7 @@ import CmuxCore
 import CmuxMobileRPC
 import CmuxMobileHost
 import CmuxSurfaceCatalogModel
+import CmuxTerminalSharing
 import Foundation
 import OSLog
 
@@ -75,6 +76,8 @@ final class DeviceLink {
     /// A stable per-link client id: the host keys viewport reports and
     /// subscriptions by it, so a reconnect replaces rather than duplicates them.
     let clientID = "mac-" + UUID().uuidString.lowercased()
+    /// Fork: what the mirrors under `clientID` report as their size, by terminal.
+    private var sharedViewports: [UUID: RemoteMacSharedViewport] = [:]
     /// Fires after any change a provider should publish (phase, mirror, record).
     var onChange: (@MainActor () -> Void)?
     var onLayoutChange: (@MainActor (DeviceWorkspaceLayoutSnapshot) -> Void)?
@@ -86,6 +89,7 @@ final class DeviceLink {
     private let authorization: any DeviceLinkAuthorizationSource
     private let routeSelector: DeviceRouteSelector
     private let clock: any Clock<Duration>
+    private let isAllowed: @MainActor () -> Bool
     private let diagnostics: DeviceLinkDiagnostics?
     private var policy = DeviceLinkReconnectPolicy()
     private var client: MobileCoreRPCClient?
@@ -102,7 +106,9 @@ final class DeviceLink {
         authorization: any DeviceLinkAuthorizationSource,
         routeSelector: DeviceRouteSelector? = nil,
         clock: any Clock<Duration> = ContinuousClock(),
-        diagnostics: DeviceLinkDiagnostics? = nil
+        diagnostics: DeviceLinkDiagnostics? = nil,
+        // Fork: a link that needs no account isn't gated by the account feature.
+        isAllowed: @escaping @MainActor () -> Bool = { DevicesFeature.isEnabled }
     ) {
         instance = record.instance
         self.record = record
@@ -110,10 +116,19 @@ final class DeviceLink {
         self.authorization = authorization
         self.routeSelector = routeSelector ?? runtime.routeSelector
         self.clock = clock
+        self.isAllowed = isAllowed
         self.diagnostics = diagnostics
     }
 
     var isConnected: Bool { phase == .connected }
+
+    /// Fork: the size report that every mirror of one terminal shares.
+    func sharedViewport(for surfaceID: UUID) -> RemoteMacSharedViewport {
+        if let existing = sharedViewports[surfaceID] { return existing }
+        let created = RemoteMacSharedViewport()
+        sharedViewports[surfaceID] = created
+        return created
+    }
 
     // MARK: - Inputs
 
@@ -227,7 +242,7 @@ final class DeviceLink {
 
     /// Keeps large replay replies encoded until their decoder leaves the UI actor.
     func requestData(_ method: String, params: [String: Any] = [:], timeoutNanoseconds: UInt64? = nil) async throws -> Data {
-        guard DevicesFeature.isEnabled, let client, phase == .connected else { throw DeviceLinkError.notConnected }
+        guard isAllowed(), let client, phase == .connected else { throw DeviceLinkError.notConnected }
         let requestGeneration = generation
         let requestData = try MobileCoreRPCClient.requestData(method: method, params: params)
         do {

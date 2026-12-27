@@ -3,6 +3,7 @@ import CmuxCloud
 import CmuxCore
 import CmuxSurfaceCatalogModel
 import CmuxTerminal
+import CmuxTerminalSizing
 import Foundation
 
 /// Another Mac as a surface provider: its synced workspaces and terminals are
@@ -32,6 +33,8 @@ final class DeviceSurfaceProvider: SurfaceProvider {
         isConnected: { [weak link] in link?.isConnected == true },
         didAccept: { [weak self] in self?.publish() }
     )
+    /// Fork: sizing this Mac asks for on each terminal it mirrors; nil keeps the host's.
+    var preferredSizingPolicy: TerminalSizingPolicy?
     private var restoreTasks: [UUID: Task<Void, Never>] = [:]
     /// This device's notification sync: feed rows in, local notifications and
     /// `notification.feed.mark_read` round trips out.
@@ -320,6 +323,7 @@ final class DeviceSurfaceProvider: SurfaceProvider {
         // reservation that fell through to a new pane keeps its own owner.
         if let adoptedRelay { session.adopt(adoptedRelay) }
         sessions[created.panelID] = session
+        session.preferredSizingPolicy = preferredSizingPolicy // Fork
         session.start()
         Self.setInitialTitle(resource.title, panelID: created.panelID, workspaceID: created.workspaceID)
         return SurfaceProjection(

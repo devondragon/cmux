@@ -2224,6 +2224,8 @@ class TerminalController {
                 code: "invalid_dispatch",
                 message: "debug.global_search.query requires asynchronous socket dispatch"
             )
+        case "debug.remote_mac": // Fork: DMX-11
+            return socketWorkerRemoteMacPrototypeResponse(id: request.id, params: request.params)
         case "debug.mobile.transport.disconnect":
             let selectedConnectionID: UUID?
             if let rawConnectionID = request.params["connection_id"] {
@@ -2341,6 +2343,7 @@ class TerminalController {
                 || request.method == "debug.global_search.query"
                 || request.method == "debug.window.screenshot"
                 || request.method == "debug.mobile.transport.disconnect"
+                || request.method == "debug.remote_mac" // Fork
                 || request.method == "debug.cloudtree.gallery"
                 || request.method == "debug.window_hints" {
                 return v2Error(id: request.id, code: "method_not_found", message: "Unknown method")
@@ -16998,10 +17001,16 @@ class TerminalController {
     /// surfaces. Called when a mobile connection closes so a disconnected
     /// device stops pinning the grid even though it never sent an explicit
     /// clear. Sticky reports rely on this signal instead of the TTL.
-    func clearMobileViewportReports(clientIDs: Set<String>, reason: String) {
+    /// Fork: `keepingReportsSince` spares what a reconnected client reported since then.
+    func clearMobileViewportReports(
+        clientIDs: Set<String>, keepingReportsSince: [String: Date] = [:], reason: String
+    ) {
         guard !clientIDs.isEmpty else { return }
         for surfaceID in Set(mobileViewportReportsBySurfaceID.keys).union(mobileViewportGenerationsBySurfaceID.keys) {
             for clientID in clientIDs {
+                if let since = keepingReportsSince[clientID],
+                   let report = mobileViewportReportsBySurfaceID[surfaceID]?[clientID],
+                   report.updatedAt >= since { continue }
                 _ = clearMobileViewportReport(surfaceID: surfaceID, clientID: clientID, reason: reason)
             }
         }

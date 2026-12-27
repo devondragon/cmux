@@ -19,6 +19,39 @@ import Testing
 
 @MainActor
 extension MobileHostAuthorizationTests {
+    /// Fork: the host writes remote text through its own explicit-input path,
+    /// which must not take the size back from the device that typed it.
+    @Test func remoteInputKeepsTheTypingDeviceAsLatestSizeOwner() {
+        let controller = TerminalController.shared
+        let surfaceID = UUID()
+        let macID = "mac:\(surfaceID.uuidString.lowercased())"
+        var host = LocalTerminalSizingHost(
+            macParticipant: TerminalSizingParticipant(
+                id: macID, userID: nil, deviceKind: .mac, deviceName: "Host",
+                viewport: TerminalGridSize(cols: 120, rows: 40)
+            ),
+            initialSize: TerminalGridSize(cols: 120, rows: 40),
+            policy: .latest
+        )
+        host.syncPhones([TerminalSizingParticipant(
+            id: "mobile:laptop", userID: nil, deviceKind: .mac, deviceName: "Laptop",
+            viewport: TerminalGridSize(cols: 88, rows: 36)
+        )])
+        controller.localSizingHostsBySurfaceID[surfaceID] = host
+        defer { controller.localSizingHostsBySurfaceID[surfaceID] = nil }
+
+        controller.noteMobileSizingActivity(surfaceID: surfaceID, clientID: "laptop")
+        MobileTerminalByteTee.shared.performMobileInput(surfaceID: surfaceID, sequence: nil) {
+            controller.noteLocalTerminalSizingActivity(surfaceID: surfaceID)
+            return .sent
+        }
+        #expect(controller.localSizingHostsBySurfaceID[surfaceID]?.state.owners == ["mobile:laptop"])
+
+        // Typing on the host itself still takes the size back.
+        controller.noteLocalTerminalSizingActivity(surfaceID: surfaceID)
+        #expect(controller.localSizingHostsBySurfaceID[surfaceID]?.state.owners == [macID])
+    }
+
     @Test func testIrohTerminalInputActivityPromotesMappedPhoneForLatestSizing() throws {
         let controller = TerminalController.shared
         let surfaceID = UUID()
