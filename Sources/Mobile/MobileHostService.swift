@@ -421,6 +421,8 @@ final class MobileHostService {
     private let callbackQueue = DispatchQueue(label: "dev.cmux.mobile.host-listener")
     private let ticketStore = MobileAttachTicketStore()
     private var clientIDsByConnectionID: [UUID: Set<String>] = [:]
+    /// Fork: when each connection first named a client.
+    private var firstClientDatesByConnectionID: [UUID: Date] = [:]
     private var pathMonitor: MobileHostNetworkPathMonitor?
     /// Injected once via `configure(auth:)` at app startup, before the
     /// listener starts accepting connections.
@@ -1223,14 +1225,21 @@ final class MobileHostService {
         // Drop this connection's sticky viewport reports so a disconnected
         // device stops pinning the shared grid (and its macOS viewport border
         // clears) even though it never sent an explicit clear.
-        var clientIDs = clientIDsByConnectionID[id] ?? []
+        let clientIDs = clientIDsByConnectionID[id] ?? []
         clientIDsByConnectionID.removeValue(forKey: id)
-        // Fork: another Mac keeps its client ID when it reconnects, and the old
-        // connection can close later. Keep the reports of a client still connected.
-        for live in clientIDsByConnectionID.values { clientIDs.subtract(live) }
+        firstClientDatesByConnectionID.removeValue(forKey: id)
+        // Fork: a device keeps its client ID when it reconnects, and the old
+        // connection can close later. Keep what it reported since it came back.
+        let reconnected = clientIDs.reduce(into: [String: Date]()) { dates, clientID in
+            dates[clientID] = clientIDsByConnectionID
+                .filter { $0.value.contains(clientID) }
+                .compactMap { firstClientDatesByConnectionID[$0.key] }
+                .min()
+        }
         if !clientIDs.isEmpty {
             TerminalController.shared.clearMobileViewportReports(
                 clientIDs: clientIDs,
+                keepingReportsSince: reconnected,
                 reason: "mobile.connection.closed"
             )
         }
@@ -1256,6 +1265,9 @@ final class MobileHostService {
         var clientIDs = clientIDsByConnectionID[connectionID] ?? []
         clientIDs.insert(clientID)
         clientIDsByConnectionID[connectionID] = clientIDs
+        if firstClientDatesByConnectionID[connectionID] == nil { // Fork
+            firstClientDatesByConnectionID[connectionID] = Date()
+        }
     }
 
     private nonisolated static func clientID(from params: [String: Any]) -> String? {
@@ -1453,6 +1465,7 @@ final class MobileHostService {
 extension MobileHostService {
     func debugResetMobileLifecycleStateForTesting() {
         clientIDsByConnectionID.removeAll()
+        firstClientDatesByConnectionID.removeAll()
         MobileHostRequestActivity.resetForTesting()
         MobileHostEventSubscriptionTracker.resetForTesting()
     }

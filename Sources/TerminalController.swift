@@ -17001,10 +17001,16 @@ class TerminalController {
     /// surfaces. Called when a mobile connection closes so a disconnected
     /// device stops pinning the grid even though it never sent an explicit
     /// clear. Sticky reports rely on this signal instead of the TTL.
-    func clearMobileViewportReports(clientIDs: Set<String>, reason: String) {
+    /// Fork: `keepingReportsSince` spares what a reconnected client reported since then.
+    func clearMobileViewportReports(
+        clientIDs: Set<String>, keepingReportsSince: [String: Date] = [:], reason: String
+    ) {
         guard !clientIDs.isEmpty else { return }
         for surfaceID in Set(mobileViewportReportsBySurfaceID.keys).union(mobileViewportGenerationsBySurfaceID.keys) {
             for clientID in clientIDs {
+                if let since = keepingReportsSince[clientID],
+                   let report = mobileViewportReportsBySurfaceID[surfaceID]?[clientID],
+                   report.updatedAt >= since { continue }
                 _ = clearMobileViewportReport(surfaceID: surfaceID, clientID: clientID, reason: reason)
             }
         }
