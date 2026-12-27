@@ -5,6 +5,7 @@ extension SidebarSection {
     @ViewBuilder
     var agentActivityRows: some View {
         agentUsageRow
+        outputTokensRow // Fork: DMX-17
         agentQuietRows // Fork: DMX-5
 
         SettingsCardRow(

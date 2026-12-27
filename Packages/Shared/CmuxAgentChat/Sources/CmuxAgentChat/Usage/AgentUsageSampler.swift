@@ -88,6 +88,22 @@ public actor AgentUsageSampler {
     ///   report: the file is unreadable or carries no model yet, or the
     ///   transcript was forgotten/reset while this sample ran.
     public func sample(transcriptPath: String, source: AgentUsageSource) async -> AgentUsageSnapshot? {
+        await sampleUsage(transcriptPath: transcriptPath, source: source).snapshot
+    }
+
+    // Fork: DMX-17 also returns the messages read.
+    /// Reads any new transcript content and returns the current usage with
+    /// the messages that were read. Each transcript line is read once, so a
+    /// caller that counts tokens must not mix this with
+    /// ``sample(transcriptPath:source:)`` for the same transcript. A message
+    /// can be returned again (see ``AgentUsageSample/messages``).
+    ///
+    /// - Parameters:
+    ///   - transcriptPath: Absolute path of the agent transcript JSONL.
+    ///   - source: The transcript format.
+    /// - Returns: The sample. It is empty when the transcript was forgotten
+    ///   or reset while this read ran; the next read starts over.
+    public func sampleUsage(transcriptPath: String, source: AgentUsageSource) async -> AgentUsageSample {
         let key = Key(path: transcriptPath, source: source)
         while inFlight.contains(key) {
             await withCheckedContinuation { keyWaiters[key, default: []].append($0) }
@@ -104,18 +120,18 @@ public actor AgentUsageSampler {
         let previous = sessions[key] ?? AgentUsageTranscriptReader.SessionCursor()
         let reader = self.reader
         let readQueue = self.readQueue
-        let (updated, snapshot) = await withCheckedContinuation { continuation in
+        let (updated, sample) = await withCheckedContinuation { continuation in
             readQueue.async {
                 continuation.resume(returning: reader.advanceSession(previous, path: transcriptPath, source: source))
             }
         }
-        guard generation == self.generation(for: key) else { return nil }
+        guard generation == self.generation(for: key) else { return AgentUsageSample(snapshot: nil, messages: []) }
         useCounter &+= 1
         var stored = updated
         stored.lastUse = useCounter
         sessions[key] = updated.main == nil ? nil : stored
         evictIfNeeded()
-        return snapshot
+        return sample
     }
 
     /// Drops the incremental state for one transcript (for example when its

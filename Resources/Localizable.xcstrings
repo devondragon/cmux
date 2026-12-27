@@ -768,6 +768,65 @@
         }
       }
     },
+    "settings.app.showOutputTokens": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "عرض رموز الإخراج في الشريط الجانبي"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ausgabe-Token in der Seitenleiste anzeigen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show Output Tokens in Sidebar"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mostrar los tokens de salida en la barra lateral"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Afficher les tokens de sortie dans la barre latérale"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "サイドバーに出力トークンを表示"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "사이드바에 출력 토큰 표시"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在侧边栏显示输出 token"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在側邊欄顯示輸出 token"
+          }
+        }
+      }
+    },
     "settings.app.showAgentUsageCost": {
       "extractionState": "manual",
       "localizations": {
@@ -6124,6 +6183,65 @@
           "stringUnit": {
             "state": "translated",
             "value": "sidebar.agentQuietNotification agent quiet stalled stuck notification notify alert claude codex エージェント 応答なし 通知"
+          }
+        }
+      }
+    },
+    "settings.search.alias.setting.app.show-output-tokens": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "sidebar.showOutputTokens output tokens produced rate per minute total bottom footer claude agent وكيل رموز الإخراج معدل دقيقة إجمالي الشريط الجانبي"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "sidebar.showOutputTokens output tokens produced rate per minute total bottom footer claude agent Agent Ausgabe Token Rate Minute Gesamt Seitenleiste"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "sidebar.showOutputTokens output tokens produced rate per minute total bottom footer claude agent"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "sidebar.showOutputTokens output tokens produced rate per minute total bottom footer claude agent agente salida ritmo minuto barra lateral"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "sidebar.showOutputTokens output tokens produced rate per minute total bottom footer claude agent sortie débit minute barre latérale"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "sidebar.showOutputTokens output tokens produced rate per minute total bottom footer claude agent エージェント 出力 トークン 毎分 合計 サイドバー"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "sidebar.showOutputTokens output tokens produced rate per minute total bottom footer claude agent 에이전트 출력 토큰 분당 합계 사이드바"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "sidebar.showOutputTokens output tokens produced rate per minute total bottom footer claude agent 代理 输出 每分钟 总计 侧边栏"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "sidebar.showOutputTokens output tokens produced rate per minute total bottom footer claude agent 代理 輸出 每分鐘 總計 側邊欄"
           }
         }
       }
@@ -610644,6 +610762,183 @@
           "stringUnit": {
             "state": "translated",
             "value": "約 %@"
+          }
+        }
+      }
+    },
+    "sidebar.outputTokens.help": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "رموز Claude منذ فتح هذه النافذة\nالإدخال: %1$@\nكتابة ذاكرة التخزين المؤقت: %2$@\nقراءة ذاكرة التخزين المؤقت: %3$@\nالإخراج: %4$@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude-Token seit dem Öffnen dieses Fensters\nEingabe: %1$@\nCache geschrieben: %2$@\nCache gelesen: %3$@\nAusgabe: %4$@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude tokens since this window opened\nInput: %1$@\nCache write: %2$@\nCache read: %3$@\nOutput: %4$@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tokens de Claude desde que se abrió esta ventana\nEntrada: %1$@\nEscritura en caché: %2$@\nLectura de caché: %3$@\nSalida: %4$@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tokens Claude depuis l’ouverture de cette fenêtre\nEntrée : %1$@\nÉcriture du cache : %2$@\nLecture du cache : %3$@\nSortie : %4$@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このウインドウを開いてからの Claude のトークン数\n入力: %1$@\nキャッシュ書き込み: %2$@\nキャッシュ読み取り: %3$@\n出力: %4$@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 창을 연 이후의 Claude 토큰\n입력: %1$@\n캐시 쓰기: %2$@\n캐시 읽기: %3$@\n출력: %4$@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自此窗口打开以来的 Claude token\n输入: %1$@\n缓存写入: %2$@\n缓存读取: %3$@\n输出: %4$@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自此視窗開啟以來的 Claude token\n輸入: %1$@\n快取寫入: %2$@\n快取讀取: %3$@\n輸出: %4$@"
+          }
+        }
+      }
+    },
+    "sidebar.outputTokens.rate": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@/دقيقة"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@/Min."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@/min"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ por min"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ par min"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@/分"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "분당 %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@/分钟"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@/分鐘"
+          }
+        }
+      }
+    },
+    "sidebar.outputTokens.total": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ إخراج"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ Ausgabe"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ output"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ de salida"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ en sortie"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "出力 %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "출력 %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "输出 %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "輸出 %@"
           }
         }
       }

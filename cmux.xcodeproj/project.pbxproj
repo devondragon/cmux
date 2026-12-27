@@ -3507,6 +3507,11 @@
 		C0DE5F210000000000000001 /* SidebarMetadataMarkdownRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE5F210000000000000002 /* SidebarMetadataMarkdownRenderer.swift */; };
 		130160000000000000000001 /* SidebarNewLocalWorkspaceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 130160000000000000000002 /* SidebarNewLocalWorkspaceTests.swift */; };
 		CB23911D7E131E8FBC9B82B6 /* SidebarOrderingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC39DE4B96D1931C52AF7D68 /* SidebarOrderingTests.swift */; };
+		6FD634E29AD612C9CDF660CD /* SidebarOutputTokenFormatter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2DC8DC4B90677ACA059FA97D /* SidebarOutputTokenFormatter.swift */; };
+		CA1105DE61C42000504D1678 /* SidebarOutputTokenLine.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE853DF6935C65F66A3DB3A7 /* SidebarOutputTokenLine.swift */; };
+		384DB557C1883795E0DF2605 /* SidebarOutputTokenStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = E65B4E8E48D8C63F7A318E80 /* SidebarOutputTokenStore.swift */; };
+		E19894DE3CBF291FBFC2DDA3 /* SidebarOutputTokenTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DCD1426753041CF9C25D0080 /* SidebarOutputTokenTests.swift */; };
+		E9BE5AC87F2277CBF419CA44 /* SidebarOutputTokenTotals.swift in Sources */ = {isa = PBXBuildFile; fileRef = BEB5A0BC218D6EA04593CE71 /* SidebarOutputTokenTotals.swift */; };
 		EA1F00000000000000000001 /* SidebarPathFormatter.swift in Sources */ = {isa = PBXBuildFile; fileRef = EA1F00000000000000000002 /* SidebarPathFormatter.swift */; };
 		A80040010000000000000001 /* SidebarPointerFrameReportingModifier.swift in Sources */ = {isa = PBXBuildFile; fileRef = A80040020000000000000001 /* SidebarPointerFrameReportingModifier.swift */; };
 		A80040030000000000000001 /* SidebarPointerInteractionMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = A80040040000000000000001 /* SidebarPointerInteractionMonitor.swift */; };
@@ -8183,6 +8188,11 @@
 		C0DE5F210000000000000002 /* SidebarMetadataMarkdownRenderer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SidebarMetadataMarkdownRenderer.swift; sourceTree = "<group>"; };
 		130160000000000000000002 /* SidebarNewLocalWorkspaceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SidebarNewLocalWorkspaceTests.swift; sourceTree = "<group>"; };
 		BC39DE4B96D1931C52AF7D68 /* SidebarOrderingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SidebarOrderingTests.swift; sourceTree = "<group>"; };
+		2DC8DC4B90677ACA059FA97D /* SidebarOutputTokenFormatter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sidebar/SidebarOutputTokenFormatter.swift; sourceTree = "<group>"; };
+		FE853DF6935C65F66A3DB3A7 /* SidebarOutputTokenLine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sidebar/SidebarOutputTokenLine.swift; sourceTree = "<group>"; };
+		E65B4E8E48D8C63F7A318E80 /* SidebarOutputTokenStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sidebar/SidebarOutputTokenStore.swift; sourceTree = "<group>"; };
+		DCD1426753041CF9C25D0080 /* SidebarOutputTokenTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SidebarOutputTokenTests.swift"; sourceTree = "<group>"; };
+		BEB5A0BC218D6EA04593CE71 /* SidebarOutputTokenTotals.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sidebar/SidebarOutputTokenTotals.swift; sourceTree = "<group>"; };
 		EA1F00000000000000000002 /* SidebarPathFormatter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sidebar/SidebarPathFormatter.swift; sourceTree = "<group>"; };
 		A80040020000000000000001 /* SidebarPointerFrameReportingModifier.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sidebar/SidebarPointerFrameReportingModifier.swift; sourceTree = "<group>"; };
 		A80040040000000000000001 /* SidebarPointerInteractionMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sidebar/SidebarPointerInteractionMonitor.swift; sourceTree = "<group>"; };
@@ -12658,6 +12668,10 @@
 				F6C21EF3873DB391D48A3BE0 /* SavedWorkspaceGroupDeleteFlow.swift */,
 				72E7F1C725FA659E2C489FA5 /* NSAlert+SavedWorkspaceGroupDeletion.swift */,
 				9EEA4A95E38F9F819B101793 /* Workspace+SharedLiveAgentIndex.swift */,
+				2DC8DC4B90677ACA059FA97D /* SidebarOutputTokenFormatter.swift */,
+				FE853DF6935C65F66A3DB3A7 /* SidebarOutputTokenLine.swift */,
+				E65B4E8E48D8C63F7A318E80 /* SidebarOutputTokenStore.swift */,
+				BEB5A0BC218D6EA04593CE71 /* SidebarOutputTokenTotals.swift */,
 				19B27C32E3DE43B396546E3F /* RemoteMacPrototype+Menu.swift */,
 				4ACF8B2E1BD0C54DAD22375F /* RemoteMacPrototype.swift */,
 				B7A8438C29D91F0F7C79A565 /* RemoteMacPrototypeConfiguration.swift */,
@@ -14276,6 +14290,7 @@
 				E4287F92FA9BEFC300BBCD4F /* ClaudeDroppedLaunchCaptureAccountTests.swift */,
 				A6FA6CA3BD8C6FB44634D416 /* WorkspaceContentViewVisibilityTests+AgentIndex.swift */,
 				B88325A2907EB7D69739349B /* ClaudeBackgroundWorkDrainTests.swift */,
+				DCD1426753041CF9C25D0080 /* SidebarOutputTokenTests.swift */,
 				C5CD8C224BEF5B1008D4F58E /* RemoteMacPrototypeTests.swift */,
 			);
 			path = cmuxTests;
@@ -16992,6 +17007,10 @@
 				5732A0125732A0125732A012 /* SidebarLazyContractProbeKey.swift in Sources */,
 				A6AC73F20000000000000001 /* SidebarMediaActivityIndicators.swift in Sources */,
 				C0DE5F210000000000000001 /* SidebarMetadataMarkdownRenderer.swift in Sources */,
+				6FD634E29AD612C9CDF660CD /* SidebarOutputTokenFormatter.swift in Sources */,
+				CA1105DE61C42000504D1678 /* SidebarOutputTokenLine.swift in Sources */,
+				384DB557C1883795E0DF2605 /* SidebarOutputTokenStore.swift in Sources */,
+				E9BE5AC87F2277CBF419CA44 /* SidebarOutputTokenTotals.swift in Sources */,
 				EA1F00000000000000000001 /* SidebarPathFormatter.swift in Sources */,
 				A80040010000000000000001 /* SidebarPointerFrameReportingModifier.swift in Sources */,
 				A80040030000000000000001 /* SidebarPointerInteractionMonitor.swift in Sources */,
@@ -19341,6 +19360,7 @@
 				385C6BA7E78DB87460E5D930 /* SidebarMarkdownRendererTests.swift in Sources */,
 				130160000000000000000001 /* SidebarNewLocalWorkspaceTests.swift in Sources */,
 				CB23911D7E131E8FBC9B82B6 /* SidebarOrderingTests.swift in Sources */,
+				E19894DE3CBF291FBFC2DDA3 /* SidebarOutputTokenTests.swift in Sources */,
 				A80070010000000000000001 /* SidebarPointerInteractionMonitorTests.swift in Sources */,
 				A80040110000000000000001 /* SidebarPointerInteractionScaleTests.swift in Sources */,
 				C0DE48000000000000000001 /* SidebarProviderMenuRegressionTests.swift in Sources */,

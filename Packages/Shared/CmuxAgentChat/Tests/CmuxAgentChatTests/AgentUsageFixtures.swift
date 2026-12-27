@@ -16,7 +16,8 @@ struct AgentUsageFixtures {
         cacheCreation1h: Int? = nil,
         cacheRead: Int = 0,
         output: Int,
-        isSidechain: Bool = false
+        isSidechain: Bool = false,
+        timestamp: String? = nil
     ) -> String {
         var usage: [String: Any] = [
             "input_tokens": input,
@@ -39,12 +40,14 @@ struct AgentUsageFixtures {
             "usage": usage,
         ]
         if let id { message["id"] = id }
-        return json([
+        var object: [String: Any] = [
             "type": "assistant",
             "isSidechain": isSidechain,
             "sessionId": "s1",
             "message": message,
-        ])
+        ]
+        if let timestamp { object["timestamp"] = timestamp }
+        return json(object)
     }
 
     static func claudeUserToolResult() -> String {

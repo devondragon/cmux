@@ -21,7 +21,8 @@ import Foundation
 ///   bound.
 struct AgentUsageTranscriptReader: Sendable {
     /// Per-session cursors: the main transcript and, for Claude Code, each
-    /// subagent transcript in `<session>/subagents/agent-*.jsonl`.
+    /// subagent transcript in `<session>/subagents/agent-*.jsonl` and
+    /// `<session>/subagents/workflows/<run>/agent-*.jsonl`.
     struct SessionCursor: Sendable {
         var main: AgentUsageFileCursor?
         var subagents: [String: AgentUsageFileCursor] = [:]
@@ -46,7 +47,7 @@ struct AgentUsageTranscriptReader: Sendable {
         tailBytes: UInt64 = 4 << 20,
         extendedTailBytes: UInt64 = 16 << 20,
         sessionByteBudget: Int64 = 32 << 20,
-        maxSubagentFiles: Int = 128,
+        maxSubagentFiles: Int = 512, // Fork: DMX-17, was 128. Unchanged files only cost a `stat`.
         catalog: AgentModelCatalog = AgentModelCatalog()
     ) {
         self.chunkSize = max(1, chunkSize)
@@ -67,14 +68,18 @@ struct AgentUsageTranscriptReader: Sendable {
         _ cursor: SessionCursor,
         path: String,
         source: AgentUsageSource
-    ) -> (SessionCursor, AgentUsageSnapshot?) {
+    ) -> (SessionCursor, AgentUsageSample) {
         var session = cursor
         var budget = sessionByteBudget
         var skipped = false
         session.main = advance(session.main, path: path, source: source, isMain: true, budget: &budget, skipped: &skipped)
-        guard let main = session.main else { return (SessionCursor(), nil) }
-        guard source == .claude, let snapshot = main.accumulator.snapshot() else {
-            return (session, main.accumulator.snapshot())
+        // Fork: DMX-17 collects the messages read from every file.
+        var messages = session.main?.accumulator.drainMessages() ?? []
+        guard let main = session.main else {
+            return (SessionCursor(), AgentUsageSample(snapshot: nil, messages: []))
+        }
+        guard source == .claude else {
+            return (session, AgentUsageSample(snapshot: main.accumulator.snapshot(), messages: messages))
         }
         let directory = Self.subagentsDirectory(forTranscriptPath: path)
         refreshSubagentNames(of: &session, directory: directory)
@@ -89,7 +94,8 @@ struct AgentUsageTranscriptReader: Sendable {
                 isMain: false, budget: &budget, skipped: &subSkipped
             )
             incomplete = incomplete || subSkipped
-            guard let sub else { continue }
+            guard var sub else { continue }
+            messages += sub.accumulator.drainMessages()
             subagents[name] = sub
             cost = AgentUsageCost.combine(cost, sub.accumulator.cost())
         }
@@ -97,7 +103,9 @@ struct AgentUsageTranscriptReader: Sendable {
         if incomplete, let partial = cost {
             cost = AgentUsageCost(usd: partial.usd, isLowerBound: true, hasPricedUsage: partial.hasPricedUsage)
         }
-        return (session, snapshot.withEstimatedCost(cost?.displayable))
+        return (session, AgentUsageSample(
+            snapshot: main.accumulator.snapshot()?.withEstimatedCost(cost?.displayable), messages: messages
+        ))
     }
 
     /// `<dir>/<session>.jsonl` → `<dir>/<session>/subagents` (Claude Code).
@@ -105,7 +113,7 @@ struct AgentUsageTranscriptReader: Sendable {
         ((path as NSString).deletingPathExtension as NSString).appendingPathComponent("subagents")
     }
 
-    /// Re-lists the bounded subagent directory on every sample. Files
+    /// Re-lists the subagent directories on every sample. Files
     /// themselves still use stat/inode cursors, so unchanged transcripts are
     /// not reopened. Directory mtimes can collide at filesystem timestamp
     /// resolution and are not reliable discovery cursors.
@@ -114,9 +122,21 @@ struct AgentUsageTranscriptReader: Sendable {
             session.subagentNames = []
             return
         }
-        session.subagentNames = ((try? FileManager.default.contentsOfDirectory(atPath: directory)) ?? [])
-            .filter { $0.hasPrefix("agent-") && $0.hasSuffix(".jsonl") }
-            .sorted()
+        // Fork: DMX-17. Agents started by a workflow write to a folder per run.
+        let runs = Self.contents(of: (directory as NSString).appendingPathComponent("workflows"))
+            .map { "workflows/\($0)" }
+        session.subagentNames = Self.agentTranscripts(in: directory).sorted()
+            + runs.flatMap { run in
+                Self.agentTranscripts(in: (directory as NSString).appendingPathComponent(run)).map { "\(run)/\($0)" }
+            }.sorted()
+    }
+
+    private static func agentTranscripts(in directory: String) -> [String] {
+        contents(of: directory).filter { $0.hasPrefix("agent-") && $0.hasSuffix(".jsonl") }
+    }
+
+    private static func contents(of directory: String) -> [String] {
+        (try? FileManager.default.contentsOfDirectory(atPath: directory)) ?? []
     }
 
     /// Reads whatever was appended to one file since `cursor`, restarting

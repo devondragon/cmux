@@ -168,6 +168,16 @@ public struct SidebarCatalogSection: SettingCatalogSection {
         userDefaultsKey: "sidebarShowAgentUsageCost"
     )
 
+    // Fork: DMX-17 output tokens at the bottom of the sidebar.
+    /// Whether the bottom of the sidebar shows the output tokens Claude
+    /// agents produced in the window (`sidebar.showOutputTokens`). Works even
+    /// when workspace details are hidden. Defaults to on.
+    public let showOutputTokens = DefaultsKey<Bool>(
+        id: "sidebar.showOutputTokens",
+        defaultValue: true,
+        userDefaultsKey: "sidebarShowOutputTokens"
+    )
+
     // Fork: DMX-5 stalled-agent badge.
     /// Minutes a running coding agent may go without any event before its
     /// workspace row shows "Quiet" (`sidebar.agentQuietMinutes`). 0 turns the
