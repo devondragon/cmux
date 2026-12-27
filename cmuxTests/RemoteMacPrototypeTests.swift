@@ -7,6 +7,7 @@ import CmuxSettings
 import CmuxSurfaceCatalogModel
 import Foundation
 import Network
+import os
 import Testing
 
 #if canImport(cmux_DEV)
@@ -204,18 +205,20 @@ extension MobileHostAuthorizationTests {
                     instance: host, deviceName: "Main", platform: "mac", bundleID: nil, presenceState: .unknown,
                     isPaired: true, lastSeenAt: nil, routes: [grant.route], ownerUserID: nil, accountTrust: .sameAccount
                 )
+                let allowed = OSAllocatedUnfairLock(initialState: true)
                 let link = DeviceLink(
                     record: record,
                     runtime: DeviceLinkRuntime(
-                        sharedKeyTransport: RemoteMacPrototypeTransportFactory(key: key),
+                        sharedKeyTransport: RemoteMacPrototypeTransportFactory(
+                            key: key, isAllowed: { allowed.withLock { $0 } }
+                        ),
                         routeSelector: DeviceRouteSelector(allowsDebugLoopback: true, allowsLegacyTailscale: false)
                     ),
                     authorization: grant,
                     isAllowed: { true }
                 )
                 let center = NotificationCenter()
-                var allowed = true
-                let policy = RemoteMacPrototype.stop(link, whenBannedIn: center) { allowed }
+                let policy = RemoteMacPrototype.stop(link, whenBannedIn: center) { allowed.withLock { $0 } }
                 defer { policy.cancel(); link.stop() }
                 link.update(record: record)
                 for _ in 0 ..< 500 where !link.isConnected {
@@ -228,10 +231,19 @@ extension MobileHostAuthorizationTests {
                 center.post(name: ManagedDevicePolicy.didChangeNotification, object: nil)
                 try await Task.sleep(for: .milliseconds(50))
                 #expect(link.isConnected)
-                allowed = false
+                allowed.withLock { $0 = false }
                 center.post(name: ManagedDevicePolicy.didChangeNotification, object: nil)
-                await policy.value
+                for _ in 0 ..< 100 where link.isConnected {
+                    try await Task.sleep(for: .milliseconds(10))
+                }
                 #expect(link.phase == .idle)
+
+                // Retry in a mirrored pane refreshes the link.
+                link.refresh()
+                for _ in 0 ..< 50 where !link.isConnected {
+                    try await Task.sleep(for: .milliseconds(10))
+                }
+                #expect(!link.isConnected)
             }
         }
 

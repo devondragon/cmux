@@ -79,7 +79,7 @@ final class RemoteMacPrototype: NSObject {
         }
     }
 
-    private static var isAllowedByPolicy: Bool {
+    nonisolated private static var isAllowedByPolicy: Bool {
         ManagedRemoteConnectionsPolicy.isEnabled && !MobileRemoteControlPolicy.isDeviceDiscoveryDisabled()
     }
 
@@ -102,7 +102,9 @@ final class RemoteMacPrototype: NSObject {
         let link = DeviceLink(
             record: record,
             runtime: DeviceLinkRuntime(
-                sharedKeyTransport: RemoteMacPrototypeTransportFactory(key: configuration.key),
+                sharedKeyTransport: RemoteMacPrototypeTransportFactory(
+                    key: configuration.key, isAllowed: { Self.isAllowedByPolicy }
+                ),
                 routeSelector: DeviceRouteSelector(
                     allowsDebugLoopback: configuration.isLoopback,
                     allowsLegacyTailscale: !configuration.isLoopback
@@ -120,7 +122,8 @@ final class RemoteMacPrototype: NSObject {
         policyTask = Self.stop(link, whenBannedIn: .default) { Self.isAllowedByPolicy }
     }
 
-    /// Ends the link when a policy that bans it arrives. It stays down until relaunch.
+    /// Ends the link whenever a policy that bans it arrives. The transport
+    /// factory refuses to dial again while the ban lasts.
     static func stop(
         _ link: DeviceLink, whenBannedIn center: NotificationCenter, isAllowed: @escaping @MainActor () -> Bool
     ) -> Task<Void, Never> {
@@ -128,7 +131,6 @@ final class RemoteMacPrototype: NSObject {
         return Task { @MainActor [weak link] in
             for await _ in changes where !isAllowed() {
                 link?.stop()
-                return
             }
         }
     }

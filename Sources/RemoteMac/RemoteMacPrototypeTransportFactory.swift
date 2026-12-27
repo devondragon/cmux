@@ -8,10 +8,13 @@ import Network
 /// the key, so finishing the handshake proves the peer and encrypts the link.
 struct RemoteMacPrototypeTransportFactory: CmxRouteAwareByteTransportFactory {
     let key: Data
+    /// Asked at every dial, so a banned link can't come back through Retry or a refresh.
+    var isAllowed: @Sendable () -> Bool = { true }
 
     var supportedKinds: [CmxAttachTransportKind] { [.tailscale, .debugLoopback] }
 
     func makeTransport(for route: CmxAttachRoute) throws -> any CmxByteTransport {
+        guard isAllowed() else { throw RemoteMacPrototype.PrototypeError.disabledByPolicy }
         try route.validate()
         guard supportedKinds.contains(route.kind) else {
             throw CmxNetworkByteTransportError.unsupportedRouteKind(route.kind)
