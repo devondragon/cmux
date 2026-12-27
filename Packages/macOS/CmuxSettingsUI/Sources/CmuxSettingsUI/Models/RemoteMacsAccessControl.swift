@@ -6,16 +6,16 @@ struct RemoteMacsAccessControl {
     let isOn: Bool
     /// Whether the user may change the setting.
     let isEnabled: Bool
+    /// Whether a new Mac can pair. A code can't work while something else keeps every Mac out.
+    let canPair: Bool
     private let managedMessage: String?
 
     init(_ snapshot: RemoteMacsSettingsSnapshot) {
         managedMessage = snapshot.managedMessage
         isEnabled = snapshot.managedMessage == nil
         isOn = snapshot.isAllowed && isEnabled
+        canPair = isOn && snapshot.blockingMessage == nil
     }
-
-    /// Whether a new Mac can pair.
-    var canPair: Bool { isOn }
 
     var title: String {
         String(

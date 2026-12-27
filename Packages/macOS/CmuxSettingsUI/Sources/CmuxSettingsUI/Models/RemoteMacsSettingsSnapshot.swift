@@ -12,6 +12,8 @@ public struct RemoteMacsSettingsSnapshot: Equatable, Sendable {
         public let id: String
         /// The name that Mac gave when it paired.
         public let name: String
+        /// When it last paired. Tells Macs with the same name apart.
+        public let pairedAt: Date
         /// Whether it has an open connection to this Mac.
         public let isConnected: Bool
 
@@ -20,10 +22,12 @@ public struct RemoteMacsSettingsSnapshot: Equatable, Sendable {
         /// - Parameters:
         ///   - id: Identifies the pairing.
         ///   - name: The Mac's name.
+        ///   - pairedAt: When it last paired.
         ///   - isConnected: Whether it is connected now.
-        public init(id: String, name: String, isConnected: Bool = false) {
+        public init(id: String, name: String, pairedAt: Date, isConnected: Bool = false) {
             self.id = id
             self.name = name
+            self.pairedAt = pairedAt
             self.isConnected = isConnected
         }
 
@@ -43,6 +47,8 @@ public struct RemoteMacsSettingsSnapshot: Equatable, Sendable {
         public let id: String
         /// The name that Mac gave when it paired.
         public let name: String
+        /// When it last paired. Tells Macs with the same name apart.
+        public let pairedAt: Date
         /// Whether this Mac has an open connection to it.
         public let isConnected: Bool
 
@@ -51,10 +57,12 @@ public struct RemoteMacsSettingsSnapshot: Equatable, Sendable {
         /// - Parameters:
         ///   - id: Identifies the pairing.
         ///   - name: The Mac's name.
+        ///   - pairedAt: When it last paired.
         ///   - isConnected: Whether this Mac is connected to it now.
-        public init(id: String, name: String, isConnected: Bool = false) {
+        public init(id: String, name: String, pairedAt: Date, isConnected: Bool = false) {
             self.id = id
             self.name = name
+            self.pairedAt = pairedAt
             self.isConnected = isConnected
         }
 
@@ -85,6 +93,9 @@ public struct RemoteMacsSettingsSnapshot: Equatable, Sendable {
     public var listenerMessage: String?
     /// Why this Mac's key can't be used, or nil.
     public var keyMessage: String?
+    /// Whether the list of paired Macs is there but can't be used. Nobody can connect then, and an
+    /// empty ``laptops`` or ``hosts`` doesn't mean that there are none.
+    public var pairingsAreUnreadable: Bool
     /// The Macs that can connect to this one.
     public var laptops: [Laptop]
     /// The Macs that this one can connect to.
@@ -100,6 +111,7 @@ public struct RemoteMacsSettingsSnapshot: Equatable, Sendable {
     ///   - port: The port to listen on.
     ///   - listenerMessage: Why this Mac isn't listening although it should.
     ///   - keyMessage: Why this Mac's key can't be used.
+    ///   - pairingsAreUnreadable: Whether the list of paired Macs can't be used.
     ///   - laptops: The Macs that can connect to this one.
     ///   - hosts: The Macs that this one can connect to.
     public init(
@@ -110,6 +122,7 @@ public struct RemoteMacsSettingsSnapshot: Equatable, Sendable {
         port: Int = RemoteMacsSettingsSnapshot.defaultPort,
         listenerMessage: String? = nil,
         keyMessage: String? = nil,
+        pairingsAreUnreadable: Bool = false,
         laptops: [Laptop] = [],
         hosts: [Host] = []
     ) {
@@ -120,9 +133,23 @@ public struct RemoteMacsSettingsSnapshot: Equatable, Sendable {
         self.port = port
         self.listenerMessage = listenerMessage
         self.keyMessage = keyMessage
+        self.pairingsAreUnreadable = pairingsAreUnreadable
         self.laptops = laptops
         self.hosts = hosts
     }
+
+    /// Says that the list of paired Macs can't be used, or nil when it can.
+    public var pairingsMessage: String? {
+        guard pairingsAreUnreadable else { return nil }
+        return String(
+            localized: "settings.remoteMacs.pairings.unreadable",
+            defaultValue: "The list of paired Macs can't be read, so no Mac can connect.",
+            bundle: .module
+        )
+    }
+
+    /// Why no Mac can connect although the setting is on, or nil. A pairing code can't work then.
+    var blockingMessage: String? { pairingsMessage ?? keyMessage ?? listenerMessage }
 
     /// Says that another program has ``port``.
     public var portInUseMessage: String {

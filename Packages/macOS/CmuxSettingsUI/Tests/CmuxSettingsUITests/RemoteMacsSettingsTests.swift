@@ -1,11 +1,12 @@
 import CmuxSettings
+import Foundation
 import Testing
 @testable import CmuxSettingsUI
 
 @MainActor
 @Suite struct RemoteMacsSettingsTests {
-    private let laptop = RemoteMacsSettingsSnapshot.Laptop(id: "a1", name: "MacBook Air", isConnected: true)
-    private let host = RemoteMacsSettingsSnapshot.Host(id: "b2", name: "Studio")
+    private let laptop = RemoteMacsSettingsSnapshot.Laptop(id: "a1", name: "MacBook Air", pairedAt: .distantPast, isConnected: true)
+    private let host = RemoteMacsSettingsSnapshot.Host(id: "b2", name: "Studio", pairedAt: .distantPast)
 
     @Test func pageIsListedAndSearchable() throws {
         let cases = SettingsSectionID.allCases
@@ -49,6 +50,34 @@ import Testing
         #expect(!control.isEnabled)
         #expect(!control.canPair)
         #expect(control.help == "Your organization turned this off.")
+    }
+
+    @Test func unreadablePairingsBlockEveryone() {
+        var snapshot = RemoteMacsSettingsSnapshot(isAllowed: true, keyMessage: "key", pairingsAreUnreadable: true)
+        #expect(snapshot.pairingsMessage == "The list of paired Macs can't be read, so no Mac can connect.")
+        #expect(snapshot.blockingMessage == snapshot.pairingsMessage)
+        #expect(!RemoteMacsAccessControl(snapshot).canPair)
+        #expect(RemoteMacsAccessControl(snapshot).isOn)
+
+        // It is shown while the setting is off too.
+        snapshot.isAllowed = false
+        #expect(snapshot.pairingsMessage != nil)
+        snapshot.pairingsAreUnreadable = false
+        #expect(snapshot.pairingsMessage == nil)
+    }
+
+    @Test(arguments: [("key", nil, "key"), (nil, "port", "port"), ("key", "port", "key"), (nil, nil, nil)] as [(String?, String?, String?)])
+    func messageThatNobodyCanConnectStopsPairing(key: String?, listener: String?, expected: String?) {
+        let snapshot = RemoteMacsSettingsSnapshot(isAllowed: true, listenerMessage: listener, keyMessage: key)
+        #expect(snapshot.blockingMessage == expected)
+        #expect(RemoteMacsAccessControl(snapshot).canPair == (expected == nil))
+    }
+
+    @Test(arguments: [("en_US", "Paired December 27, 2026"), ("de_DE", "Paired 27. Dezember 2026")])
+    func pairingDateFollowsTheLocale(locale: String, expected: String) throws {
+        let noon = DateComponents(year: 2026, month: 12, day: 27, hour: 12)
+        let date = try #require(Calendar(identifier: .gregorian).date(from: noon))
+        #expect(RemoteMacsPairingDate(date).text(locale: Locale(identifier: locale)) == expected)
     }
 
     @Test(arguments: [

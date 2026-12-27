@@ -30,6 +30,7 @@ final class RemoteMacsPairingModel {
 
     @ObservationIgnored private let actions: RemoteMacsSettingsActions
     @ObservationIgnored private let copy: (RemoteMacsPairingCode) -> Void
+    @ObservationIgnored private let announce: (String) -> Void
     @ObservationIgnored private let clock: any Clock<Duration>
     @ObservationIgnored private let now: () -> Date
     @ObservationIgnored private var run: Task<Void, Never>?
@@ -37,16 +38,19 @@ final class RemoteMacsPairingModel {
     /// - Parameters:
     ///   - actions: Starts and cancels codes, and announces new pairings.
     ///   - copy: Puts a code on the pasteboard.
+    ///   - announce: Speaks a text with VoiceOver. It never gets the code.
     ///   - clock: Counts down. The default keeps counting while the Mac sleeps, as the host's does.
     ///   - now: Read once per code, to turn its expiry date into a time on `clock`.
     init(
         actions: RemoteMacsSettingsActions,
         copy: @escaping (RemoteMacsPairingCode) -> Void,
+        announce: @escaping (String) -> Void,
         clock: any Clock<Duration> = ContinuousClock(),
         now: @escaping () -> Date = { Date() }
     ) {
         self.actions = actions
         self.copy = copy
+        self.announce = announce
         self.clock = clock
         self.now = now
     }
@@ -56,10 +60,18 @@ final class RemoteMacsPairingModel {
         Duration.seconds(secondsLeft).formatted(.time(pattern: .minuteSecond))
     }
 
-    /// Says which Mac paired, or nil before one does.
-    var pairedMessage: String? {
-        guard case .paired(let name) = phase else { return nil }
-        return String(localized: "settings.remoteMacs.pair.paired", defaultValue: "Paired with \(name).", bundle: .module)
+    /// Why the sheet shows no code: it expired, a Mac used it, or there is none. Otherwise nil.
+    var message: String? {
+        switch phase {
+        case .closed, .starting, .code:
+            nil
+        case .expired:
+            String(localized: "settings.remoteMacs.pair.expired", defaultValue: "This code has expired.", bundle: .module)
+        case .paired(let name):
+            String(localized: "settings.remoteMacs.pair.paired", defaultValue: "Paired with \(name).", bundle: .module)
+        case .unavailable(let reason):
+            reason
+        }
     }
 
     /// Asks for a code. Call it when the sheet appears.
@@ -77,8 +89,21 @@ final class RemoteMacsPairingModel {
     /// Forgets the code and cancels it on the host. Call it when the sheet is gone, however it closed.
     func close() {
         guard phase != .closed else { return }
-        phase = .closed
-        secondsLeft = 0
+        end(in: .closed)
+    }
+
+    /// Cancels the code because no Mac can connect any more. A Mac that already paired stays on screen.
+    ///
+    /// - Parameter reason: Shown in place of the code.
+    func block(_ reason: String) {
+        switch phase {
+        case .closed, .paired, .unavailable(reason): return
+        case .starting, .code, .expired, .unavailable: end(in: .unavailable(reason))
+        }
+    }
+
+    private func end(in newPhase: Phase) {
+        show(newPhase)
         let previous = run
         previous?.cancel()
         run = Task { [actions] in
@@ -92,6 +117,13 @@ final class RemoteMacsPairingModel {
     func copyCode() {
         guard case .code(let code) = phase else { return }
         copy(code)
+    }
+
+    /// Leaves the code, and says why if there is something to say.
+    private func show(_ newPhase: Phase) {
+        phase = newPhase
+        secondsLeft = 0
+        if let message { announce(message) }
     }
 
     private func begin() {
@@ -114,8 +146,8 @@ final class RemoteMacsPairingModel {
         let offer = await actions.startPairing()
         guard !Task.isCancelled else { return }
         switch offer {
-        case .unavailable(let message):
-            phase = .unavailable(message)
+        case .unavailable(let reason):
+            show(.unavailable(reason))
         case .code(let code, let expires):
             let lifetime = Duration.seconds(expires.timeIntervalSince(now()))
             secondsLeft = wholeSeconds(lifetime)
@@ -125,8 +157,7 @@ final class RemoteMacsPairingModel {
                 // Goes on after the code expired. A Mac that used it in the last moment is announced late.
                 for await name in names {
                     guard !Task.isCancelled else { return }
-                    phase = .paired(name)
-                    secondsLeft = 0
+                    show(.paired(name))
                     group.cancelAll()
                     return
                 }
@@ -140,7 +171,7 @@ final class RemoteMacsPairingModel {
             let left = clock.now.duration(to: end)
             secondsLeft = wholeSeconds(left)
             guard secondsLeft > 0 else {
-                phase = .expired
+                show(.expired)
                 await actions.cancelPairing()
                 return
             }

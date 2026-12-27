@@ -1,27 +1,34 @@
-import AppKit
-import SwiftUI
+import Foundation
 import Testing
 @testable import CmuxSettingsUI
 
 @MainActor
 @Suite(.timeLimit(.minutes(1))) struct RemoteMacsPairSheetTests {
+    private let host = FakePairingHost()
+    private let code = RemoteMacsPairingCode("K7QX-92MD-4HTP-W3RC")
+    private let model: RemoteMacsPairingModel
+
+    init() {
+        host.offer = .code(code, expires: Date().addingTimeInterval(600))
+        model = RemoteMacsPairingModel(actions: host.actions, copy: { _ in }, announce: { _ in })
+    }
+
     /// However the sheet goes away, its view disappears. That alone has to end the code.
     @Test func codeLastsAsLongAsTheView() async throws {
-        let host = FakePairingHost()
-        let code = RemoteMacsPairingCode("K7QX-92MD-4HTP-W3RC")
-        host.offer = .code(code, expires: Date().addingTimeInterval(600))
-        let model = RemoteMacsPairingModel(actions: host.actions, copy: { _ in })
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 440, height: 300), styleMask: [.titled], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.setFrameOrigin(NSPoint(x: -4000, y: -4000))
-        defer { window.close() }
-
-        window.contentView = NSHostingView(rootView: RemoteMacsPairSheet(model: model, address: "studio.local"))
-        window.orderBack(nil)
+        let page = HostedPage(RemoteMacsPairSheet(model: model, address: "studio.local", blockingMessage: nil))
         try await ChangeWaiter().wait { model.phase == .code(code) }
 
-        window.contentView = nil
+        page.close()
         try await ChangeWaiter().wait { host.cancels == 1 }
         #expect(model.phase == .closed)
+    }
+
+    /// The message can arrive between the click and the sheet.
+    @Test func sheetThatOpensTooLateShowsNoCode() async throws {
+        let page = HostedPage(RemoteMacsPairSheet(model: model, address: "studio.local", blockingMessage: "The port is in use."))
+        defer { page.close() }
+        try await ChangeWaiter().wait { host.cancels == 1 }
+        #expect(model.phase == .unavailable("The port is in use."))
+        #expect(host.starts == 0)
     }
 }

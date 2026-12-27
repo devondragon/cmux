@@ -1,3 +1,4 @@
+import Accessibility
 import AppKit
 import CmuxFoundation
 import SwiftUI
@@ -20,7 +21,13 @@ struct RemoteMacsSection: View {
         self.actions = actions
         _pairing = State(initialValue: RemoteMacsPairingModel(
             actions: actions,
-            copy: { RemoteMacsCodePasteboard(pasteboard: .general).copy($0) }
+            copy: { RemoteMacsCodePasteboard(pasteboard: .general).copy($0) },
+            announce: { text in
+                // The sheet's content changes at the same time, and that must not cut the text off.
+                var announcement = AttributedString(text)
+                announcement.accessibilitySpeechAnnouncementPriority = .high
+                AccessibilityNotification.Announcement(announcement).post()
+            }
         ))
     }
 
@@ -48,12 +55,12 @@ struct RemoteMacsSection: View {
             }
         }
         .onChange(of: snapshot.port) { editedPort = nil }
-        .onChange(of: access.canPair) { _, canPair in
+        .onChange(of: access.isOn) { _, isOn in
             // The host has ended the code by now.
-            if !canPair { showsPairSheet = false }
+            if !isOn { showsPairSheet = false }
         }
         .sheet(isPresented: $showsPairSheet) {
-            RemoteMacsPairSheet(model: pairing, address: snapshot.addressText)
+            RemoteMacsPairSheet(model: pairing, address: snapshot.addressText, blockingMessage: snapshot.blockingMessage)
         }
     }
 
@@ -79,6 +86,8 @@ struct RemoteMacsSection: View {
                 .disabled(!access.isEnabled)
                 .accessibilityIdentifier("SettingsRemoteMacsAllowToggle")
             }
+            // Whatever the setting is, or the lists would look empty.
+            if let message = snapshot.pairingsMessage { RemoteMacsWarning(text: message).padding(.bottom, 9) }
             if access.isOn {
                 if let message = snapshot.keyMessage { RemoteMacsWarning(text: message).padding(.bottom, 9) }
                 if let message = snapshot.listenerMessage { RemoteMacsWarning(text: message).padding(.bottom, 9) }
@@ -146,13 +155,14 @@ struct RemoteMacsSection: View {
 
     private var laptopsCard: some View {
         SettingsCard {
-            if snapshot.laptops.isEmpty {
+            if snapshot.laptops.isEmpty, !snapshot.pairingsAreUnreadable {
                 SettingsCardNote(String(localized: "settings.remoteMacs.laptops.none", defaultValue: "None.", bundle: .module))
                 SettingsCardDivider()
             }
             ForEach(snapshot.laptops) { laptop in
                 RemoteMacsSettingsRow(
                     name: laptop.name,
+                    pairedAt: laptop.pairedAt,
                     symbolName: "laptopcomputer",
                     isConnected: laptop.isConnected,
                     removalHelp: String(
@@ -184,7 +194,7 @@ struct RemoteMacsSection: View {
 
     private var hostsCard: some View {
         SettingsCard {
-            if snapshot.hosts.isEmpty {
+            if snapshot.hosts.isEmpty, !snapshot.pairingsAreUnreadable {
                 SettingsCardNote(String(
                     localized: "settings.remoteMacs.hosts.none",
                     defaultValue: "None. Choose File > Connect to Remote dmux Host…",
@@ -195,6 +205,7 @@ struct RemoteMacsSection: View {
             ForEach(snapshot.hosts) { host in
                 RemoteMacsSettingsRow(
                     name: host.name,
+                    pairedAt: host.pairedAt,
                     symbolName: "desktopcomputer",
                     isConnected: host.isConnected,
                     removalHelp: String(

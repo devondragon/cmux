@@ -16,6 +16,7 @@ import Testing
         model = RemoteMacsPairingModel(
             actions: host.actions,
             copy: { host.copied.append($0) },
+            announce: { host.announced.append($0) },
             clock: clock,
             now: { Self.start }
         )
@@ -66,6 +67,7 @@ import Testing
         try await wait { host.cancels == 1 }
         #expect(model.phase == .expired)
         #expect(model.secondsLeft == 0)
+        #expect(host.announced == ["This code has expired."])
     }
 
     @Test func expiredCodeCanBeReplaced() async throws {
@@ -83,7 +85,8 @@ import Testing
         try await openAndShowCode()
         host.pair("MacBook Air")
         try await wait { model.phase == .paired("MacBook Air") }
-        #expect(model.pairedMessage == "Paired with MacBook Air.")
+        #expect(model.message == "Paired with MacBook Air.")
+        #expect(host.announced == ["Paired with MacBook Air."])
         #expect(model.secondsLeft == 0)
 
         // The countdown has ended too, so it can't replace the name later.
@@ -104,8 +107,44 @@ import Testing
         host.offer = .unavailable("The list of paired Macs can't be read.")
         model.open()
         try await wait { model.phase == .unavailable("The list of paired Macs can't be read.") }
+        #expect(model.message == "The list of paired Macs can't be read.")
+        #expect(host.announced == ["The list of paired Macs can't be read."])
         model.copyCode()
         #expect(host.copied.isEmpty)
+    }
+
+    @Test func blockingCancelsTheCodeAndSaysWhy() async throws {
+        try await openAndShowCode()
+        #expect(host.announced.isEmpty)
+        model.block("The port is in use.")
+        #expect(model.phase == .unavailable("The port is in use."))
+        #expect(model.secondsLeft == 0)
+        #expect(host.announced == ["The port is in use."])
+        try await wait { host.cancels == 1 }
+        #expect(clock.sleeperCount == 0)
+    }
+
+    @Test func blockingBeforeTheCodeArrivesCancelsIt() async throws {
+        host.holdsStart = true
+        model.open()
+        try await wait { host.starts == 1 }
+        model.block("The port is in use.")
+        host.releaseStart()
+        try await wait { host.cancels == 1 }
+        #expect(host.log == ["start", "started", "cancel"])
+        #expect(model.phase == .unavailable("The port is in use."))
+    }
+
+    @Test func blockingChangesNothingWithoutACode() async throws {
+        model.block("The port is in use.")
+        #expect(model.phase == .closed)
+
+        try await openAndShowCode()
+        host.pair("MacBook Air")
+        try await wait { model.phase == .paired("MacBook Air") }
+        model.block("The port is in use.")
+        #expect(model.phase == .paired("MacBook Air"))
+        #expect(host.announced == ["Paired with MacBook Air."])
     }
 
     /// The host makes the code only after the sheet is gone, so the cancel has to come later still.

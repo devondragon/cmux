@@ -4,6 +4,7 @@ import SwiftUI
 /// A paired Mac with its Remove button. Asks for confirmation before it removes the Mac.
 struct RemoteMacsSettingsRow: View {
     let name: String
+    let pairedAt: Date
     let symbolName: String
     let isConnected: Bool
     /// What removing this Mac does.
@@ -22,19 +23,18 @@ struct RemoteMacsSettingsRow: View {
                 // Symbols differ in height, and the rows must not.
                 .frame(width: 26, height: 18)
                 .accessibilityHidden(true)
-            Text(name)
-                .cmuxFont(size: 13, weight: .medium)
-                .lineLimit(1)
-                .truncationMode(.middle)
-                .help(name)
-            if isConnected {
-                HStack(spacing: 5) {
-                    Circle().fill(.green).frame(width: 6, height: 6).accessibilityHidden(true)
-                    Text(String(localized: "settings.remoteMacs.connected", defaultValue: "Connected now", bundle: .module))
-                        .cmuxFont(.caption)
-                        .foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 10) {
+                    Text(name)
+                        .cmuxFont(size: 13, weight: .medium)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .help(name)
+                    if isConnected { connectedLabel }
                 }
-                .fixedSize()
+                Text(pairedText)
+                    .cmuxFont(.caption)
+                    .foregroundStyle(.secondary)
             }
             Spacer(minLength: 8)
             Button(String(localized: "settings.remoteMacs.remove", defaultValue: "Remove…", bundle: .module)) {
@@ -60,7 +60,19 @@ struct RemoteMacsSettingsRow: View {
             }
             Button(String(localized: "settings.remoteMacs.cancel", defaultValue: "Cancel", bundle: .module), role: .cancel) {}
         } message: {
-            Text(removalHelp)
+            Text(verbatim: "\(pairedText)\n\n\(removalHelp)")
         }
     }
+
+    private var connectedLabel: some View {
+        HStack(spacing: 5) {
+            Circle().fill(.green).frame(width: 6, height: 6).accessibilityHidden(true)
+            Text(String(localized: "settings.remoteMacs.connected", defaultValue: "Connected now", bundle: .module))
+                .cmuxFont(.caption)
+                .foregroundStyle(.secondary)
+        }
+        .fixedSize()
+    }
+
+    private var pairedText: String { RemoteMacsPairingDate(pairedAt).text() }
 }
