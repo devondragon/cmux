@@ -297,11 +297,39 @@ extension MobileHostAuthorizationTests {
         }
         service.debugRecordClientIDForTesting("mac-laptop", connectionID: old)
         service.debugRecordClientIDForTesting("mac-laptop", connectionID: new)
+        controller.mobileViewportReportsBySurfaceID[surfaceID]?["mac-laptop"]?.updatedAt = Date()
 
         service.debugRemoveConnectionForTesting(id: old)
         #expect(controller.mobileViewportReportsBySurfaceID[surfaceID]?["mac-laptop"] != nil)
         service.debugRemoveConnectionForTesting(id: new)
         #expect(controller.mobileViewportReportsBySurfaceID[surfaceID]?["mac-laptop"] == nil)
+    }
+
+    /// The device left one terminal while it was offline, so no clear arrived,
+    /// and a relaunched phone app counts its generations from 1 again.
+    @MainActor
+    @Test func lateCloseClearsWhatTheReconnectedDeviceNoLongerShows() {
+        let service = MobileHostService.shared, controller = TerminalController.shared
+        service.debugResetMobileLifecycleStateForTesting()
+        let old = UUID(), new = UUID(), left = UUID(), shown = UUID()
+        let before = Date().addingTimeInterval(-60), after = Date().addingTimeInterval(60)
+        for (surfaceID, date) in [(left, before), (shown, after)] {
+            controller.mobileViewportReportsBySurfaceID[surfaceID] = [
+                "phone": TerminalController.MobileViewportReport(
+                    columns: 50, rows: 30, updatedAt: date, generation: 20, sticky: true
+                )
+            ]
+        }
+        defer {
+            for surfaceID in [left, shown] { controller.mobileViewportReportsBySurfaceID[surfaceID] = nil }
+            service.debugResetMobileLifecycleStateForTesting()
+        }
+        service.debugRecordClientIDForTesting("phone", connectionID: old)
+        service.debugRecordClientIDForTesting("phone", connectionID: new)
+
+        service.debugRemoveConnectionForTesting(id: old)
+        #expect(controller.mobileViewportReportsBySurfaceID[left]?["phone"] == nil)
+        #expect(controller.mobileViewportReportsBySurfaceID[shown]?["phone"] != nil)
     }
 
     /// iPhone networking may stay allowed while policy bans other Macs.
