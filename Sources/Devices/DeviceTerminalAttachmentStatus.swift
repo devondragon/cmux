@@ -9,6 +9,8 @@ final class DeviceTerminalAttachmentStatus {
     private(set) var isConnecting = true
     private(set) var isDismissed = false
     private var hasDisconnected = false
+    /// Fork: whether typed input may be sent; also true during a screen refresh.
+    @ObservationIgnored var acceptsInput = false
     @ObservationIgnored var onRetry: (() -> Void)?
     @ObservationIgnored var onChange: (() -> Void)?
 

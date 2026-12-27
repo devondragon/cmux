@@ -40,10 +40,16 @@ final class DeviceTerminalMirrorSession {
     let attachment: DeviceTerminalAttachmentStatus
     private(set) var phase: Phase = .idle {
         didSet {
-            inputRouter.setEnabled(phase == .attached)
+            // Fork: a refresh of a live mirror keeps sending input. It runs on
+            // every size change, so a key typed right after one was lost.
+            if phase != .attached, phase != .attaching { isLive = false }
+            attachment.acceptsInput = phase == .attached || (phase == .attaching && isLive)
+            inputRouter.setEnabled(attachment.acceptsInput)
             attachment.update(connected: phase == .attached, connecting: phase == .attaching)
         }
     }
+    /// Fork: attached, with no lost or replaced link since.
+    private var isLive = false
     private(set) var assignedGrid: (columns: Int, rows: Int)?
     var onAttached: (@MainActor () -> Void)?
     /// The reserved pane's early input, held until an attach sticks. Losing
@@ -104,7 +110,7 @@ final class DeviceTerminalMirrorSession {
         let clientID = viewer?.clientID
         inputRouter = DeviceTerminalInputRouter(
             send: { @MainActor data in
-                guard attachment.isConnected, isConnected() else { throw DeviceLinkError.notConnected }
+                guard attachment.acceptsInput, isConnected() else { throw DeviceLinkError.notConnected }
                 guard let text = String(data: data, encoding: .utf8) else { throw DeviceTerminalInputRouter.InputError.invalidEncoding }
                 var input: [String: Any] = [
                     "workspace_id": remoteWorkspaceID,
@@ -253,6 +259,7 @@ final class DeviceTerminalMirrorSession {
             }
         case .linkReconnected:
             sizingPolicyPending = true // Fork
+            isLive = false
             scheduleAttach()
         case .linkLost:
             linkDropped()
@@ -328,7 +335,9 @@ final class DeviceTerminalMirrorSession {
             for chunk in buffered { handle(.bytes(sequence: chunk.sequence, data: chunk.data)) }
             // A replay queued meanwhile re-enters `.attaching` at once, which
             // drops input the router has not sent yet. Hand over held input
-            // only on the attach that sticks.
+            // only on the attach that sticks. Fork: with none held, input
+            // can't get ahead of it, so the first attach is enough.
+            if !replayNeeded || adoptedRelay == nil { isLive = true }
             if !replayNeeded { onAttached?() }
         } catch DeviceLinkError.notConnected {
             guard phase != .stopped else { return }
