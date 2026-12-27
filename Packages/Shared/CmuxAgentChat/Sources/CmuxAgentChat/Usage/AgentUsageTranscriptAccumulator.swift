@@ -253,7 +253,7 @@ public struct AgentUsageTranscriptAccumulator: Sendable {
         return trimmed
     }
 
-    private static let maximumCount = 1 << 40
+    private static let maximumCount = 1 << 40 // Fork: DMX-17
 
     private static func int(_ value: Any?) -> Int {
         switch value {

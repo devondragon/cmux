@@ -32,6 +32,7 @@ struct SidebarOutputTokenTests {
         let metadata = WorkspaceSidebarMetadataModel(limitProvider: UnlimitedLog())
         let clock = WallClock()
         var windowByWorkspace: [UUID: UUID] = [:]
+        var windowByPane: [UUID: UUID] = [:]
         private(set) var coordinator: SidebarAgentUsageCoordinator!
         private var eventSeconds: TimeInterval = 0
         static let openedAt = Date(timeIntervalSince1970: 1_800_000_000)
@@ -50,7 +51,9 @@ struct SidebarOutputTokenTests {
                 defaults: defaults,
                 coalesceInterval: .zero,
                 tokenStore: store,
-                windowLookup: { [unowned self] workspace, _ in windowByWorkspace[workspace] }
+                windowLookup: { [unowned self] workspace, pane in
+                    if let pane { windowByPane[pane] } else { windowByWorkspace[workspace] }
+                }
             ) { [metadata] _ in metadata }
         }
 
@@ -76,6 +79,7 @@ struct SidebarOutputTokenTests {
             _ name: WorkstreamEvent.HookEventName,
             session: String,
             workspace: UUID? = nil,
+            pane: UUID? = nil,
             source: String = "claude"
         ) {
             eventSeconds += 1
@@ -84,6 +88,7 @@ struct SidebarOutputTokenTests {
                 hookEventName: name,
                 source: source,
                 workspaceId: (workspace ?? self.workspace).uuidString,
+                surfaceId: pane?.uuidString,
                 transcriptPath: path(session),
                 receivedAt: Date(timeIntervalSince1970: eventSeconds)
             ))
@@ -119,6 +124,23 @@ struct SidebarOutputTokenTests {
         await fixture.coordinator.waitUntilIdle()
         #expect(fixture.output(fixture.windowA) == 100)
         #expect(fixture.output(fixture.windowB) == 30)
+    }
+
+    @Test func aMovedPaneCountsForItsNewWindowEvenWhenEventsNameTheOldWorkspace() async throws {
+        let fixture = try Fixture()
+        let pane = UUID()
+        fixture.windowByPane[pane] = fixture.windowB
+        try fixture.write("a", output: 100, to: "A")
+        fixture.send(.preToolUse, session: "A", pane: pane)
+        await fixture.coordinator.waitUntilIdle()
+
+        // The pane closes before the queued event that reads its last message.
+        fixture.windowByPane[pane] = nil
+        try fixture.write("b", output: 5, to: "A")
+        fixture.send(.stop, session: "A", pane: pane)
+        await fixture.coordinator.waitUntilIdle()
+        #expect(fixture.output(fixture.windowA) == 0)
+        #expect(fixture.output(fixture.windowB) == 105)
     }
 
     @Test func theLastMessageOfAnEndedSessionIsCounted() async throws {
@@ -314,7 +336,7 @@ struct SidebarOutputTokenTests {
         #expect(appDelegate.windowId(showingAgentIn: workspaceA.id, surfaceId: nil) == windowA)
         #expect(appDelegate.windowId(showingAgentIn: workspaceA.id, surfaceId: paneB) == windowB, "the event names the workspace the pane left")
         #expect(appDelegate.windowId(showingAgentIn: windowB, surfaceId: nil) == windowB, "an agent in the window's Dock")
-        #expect(appDelegate.windowId(showingAgentIn: UUID(), surfaceId: UUID()) == nil)
+        #expect(appDelegate.windowId(showingAgentIn: workspaceA.id, surfaceId: UUID()) == nil, "the pane has closed")
     }
 
     // MARK: Text
