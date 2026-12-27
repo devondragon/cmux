@@ -11,7 +11,7 @@ import Testing
     private let laptop = PairedLaptop(id: PairedMacStoreTests.newID(), name: "Laptop", pairedAt: Date())
     private let host = PairedHost(
         id: PairedMacStoreTests.newID(),
-        profile: RemoteMacProfile(name: "Host", deviceID: "device", instanceTag: "tag"),
+        profile: RemoteMacProfile(name: "Host", instanceTag: "tag"),
         address: RemoteMacAddress(host: "192.0.2.1", port: 47611),
         pairedAt: Date()
     )
@@ -71,7 +71,7 @@ import Testing
         let renamed = PairedLaptop(id: laptop.id, name: "Renamed", pairedAt: Date())
         let moved = PairedHost(
             id: host.id,
-            profile: RemoteMacProfile(name: "Renamed", deviceID: "device", instanceTag: "tag"),
+            profile: RemoteMacProfile(name: "Renamed", instanceTag: "tag"),
             address: host.address,
             pairedAt: Date()
         )
@@ -227,7 +227,7 @@ import Testing
         let renamed = PairedLaptop(id: laptop.id, name: "Renamed", pairedAt: Date())
         let moved = PairedHost(
             id: host.id,
-            profile: RemoteMacProfile(name: "Renamed", deviceID: "device", instanceTag: "tag"),
+            profile: RemoteMacProfile(name: "Renamed", instanceTag: "tag"),
             address: host.address,
             pairedAt: Date()
         )
@@ -434,12 +434,12 @@ import Testing
         ("e" + String(repeating: "\u{301}", count: 500), "e" + String(repeating: "\u{301}", count: 63)),
     ])
     func namesAreCleaned(name: String, expected: String) throws {
-        let profile = RemoteMacProfile(name: name, deviceID: "device", instanceTag: "tag")
+        let profile = RemoteMacProfile(name: name, instanceTag: "tag")
         #expect(profile.name == expected)
         #expect(PairedLaptop(id: laptop.id, name: name, pairedAt: Date()).name == expected)
 
         // Names from the other Mac and from the file arrive through the decoder.
-        let profileJSON = try JSONEncoder().encode(["name": name, "deviceID": "device", "instanceTag": "tag"])
+        let profileJSON = try JSONEncoder().encode(["name": name, "instanceTag": "tag"])
         #expect(try JSONDecoder().decode(RemoteMacProfile.self, from: profileJSON) == profile)
         let nameJSON = try #require(String(data: JSONEncoder().encode(name), encoding: .utf8))
         let laptopJSON = Data(#"{"id":"\#(laptop.id.hex)","name":\#(nameJSON),"pairedAt":0}"#.utf8)

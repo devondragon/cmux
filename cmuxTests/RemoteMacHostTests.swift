@@ -463,7 +463,8 @@ extension MobileHostAuthorizationTests {
 
             let client = try await test.connect(laptop)
             let status = try await client.request("mobile.host.status")
-            #expect(status.result["mac_device_id"] as? String == saved.profile.deviceID)
+            // The key that the laptop checks, and nothing that the host could make up.
+            #expect(status.result["mac_device_id"] as? String == test.identity.id.hex)
             await test.tearDown()
         }
 

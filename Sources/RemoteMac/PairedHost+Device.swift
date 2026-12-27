@@ -7,9 +7,10 @@ import Foundation
 extension PairedHost {
     /// How the surface catalog and saved panes name this host.
     ///
-    /// The host said this about itself, so it proves nothing. Only the key does.
+    /// The host proves this ID on every connection, so no other Mac can take its place. The tag is
+    /// the host's own claim and can only tell apart what belongs to this key.
     var deviceInstance: SurfaceDeviceInstanceID {
-        SurfaceDeviceInstanceID(deviceID: profile.deviceID, tag: profile.instanceTag)
+        SurfaceDeviceInstanceID(deviceID: id.hex, tag: profile.instanceTag)
     }
 
     /// The host as a row that mirroring may connect to at any time.

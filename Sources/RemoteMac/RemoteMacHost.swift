@@ -65,6 +65,7 @@ final class RemoteMacHost {
     @ObservationIgnored private var watches: [Task<Void, Never>] = []
     /// Made once the key is known, and then kept.
     @ObservationIgnored private var listener: RemoteMacListener?
+    /// What a laptop calls this Mac: the ID of the key that it proved.
     @ObservationIgnored private var hostDeviceID: String?
     /// The last change to the listener. The next one waits for it, so they can't overtake each other.
     @ObservationIgnored private var listenerChange: Task<Void, Never>?
@@ -202,7 +203,7 @@ final class RemoteMacHost {
         guard listener == nil else { return }
         listener = new
         keyError = nil
-        hostDeviceID = profile.deviceID
+        hostDeviceID = identity.id.hex
         Task { [weak self] in
             for await state in states { self?.show(state) }
         }

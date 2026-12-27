@@ -6,7 +6,7 @@ import Network
 
 /// A whole host on 127.0.0.1: a pairings file in its own folder, a code, and a listener that echoes.
 struct AdmissionHost: Sendable {
-    static let profile = RemoteMacProfile(name: "Studio", deviceID: "device-1", instanceTag: "tag-1")
+    static let profile = RemoteMacProfile(name: "Studio", instanceTag: "tag-1")
 
     let identity: RemoteMacIdentity
     /// Stands still, so nothing times out unless a test moves it.

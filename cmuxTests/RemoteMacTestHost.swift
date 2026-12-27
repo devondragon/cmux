@@ -15,7 +15,7 @@ import Testing
 /// A host with its own file, settings, keychain and connections. It listens on 127.0.0.1 only.
 @MainActor
 final class RemoteMacTestHost {
-    nonisolated static let profile = RemoteMacProfile(name: "Studio", deviceID: "device-1", instanceTag: "tag-1")
+    nonisolated static let profile = RemoteMacProfile(name: "Studio", instanceTag: "tag-1")
 
     let folder = FileManager.default.temporaryDirectory
         .appendingPathComponent("remote-mac-host-\(UUID().uuidString)", isDirectory: true)

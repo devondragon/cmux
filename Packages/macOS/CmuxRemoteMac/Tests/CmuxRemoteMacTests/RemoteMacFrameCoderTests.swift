@@ -5,7 +5,7 @@ import Testing
 
 @Suite struct RemoteMacFrameCoderTests {
     private let coder = RemoteMacFrameCoder()
-    private let profile = RemoteMacProfile(name: "Studio", deviceID: "device-1", instanceTag: "tag-1")
+    private let profile = RemoteMacProfile(name: "Studio", instanceTag: "tag-1")
 
     @Test func roundTrips() throws {
         let purposes: [RemoteMacHello.Purpose] = [

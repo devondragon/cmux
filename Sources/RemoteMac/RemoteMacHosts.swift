@@ -8,12 +8,11 @@ import Observation
 
 /// Fork: the Macs that this one paired with, and the links that mirror their workspaces.
 ///
-/// Nothing connects until the user chooses a host, or ``connectRestoredHosts()`` finds panes that
-/// were open before a restart. From then on a link reconnects by itself until it is told that
-/// trying again can't help.
+/// Nothing connects until the user chooses a host, or a restored pane needs one. From then on a link
+/// reconnects by itself until it is told that trying again can't help, or the user disconnects it.
 @MainActor
 @Observable
-final class RemoteMacHosts {
+final class RemoteMacHosts: PairedMacPaneOwner {
     /// A paired host as the user sees it.
     struct Entry: Identifiable, Equatable {
         let host: PairedHost
@@ -38,8 +37,8 @@ final class RemoteMacHosts {
         case invalidAddress
         /// The host closed the workspace in the meantime.
         case workspaceNotFound
-        /// The Mac with this name is paired already, but its key was another one.
-        case pairedWithAnotherKey(name: String)
+        /// This Mac is still telling a host that it was removed.
+        case removalInProgress
 
         var errorDescription: String? {
             switch self {
@@ -53,11 +52,11 @@ final class RemoteMacHosts {
                     localized: "remoteMac.error.workspaceNotFound",
                     defaultValue: "This workspace is no longer open on the other Mac."
                 )
-            case let .pairedWithAnotherKey(name):
-                String(format: String(
-                    localized: "remoteMac.error.pairedWithAnotherKey",
-                    defaultValue: "%@ is paired already, but its key has changed. Remove the old pairing first, then pair again with a new code."
-                ), name)
+            case .removalInProgress:
+                String(
+                    localized: "remoteMac.error.removalInProgress",
+                    defaultValue: "A pairing is still being removed. Wait a few seconds, then pair again with a new code."
+                )
             }
         }
     }
@@ -68,6 +67,8 @@ final class RemoteMacHosts {
     }
 
     private(set) var entries: [Entry] = []
+    /// Whether the pairings file is there but can't be used. ``entries`` then stays as last read.
+    private(set) var pairingsAreUnreadable = false
 
     private let store: PairedMacStore
     private let keys: RemoteMacKeyStore
@@ -83,8 +84,16 @@ final class RemoteMacHosts {
     @ObservationIgnored private var openings: [RemoteMacID: Task<Void, Never>] = [:]
     /// Why this Mac's key couldn't be used, for hosts that have no link because of it.
     @ObservationIgnored private var keyFailures: [RemoteMacID: DeviceLinkFailure] = [:]
+    /// Hosts that only the user may connect to again.
+    @ObservationIgnored private var disconnected: Set<RemoteMacID> = []
     /// Hosts that must not be connected again, because their pairing is about to go.
     @ObservationIgnored private var removals: Set<RemoteMacID> = []
+    /// Every removal since the start, so that pairing notices one that began in the meantime.
+    @ObservationIgnored private var startedRemovals: [RemoteMacID] = []
+    /// Until the first read, nobody knows whether a restored pane's host is still paired.
+    @ObservationIgnored private var hasReadHosts = false
+    /// A look at the restored panes that hasn't begun, so many restored workspaces need only one.
+    @ObservationIgnored private var restoredPanesCheck: Task<Void, Never>?
     @ObservationIgnored private var watches: [Task<Void, Never>] = []
 
     /// Makes an empty list that does nothing until ``start()``.
@@ -113,9 +122,10 @@ final class RemoteMacHosts {
         self.makeDialer = makeDialer
     }
 
-    /// Reads the pairings. It connects to nobody.
+    /// Reads the pairings, and connects to the hosts whose panes are restored, now or later.
     func start() async {
         guard watches.isEmpty else { return }
+        catalog.pairedMacs = self
         let policyChanges = ManagedDevicePolicy.changeSignals(notificationCenter: notificationCenter)
         watches = [
             Task { [weak self] in
@@ -126,12 +136,17 @@ final class RemoteMacHosts {
             }
         ]
         await readHosts()
+        // Session restore may have been faster.
+        connectRestoredHosts()
     }
 
     /// Ends every link. Mirrored panes stay open with their last output.
     func stop() {
         for watch in watches { watch.cancel() }
         watches = []
+        restoredPanesCheck?.cancel()
+        restoredPanesCheck = nil
+        if catalog.pairedMacs === self { catalog.pairedMacs = nil }
         for host in hosts { endLink(to: host.id) }
         show()
     }
@@ -148,18 +163,25 @@ final class RemoteMacHosts {
         guard let address = RemoteMacAddress(typed: typedAddress) else { throw Failure.invalidAddress }
         // One message for every bad code, whoever notices it.
         guard let code = PairingCode(typed: typedCode) else { throw RemoteMacConnectionError.codeNotAccepted }
+        // Which host answers isn't known before the code is used, so any removal has to end first.
+        guard removals.isEmpty else { throw Failure.removalInProgress }
+        let earlierRemovals = startedRemovals.count
         // The host saves the pairing first, so find out before that whether this Mac can.
-        _ = try await store.pairings()
+        await readHosts()
+        if pairingsAreUnreadable { throw PairedMacStoreError.unreadable }
         let dialer = makeDialer(try await keys.identity())
         let host = try await dialer.pair(at: address, code: code, name: await name())
-        let old = try await store.pairings().hosts.first { $0.id != host.id && $0.deviceInstance == host.deviceInstance }
-        if let old {
-            // Panes and links go by the device, so both at once would mix them up. Replacing the old
-            // key without asking would be the "continue anyway" that this app doesn't offer.
+        guard !startedRemovals[earlierRemovals...].contains(host.id) else {
             try? await dialer.unpair(from: host)
-            throw Failure.pairedWithAnotherKey(name: old.profile.name)
+            throw Failure.removalInProgress
         }
-        try await store.add(host)
+        do {
+            try await store.add(host)
+        } catch {
+            // The host lists this Mac now. An older pairing with the same key still works, so it stays.
+            if !hosts.contains(where: { $0.id == host.id }) { try? await dialer.unpair(from: host) }
+            throw error
+        }
         await readHosts()
         reconnect(to: host)
         return host
@@ -167,9 +189,10 @@ final class RemoteMacHosts {
 
     /// Makes the link use a pairing that was just saved.
     private func reconnect(to host: PairedHost) {
+        disconnected.remove(host.id)
         guard let link = links[host.id] else { return connect(host.id) }
         guard link.provider.instance == host.deviceInstance, let record = try? host.directoryRecord() else {
-            // The panes of the old device can't be matched to the new one.
+            // The host has another instance tag now, so the panes of the old one can't be matched to it.
             endLink(to: host.id)
             return connect(host.id)
         }
@@ -194,11 +217,13 @@ final class RemoteMacHosts {
     /// The host's workspaces stay open there. The pairing is removed here even when the host can't
     /// be asked, which takes some seconds to find out.
     ///
-    /// - Throws: `PairedMacStoreError` when the removal couldn't be saved. The host is gone from the
-    ///   list anyway, but may come back after the app restarts.
+    /// - Throws: `PairedMacStoreError` when the removal couldn't be saved, because the file can't be
+    ///   read or written. The host is gone from ``entries`` and can't be dialed anyway, but it may
+    ///   come back after the app restarts.
     func remove(_ id: RemoteMacID) async throws -> Removal {
         guard let host = hosts.first(where: { $0.id == id }) else { return .removedOnBoth }
         removals.insert(id)
+        startedRemovals.append(id)
         defer { removals.remove(id) }
         // The link has to end first. On a live one, closing a pane closes its terminal on the host.
         links[id]?.provider.stop()
@@ -216,6 +241,7 @@ final class RemoteMacHosts {
         do {
             try await store.removeHost(id)
         } catch {
+            hosts.removeAll { $0.id == id }
             await readHosts()
             throw error
         }
@@ -225,8 +251,15 @@ final class RemoteMacHosts {
 
     /// Closes the panes that show a host's terminals, and the workspaces that this leaves empty.
     private func closePanes(of machine: SurfaceMachineID) {
-        let shown = catalog.projections.union(catalog.pendingRestoredProjections.projections)
-        for pane in shown where pane.resource.machine == machine {
+        var panes = catalog.projections.union(catalog.pendingRestoredProjections.projections)
+            .filter { $0.resource.machine == machine }
+            .map { (panelID: $0.panelID, workspaceID: $0.workspaceID) }
+        // Panes whose terminal the host was still creating aren't in the catalog yet.
+        let workspaces = AppDelegate.shared?.liveWorkspaceIdentityTabManagers().flatMap(\.tabs) ?? []
+        panes += workspaces.flatMap { workspace in
+            workspace.cloudPendingCreations.values.filter { $0.machine == machine }.map { ($0.panelID, workspace.id) }
+        }
+        for pane in panes {
             if DockSplitStore.liveStore(containingPanel: pane.panelID) != nil {
                 SurfacePaneFactory.close(panelID: pane.panelID, in: pane.workspaceID)
             } else {
@@ -242,8 +275,10 @@ final class RemoteMacHosts {
     /// This can wait for as long as macOS shows a keychain prompt. ``entries`` says how it goes.
     func connect(_ id: RemoteMacID) {
         guard hosts.contains(where: { $0.id == id }), !removals.contains(id), openings[id] == nil else { return }
-        if let link = links[id] {
-            link.provider.link.refresh()
+        disconnected.remove(id)
+        if let provider = links[id]?.provider {
+            if provider.record.isPaused { setPaused(false, provider) }
+            provider.link.refresh()
         } else {
             keyFailures[id] = nil
             openings[id] = Task { [weak self] in await self?.openLink(to: id) }
@@ -251,27 +286,48 @@ final class RemoteMacHosts {
         show()
     }
 
-    /// Ends the link until the user connects again. Mirrored panes stay open with their last output.
+    /// Ends the link until the user connects again, here or with Retry in a pane.
+    ///
+    /// Mirrored panes stay open with their last output.
     func disconnect(_ id: RemoteMacID) {
+        disconnected.insert(id)
         openings.removeValue(forKey: id)?.cancel()
         keyFailures[id] = nil
-        links[id]?.provider.link.stop()
+        // Stopping the link alone wouldn't last. Whoever refreshes all machines would start it again.
+        if let provider = links[id]?.provider { setPaused(true, provider) }
         show()
     }
 
-    /// Connects to the hosts whose panes were open before a restart.
+    private func setPaused(_ isPaused: Bool, _ provider: DeviceSurfaceProvider) {
+        var record = provider.record
+        record.isPaused = isPaused
+        provider.update(record: record)
+    }
+
+    /// Connects to the hosts whose restored panes wait for them, unless the user disconnected one.
     ///
-    /// Call it once session restore has recorded those panes. Without any it does nothing at all, so
-    /// it reads no file and asks for no key.
+    /// The catalog asks for it whenever it restores panes. Without panes of a paired Mac it does
+    /// nothing at all, so it reads no file and asks for no key.
     func connectRestoredHosts() {
-        let machines = catalog.pendingRestoredProjections.machineIDs.filter(\.isDevice)
-        guard !machines.isEmpty else { return }
-        Task {
+        guard restoredPanesCheck == nil, !restoredMachines.isEmpty else { return }
+        restoredPanesCheck = Task { [weak self] in
+            guard let self, !Task.isCancelled else { return }
+            restoredPanesCheck = nil
+            // This also tells the panes of hosts that aren't paired any more.
             await readHosts()
-            for host in hosts where links[host.id] == nil && machines.contains(.device(host.deviceInstance)) {
+            // The app may have stopped in the meantime.
+            guard !watches.isEmpty else { return }
+            let machines = restoredMachines
+            for host in hosts where machines.contains(.device(host.deviceInstance)) {
+                // After a failure with the key, only the user tries again. macOS may have shown a prompt.
+                guard links[host.id] == nil, keyFailures[host.id] == nil, !disconnected.contains(host.id) else { continue }
                 connect(host.id)
             }
         }
+    }
+
+    private var restoredMachines: Set<SurfaceMachineID> {
+        catalog.pendingRestoredProjections.machineIDs.filter { $0.pairedHostID != nil }
     }
 
     /// Opens one of a host's workspaces as a new workspace here.
@@ -331,6 +387,7 @@ final class RemoteMacHosts {
 
     /// Ends the link and takes the host's workspaces out of the catalog. Its panes stay open.
     private func endLink(to id: RemoteMacID) {
+        disconnected.remove(id)
         openings.removeValue(forKey: id)?.cancel()
         keyFailures[id] = nil
         guard let link = links.removeValue(forKey: id) else { return }
@@ -353,12 +410,68 @@ final class RemoteMacHosts {
         }
     }
 
+    // MARK: Panes
+
+    func panesWereRestored() {
+        connectRestoredHosts()
+    }
+
+    func retry(_ machine: SurfaceMachineID, in status: DeviceTerminalAttachmentStatus) -> Bool {
+        guard let id = machine.pairedHostID else { return false }
+        Task {
+            if !hosts.contains(where: { $0.id == id }) { await readHosts() }
+            if entry(for: machine) != nil { connect(id) }
+            // A pane that nobody lists any more is told here.
+            status.setBlockedReason(reasonToGiveUp(on: machine))
+        }
+        return true
+    }
+
+    /// Tells the restored panes that aren't filled in yet how it goes. Filled ones hear from the link.
+    private func showInWaitingPanes() {
+        guard hasReadHosts else { return }
+        for pane in catalog.projections.union(catalog.pendingRestoredProjections.projections) {
+            let machine = pane.resource.machine
+            guard let id = machine.pairedHostID, links[id]?.provider.sessions[pane.panelID] == nil,
+                  let status = Workspace.liveWorkspace(id: pane.workspaceID)?.terminalPanel(for: pane.panelID)?
+                      .deviceAttachment else { continue }
+            let reason = reasonToGiveUp(on: machine)
+            status.setBlockedReason(reason)
+            guard reason == nil else { continue }
+            let isConnecting = if case .connecting = entry(for: machine)?.phase { true } else { false }
+            status.update(connected: false, connecting: isConnecting)
+        }
+    }
+
+    private func entry(for machine: SurfaceMachineID) -> Entry? {
+        entries.first { machine == .device($0.host.deviceInstance) }
+    }
+
+    /// Why trying again by itself won't fill the panes of a machine, or nil when it may.
+    private func reasonToGiveUp(on machine: SurfaceMachineID) -> String? {
+        guard let entry = entry(for: machine) else {
+            return pairingsAreUnreadable
+                ? DeviceLinkFailure.classify(PairedMacStoreError.unreadable, hostName: "").message
+                : String(
+                    localized: "remoteMac.error.paneNotPaired",
+                    defaultValue: "This Mac is no longer paired with the Mac of this terminal. Pair again with File > Connect to Remote dmux Host."
+                )
+        }
+        guard case let .blocked(failure) = entry.phase else { return nil }
+        return failure.message
+    }
+
     // MARK: The list
 
     /// Reads the pairings again. While the file can't be read, the list stays as it was.
     private func readHosts() async {
-        guard let pairings = try? await store.pairings() else { return }
-        hosts = pairings.hosts
+        do {
+            hosts = try await store.pairings().hosts
+            if pairingsAreUnreadable { pairingsAreUnreadable = false }
+        } catch {
+            if !pairingsAreUnreadable { pairingsAreUnreadable = true }
+        }
+        hasReadHosts = true
         show()
     }
 
@@ -366,6 +479,7 @@ final class RemoteMacHosts {
         let new = hosts.map(entry)
         // Asked for every change in a mirrored workspace, so it must not announce a change when there is none.
         if new != entries { entries = new }
+        showInWaitingPanes()
     }
 
     private func entry(for host: PairedHost) -> Entry {

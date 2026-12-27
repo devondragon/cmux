@@ -2823,6 +2823,7 @@
 		7A0CE1000000000000000046 /* PacketTunnelProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A0CE1000000000000000020 /* PacketTunnelProvider.swift */; };
 		1B028FCDF84E6F8AB6FD2C66 /* PairedHost+Device.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2C49611982BD88E0DE29E3D7 /* PairedHost+Device.swift */; };
 		2314499C66FB18FDB93F1113 /* PairedMacConnectionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 63A46F2968358705EA78D5C7 /* PairedMacConnectionTests.swift */; };
+		D268A8F905B6F8046E89450E /* PairedMacPaneOwner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0443196DD9C8CDDA851B4E46 /* PairedMacPaneOwner.swift */; };
 		BF8B6C92C4070AFE88876E06 /* PairedMacTestClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6E337C55804658C8DEF2DA6A /* PairedMacTestClient.swift */; };
 		E3B7A4000000000000000021 /* PaneChromeSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = E3B7A4000000000000000022 /* PaneChromeSettings.swift */; };
 		C51A73000000000000000201 /* PaneDropContainer.swift in Sources */ = {isa = PBXBuildFile; fileRef = C51A73000000000000000202 /* PaneDropContainer.swift */; };
@@ -3822,6 +3823,7 @@
 		5873A6BE37C34CC1082864E2 /* SurfaceCatalogTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 877BC9A2B697FEF2957397FA /* SurfaceCatalogTests.swift */; };
 		32A5901C769249B692FA1104 /* SurfaceDropFeedback.swift in Sources */ = {isa = PBXBuildFile; fileRef = E192919EFE65466C84C0DD68 /* SurfaceDropFeedback.swift */; };
 		F26476EEB1E440498FD2A4F5 /* SurfaceLayoutTerminalCreating.swift in Sources */ = {isa = PBXBuildFile; fileRef = 672C19994B1744318706972D /* SurfaceLayoutTerminalCreating.swift */; };
+		92FA7DAC3BE74F5C27A8C4D3 /* SurfaceMachineID+PairedMac.swift in Sources */ = {isa = PBXBuildFile; fileRef = F297EA9DCBE29DC458454E42 /* SurfaceMachineID+PairedMac.swift */; };
 				DEC1CE00000000000000003E /* SurfaceMachineIDDeviceEncodingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DEC1CE00000000000000003D /* SurfaceMachineIDDeviceEncodingTests.swift */; };
 		EDB978D9F21204DBC6E92738 /* SurfaceMachineInfoPortStateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 897C92FDDD87D135FC939E94 /* SurfaceMachineInfoPortStateTests.swift */; };
 		C11323110000000000000001 /* SurfacePaneFactory+CloudManualMirror.swift in Sources */ = {isa = PBXBuildFile; fileRef = C11323120000000000000001 /* SurfacePaneFactory+CloudManualMirror.swift */; };
@@ -7526,6 +7528,7 @@
 		7A0CE1000000000000000020 /* PacketTunnelProvider.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PacketTunnelProvider.swift; sourceTree = "<group>"; };
 		2C49611982BD88E0DE29E3D7 /* PairedHost+Device.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "RemoteMac/PairedHost+Device.swift"; sourceTree = "<group>"; };
 		63A46F2968358705EA78D5C7 /* PairedMacConnectionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "PairedMacConnectionTests.swift"; sourceTree = "<group>"; };
+		0443196DD9C8CDDA851B4E46 /* PairedMacPaneOwner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteMac/PairedMacPaneOwner.swift; sourceTree = "<group>"; };
 		6E337C55804658C8DEF2DA6A /* PairedMacTestClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "PairedMacTestClient.swift"; sourceTree = "<group>"; };
 		E3B7A4000000000000000022 /* PaneChromeSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PaneChromeSettings.swift; sourceTree = "<group>"; };
 		C51A73000000000000000202 /* PaneDropContainer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PaneDropContainer.swift; sourceTree = "<group>"; };
@@ -8508,6 +8511,7 @@
 		877BC9A2B697FEF2957397FA /* SurfaceCatalogTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SurfaceCatalogTests.swift; sourceTree = "<group>"; };
 		E192919EFE65466C84C0DD68 /* SurfaceDropFeedback.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SurfaceDropFeedback.swift; sourceTree = "<group>"; };
 		672C19994B1744318706972D /* SurfaceLayoutTerminalCreating.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SurfaceLayoutTerminalCreating.swift"; sourceTree = "<group>"; };
+		F297EA9DCBE29DC458454E42 /* SurfaceMachineID+PairedMac.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "RemoteMac/SurfaceMachineID+PairedMac.swift"; sourceTree = "<group>"; };
 				DEC1CE00000000000000003D /* SurfaceMachineIDDeviceEncodingTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SurfaceMachineIDDeviceEncodingTests.swift; sourceTree = "<group>"; };
 		897C92FDDD87D135FC939E94 /* SurfaceMachineInfoPortStateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SurfaceMachineInfoPortStateTests.swift"; sourceTree = "<group>"; };
 		C11323120000000000000001 /* SurfacePaneFactory+CloudManualMirror.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SurfacePaneFactory+CloudManualMirror.swift"; sourceTree = "<group>"; };
@@ -12711,6 +12715,8 @@
 				7D54F9B5312ADC196E7B9950 /* RemoteMacHosts.swift */,
 				4BA7228F31282AEE74399204 /* RemoteMacLinkAuthorization.swift */,
 				D9105404A202BE5E89B86890 /* RemoteMacTransportProvider.swift */,
+				0443196DD9C8CDDA851B4E46 /* PairedMacPaneOwner.swift */,
+				F297EA9DCBE29DC458454E42 /* SurfaceMachineID+PairedMac.swift */,
 			);
 			path = Sources;
 			sourceTree = "<group>";
@@ -16615,6 +16621,7 @@
 					A6AC72040000000000000001 /* OverlayComparison.swift in Sources */,
 				49C6C7B44A597DE137E19B6C /* OwnWindowFrameCapture.swift in Sources */,
 				1B028FCDF84E6F8AB6FD2C66 /* PairedHost+Device.swift in Sources */,
+				D268A8F905B6F8046E89450E /* PairedMacPaneOwner.swift in Sources */,
 				E3B7A4000000000000000021 /* PaneChromeSettings.swift in Sources */,
 				C51A73000000000000000201 /* PaneDropContainer.swift in Sources */,
 				D0B752900000000000000002 /* PaneDropRoutingRegistration.swift in Sources */,
@@ -17256,6 +17263,7 @@
 				D01100800000000000000002 /* SurfaceCatalogQueryService.swift in Sources */,
 				32A5901C769249B692FA1104 /* SurfaceDropFeedback.swift in Sources */,
 				F26476EEB1E440498FD2A4F5 /* SurfaceLayoutTerminalCreating.swift in Sources */,
+				92FA7DAC3BE74F5C27A8C4D3 /* SurfaceMachineID+PairedMac.swift in Sources */,
 				C11323110000000000000001 /* SurfacePaneFactory+CloudManualMirror.swift in Sources */,
 				D3D6AC9CC41C0052D47883CD /* SurfacePaneFactory+ProjectionLayout.swift in Sources */,
 				2DA7E01B03004BDCEE13A289 /* SurfacePaneFactory.swift in Sources */,

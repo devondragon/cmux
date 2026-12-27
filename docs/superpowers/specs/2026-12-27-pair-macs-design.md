@@ -253,8 +253,9 @@ which is 80 random bits from the system generator.
    "code not accepted" and closes the connection.
 4. The host uses up the code, saves the laptop's key and replies with an HMAC
    over the same inputs, with "host" in place of "laptop". The reply also
-   carries the host's name, device ID and instance tag. The mirroring code checks the last two on every
-   connection and saves them with restored panes.
+   carries the host's name and instance tag. The mirroring code names the host
+   by its key's ID, so another Mac can't claim it. It checks that ID and the
+   tag on every connection and saves both with restored panes.
 5. The laptop checks the reply and saves the host's key and details.
 
 Someone relaying the connection has to present their own key, so the two sides

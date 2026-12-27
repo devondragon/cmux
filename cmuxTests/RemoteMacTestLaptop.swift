@@ -30,10 +30,10 @@ final class RemoteMacTestLaptop {
     let catalog = SurfaceCatalog.shared
     private(set) var hosts: RemoteMacHosts!
 
-    init() {
+    init(showsKeychainPrompt: Bool = false) {
         let key = P256.Signing.PrivateKey()
         identity = RemoteMacIdentity(privateKey: key)
-        keychain = RemoteMacTestKeychain(key: key.rawRepresentation)
+        keychain = RemoteMacTestKeychain(key: key.rawRepresentation, showsPrompt: showsKeychainPrompt)
         store = PairedMacStore(fileURL: folder.appendingPathComponent("pairings.json"))
         hosts = makeHosts()
     }
@@ -92,7 +92,7 @@ final class RemoteMacTestLaptop {
     }
 
     func machine(_ host: RemoteMacTestHost) -> SurfaceMachineID {
-        .device(SurfaceDeviceInstanceID(deviceID: host.profile.deviceID, tag: host.profile.instanceTag))
+        .device(SurfaceDeviceInstanceID(deviceID: host.identity.id.hex, tag: host.profile.instanceTag))
     }
 
     func provider(_ host: RemoteMacTestHost) -> DeviceSurfaceProvider? {

@@ -313,6 +313,11 @@ final class DeviceSurfaceProvider: SurfaceProvider {
             session.attachment.onChange = { [weak workspace] in workspace?.postRemoteConnectionPresentationDidChange() }
             session.attachment.onRetry = { [weak catalog, weak session, weak attachment = session.attachment, machine] in
                 Task { @MainActor in
+                    // Fork
+                    if let attachment, catalog?.pairedMacs?.retry(machine, in: attachment) == true {
+                        session?.retry()
+                        return
+                    }
                     guard let provider = catalog?.provider(for: machine) else {
                         attachment?.update(connected: false, connecting: false)
                         return

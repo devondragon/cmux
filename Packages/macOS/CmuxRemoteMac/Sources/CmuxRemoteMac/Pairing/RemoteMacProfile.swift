@@ -2,13 +2,11 @@ import Foundation
 
 /// How a host Mac describes itself to a laptop that pairs with it.
 ///
-/// The name comes from the other Mac, so it is cleaned both when a profile is
-/// made and when one is decoded.
+/// All of it is the host's own claim. What identifies a host is its key, see ``PairedHost/id``.
+/// The name is cleaned both when a profile is made and when one is decoded.
 public struct RemoteMacProfile: Codable, Equatable, Sendable {
     /// The Mac's name, safe to show: at most 64 characters, and never empty.
     public let name: String
-    /// The host app's device ID.
-    public let deviceID: String
     /// The host app's instance tag, which tells apart two apps on one Mac.
     public let instanceTag: String
 
@@ -19,11 +17,9 @@ public struct RemoteMacProfile: Codable, Equatable, Sendable {
     ///     characters are removed, except the joiners that emoji and some scripts
     ///     need. The rest is cut to 64 characters, and a name with nothing to see
     ///     becomes `Mac`.
-    ///   - deviceID: The host app's device ID.
     ///   - instanceTag: The host app's instance tag.
-    public init(name: String, deviceID: String, instanceTag: String) {
+    public init(name: String, instanceTag: String) {
         self.name = Self.cleanedName(name)
-        self.deviceID = deviceID
         self.instanceTag = instanceTag
     }
 
@@ -35,7 +31,6 @@ public struct RemoteMacProfile: Codable, Equatable, Sendable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         self.init(
             name: try container.decode(String.self, forKey: .name),
-            deviceID: try container.decode(String.self, forKey: .deviceID),
             instanceTag: try container.decode(String.self, forKey: .instanceTag)
         )
     }

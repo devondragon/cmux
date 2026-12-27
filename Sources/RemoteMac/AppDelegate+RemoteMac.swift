@@ -22,18 +22,13 @@ extension AppDelegate {
         return folder.appendingPathComponent("pairings.json", isDirectory: false)
     }
 
-    /// Starts both sides. The host's side listens only while its setting is on, and nothing connects yet.
+    /// Starts both sides. The host's side listens only while its setting is on, and this Mac connects
+    /// only to the hosts whose panes session restore brings back.
     ///
     /// Not under automated tests, where the settings and the keychain are the user's.
     func startRemoteMacController() {
         guard !SessionRestorePolicy.isRunningUnderAutomatedTests() else { return }
         Task { await remoteMacController.start() }
-    }
-
-    /// Connects to the paired Macs whose panes session restore brought back.
-    func connectRestoredRemoteMacs() {
-        guard !SessionRestorePolicy.isRunningUnderAutomatedTests() else { return }
-        remoteMacController.hosts.connectRestoredHosts()
     }
 
     func makeRemoteMacController() -> RemoteMacController {
@@ -58,11 +53,10 @@ extension AppDelegate {
                 ManagedRemoteConnectionsPolicy.isEnabled && !MobileRemoteControlPolicy.isDeviceDiscoveryDisabled()
             },
             profile: {
-                // The first look at the device ID can read files, so it stays off the main actor.
+                // The first look at this Mac's identity can read files, so it stays off the main actor.
                 await MobileHostIdentity.prewarm()
                 return RemoteMacProfile(
                     name: MobileHostIdentity.instanceDisplayName() ?? "Mac",
-                    deviceID: MobileHostIdentity.deviceID(),
                     instanceTag: MobileHostIdentity.instanceTag()
                 )
             },

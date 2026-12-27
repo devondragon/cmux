@@ -20,7 +20,7 @@ extension MobileHostService {
     /// The status for this Mac's account also has push settings, routes and compatible tags, which
     /// a paired Mac doesn't need, and says that the caller is on the same account, which nobody checked.
     ///
-    /// - Parameter deviceID: The device ID that the laptop got when it paired, which it checks on every connection.
+    /// - Parameter deviceID: The ID of this Mac's key. The laptop knows it from pairing and checks it on every connection.
     nonisolated static func pairedMacStatusResult(deviceID: String?) -> MobileHostRPCResult {
         guard let deviceID, !deviceID.isEmpty else {
             return .failure(MobileHostRPCError(code: "unavailable", message: "The Mac identity is not available."))

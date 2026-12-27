@@ -29,7 +29,7 @@ extension DeviceLinkFailure {
                 defaultValue: "dmux can't read or save its list of paired Macs."
             ))
         case DeviceLinkError.identityMismatch where isPairedMac, DeviceLinkError.identityUnproven where isPairedMac:
-            // The key is right, but dmux on the host now goes by another device ID.
+            // The key is right, but dmux on the host now goes by another instance tag.
             return DeviceLinkFailure(kind: .identity, code: "remote-mac:profile", message: String(
                 format: String(
                     localized: "remoteMac.error.profile",
