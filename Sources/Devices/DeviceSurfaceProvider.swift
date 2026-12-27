@@ -194,7 +194,7 @@ final class DeviceSurfaceProvider: SurfaceProvider {
         let resources = projection.resources(records, layouts: layoutSync.snapshots.mapValues(\.layout))
         catalog.replaceResources(resources, on: machine, info: info, from: self)
         if link.isConnected { reconnectRestoredPanes(resources: resources) }
-        showWhyTheLinkGaveUp() // Fork
+        showLinkInPanes() // Fork
         onPublish?() // Fork
     }
 
@@ -313,7 +313,9 @@ final class DeviceSurfaceProvider: SurfaceProvider {
             session.attachment.onChange = { [weak workspace] in workspace?.postRemoteConnectionPresentationDidChange() }
             session.attachment.onRetry = { [weak catalog, weak session, weak attachment = session.attachment, machine] in
                 Task { @MainActor in
-                    // Fork
+                    // Fork: a pane can outlive its session. If the catalog still has it, the link's
+                    // state replaces this right away. If not, nobody else would end the progress.
+                    if session == nil || session?.phase == .stopped { attachment?.show(.disconnected) }
                     if let attachment, catalog?.pairedMacs?.retry(machine, in: attachment) == true {
                         session?.retry()
                         return

@@ -67,6 +67,10 @@ final class DeviceLink {
     let instance: SurfaceDeviceInstanceID
     private(set) var record: DeviceDirectoryRecord
     private(set) var phase: Phase = .idle
+    /// Fork: how far the mirror can be trusted about what is open on the host now.
+    enum TerminalList { case pending, current, failed }
+    /// Fork: `mirror` keeps the last connection's list until the first fetch of this one ends.
+    private(set) var terminalList = TerminalList.pending
     private(set) var lastFailure: DeviceLinkFailure?
     /// The device is online and this account's, but the pairing store holds no
     /// grant for any of its routes; the row says so instead of dialing.
@@ -294,6 +298,7 @@ final class DeviceLink {
 
     private func tearDownClient(notify: Bool) {
         generation &+= 1
+        terminalList = .pending // Fork
         connectTask?.cancel()
         connectTask = nil
         waitTask?.cancel()
@@ -434,15 +439,22 @@ final class DeviceLink {
             if mirror.apply(response: response) == .gap {
                 // The cursor fell behind the host's tombstone ring: cold start.
                 mirror.reset()
+                terminalList = .pending // Fork
                 let cold = try coder.jsonObject(from: mirror.fetchRequest)
                 let retry = try await request("mobile.sync.fetch", params: cold)
                 guard generation == self.generation else { return }
                 _ = mirror.apply(response: try coder.decode(MobileSyncFetchResponse.self, fromJSONObject: retry))
             }
+            terminalList = mirror.workspaces.hasState ? .current : .failed // Fork
             onChange?()
         } catch {
             guard generation == self.generation else { return }
             deviceLinkLog.error("device sync fetch failed \(self.instance.wireValue, privacy: .private(mask: .hash)): \(String(describing: error), privacy: .private)")
+            // Fork: a pane may be waiting for the list. A list from earlier on this connection still counts.
+            if terminalList == .pending {
+                terminalList = .failed
+                onChange?()
+            }
         }
     }
 

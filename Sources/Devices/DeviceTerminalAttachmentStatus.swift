@@ -31,13 +31,34 @@ final class DeviceTerminalAttachmentStatus {
         onChange?()
     }
 
-    /// Fork: nil once the link tries again.
-    func setBlockedReason(_ reason: String?, isTerminalClosed: Bool = false) {
-        guard blockedReason != reason || self.isTerminalClosed != isTerminalClosed
-            || (reason != nil && isConnecting) else { return }
+    /// Fork: for a pane with a mirror session, which reports its own progress. Nil once the link tries again.
+    func setBlockedReason(_ reason: String?) {
+        guard blockedReason != reason || (reason != nil && isConnecting) else { return }
         blockedReason = reason
-        self.isTerminalClosed = isTerminalClosed
         if reason != nil { isConnecting = false }
+        onChange?()
+    }
+
+    /// Fork: for a pane without a mirror session. It replaces all that was shown before.
+    func show(_ notice: DeviceWaitingPaneNotice) {
+        let reason: String? = switch notice {
+        case .connecting, .disconnected: nil
+        case .blocked(let reason): reason
+        case .terminalClosed:
+            String(
+                localized: "devices.terminal.closed.detail",
+                defaultValue: "This terminal is no longer open on the other Mac."
+            )
+        }
+        let isClosed = notice == .terminalClosed
+        let connecting = notice == .connecting
+        guard isConnected || isConnecting != connecting || blockedReason != reason || isTerminalClosed != isClosed
+        else { return }
+        isConnected = false
+        isConnecting = connecting
+        blockedReason = reason
+        isTerminalClosed = isClosed
+        if !connecting { hasDisconnected = true }
         onChange?()
     }
 

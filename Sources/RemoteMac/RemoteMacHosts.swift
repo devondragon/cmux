@@ -426,31 +426,21 @@ final class RemoteMacHosts: PairedMacPaneOwner, RemoteMacHostList {
                 connect(id)
             } else {
                 // The catalog may not know this pane any more, so it is told directly.
-                status.setBlockedReason(reasonWithoutLink(to: machine))
+                status.show(noticeWithoutLink(to: machine))
             }
         }
         return true
     }
 
-    /// Tells the restored panes that aren't filled in yet how it goes. Filled ones hear from the link.
-    private func showInWaitingPanes() {
+    /// Tells the panes of paired Macs how it goes, also those of Macs without a link.
+    private func showInPanes() {
+        for link in links.values { link.provider.showLinkInPanes() }
         guard hasReadHosts else { return }
-        for pane in catalog.projections.union(catalog.pendingRestoredProjections.projections) {
+        let linked = Set(links.values.map(\.provider.machine))
+        catalog.showInWaitingPanes { pane in
             let machine = pane.resource.machine
-            guard let id = machine.pairedHostID else { continue }
-            let provider = links[id]?.provider
-            guard provider?.sessions[pane.panelID] == nil,
-                  let status = Workspace.liveWorkspace(id: pane.workspaceID)?.terminalPanel(for: pane.panelID)?
-                      .deviceAttachment else { continue }
-            if let provider, provider.machine == machine {
-                if provider.showWhyItWaits(pane, in: status) { continue }
-            } else {
-                let reason = reasonWithoutLink(to: machine)
-                status.setBlockedReason(reason)
-                if reason != nil { continue }
-            }
-            let isConnecting = if case .connecting = entry(for: machine)?.phase { true } else { false }
-            status.update(connected: false, connecting: isConnecting)
+            guard machine.pairedHostID != nil, !linked.contains(machine) else { return nil }
+            return noticeWithoutLink(to: machine)
         }
     }
 
@@ -458,19 +448,19 @@ final class RemoteMacHosts: PairedMacPaneOwner, RemoteMacHostList {
         entries.first { machine == .device($0.host.deviceInstance) }
     }
 
-    /// Why the panes of a machine without a link stay empty, or nil when there may be a link soon.
-    private func reasonWithoutLink(to machine: SurfaceMachineID) -> String? {
-        guard let entry = entry(for: machine) else {
-            return pairingsAreUnreadable
+    private func noticeWithoutLink(to machine: SurfaceMachineID) -> DeviceWaitingPaneNotice {
+        if let entry = entry(for: machine) {
+            // It may be waiting for this Mac's key, or have failed to get it.
+            return DeviceWaitingPaneNotice(phase: entry.phase, list: .pending, isListed: false)
+        }
+        return .blocked(
+            pairingsAreUnreadable
                 ? DeviceLinkFailure.classify(PairedMacStoreError.unreadable, hostName: "").message
                 : String(
                     localized: "remoteMac.error.paneNotPaired",
                     defaultValue: "This Mac is no longer paired with the Mac of this terminal. Pair again with File > Connect to Remote dmux Host."
                 )
-        }
-        // Without a link, only the key can be in the way.
-        guard case let .blocked(failure) = entry.phase else { return nil }
-        return failure.message
+        )
     }
 
     // MARK: The list
@@ -491,7 +481,7 @@ final class RemoteMacHosts: PairedMacPaneOwner, RemoteMacHostList {
         let new = hosts.map(entry)
         // Asked for every change in a mirrored workspace, so it must not announce a change when there is none.
         if new != entries { entries = new }
-        showInWaitingPanes()
+        showInPanes()
     }
 
     private func entry(for host: PairedHost) -> Entry {

@@ -40,11 +40,19 @@ extension MobileHostAuthorizationTests {
         }
 
         /// A host that answers like the app. All of them share the app's workspaces.
-        private func makeHost(name: String = "Studio") -> RemoteMacTestHost {
+        ///
+        /// - Parameter handling: Answers a request before the app does, or returns nil.
+        private func makeHost(
+            name: String = "Studio",
+            handling: @escaping @Sendable (MobileHostRPCRequest) async -> MobileHostRPCResult? = { _ in nil }
+        ) -> RemoteMacTestHost {
             RemoteMacTestHost(
                 registry: .shared,
                 profile: RemoteMacProfile(name: name, instanceTag: MobileHostIdentity.instanceTag()),
-                handleLayout: { await MobileHostIrxRuntime.shared.deviceWorkspaceLayouts.handle($0) }
+                handleLayout: {
+                    if let answer = await handling($0) { return answer }
+                    return await MobileHostIrxRuntime.shared.deviceWorkspaceLayouts.handle($0)
+                }
             )
         }
 
@@ -918,11 +926,7 @@ extension MobileHostAuthorizationTests {
             await laptop.provider(host)?.layoutSync.waitForIdle()
 
             let closing = try #require(laptop.panes(of: host).first { $0.resource.key == second.id.uuidString }).panelID
-            let entry = ClosedPanelHistoryEntry(
-                workspaceId: mirror.id, paneId: try #require(mirror.paneId(forPanelId: closing)).id, tabIndex: 0,
-                snapshot: try #require(mirror.sessionSnapshot(includeScrollback: false).panels.first { $0.id == closing }),
-                projection: laptop.catalog.projectionRecord(forPanel: closing)
-            )
+            let entry = try closedTab(closing, in: mirror)
             #expect(mirror.closePanel(closing, force: true))
             await laptop.wait { laptop.catalog.resources[resource(second.id, on: host)] == nil }
             #expect(shared.workspace.panels[second.id] == nil)
@@ -953,20 +957,64 @@ extension MobileHostAuthorizationTests {
             SurfaceResourceID(machine: laptop.machine(host), kind: .terminal, key: terminal.uuidString)
         }
 
-        /// Without the account's Devices service there is no dial, so the link gives up at once.
-        @Test func aRestoredPaneOfAnAccountMacEndsItsProgress() async throws {
+        // MARK: The end of the progress
+
+        /// Every state of a link with every state of its list.
+        @Test func onlyALinkOnItsWayShowsProgress() {
+            let failure = DeviceLinkFailure(kind: .identity, code: "test", message: "No.")
+            var expected: [(DeviceLink.Phase, DeviceLink.TerminalList, Bool, DeviceWaitingPaneNotice)] = [
+                (.connected, .pending, false, .connecting), (.connected, .pending, true, .connecting),
+                (.connected, .failed, false, .disconnected), (.connected, .failed, true, .disconnected),
+                (.connected, .current, false, .terminalClosed), (.connected, .current, true, .disconnected),
+            ]
+            // Without a connection, the list from the last one changes nothing.
+            for list in [DeviceLink.TerminalList.pending, .current, .failed] {
+                for isListed in [true, false] {
+                    expected.append((.idle, list, isListed, .disconnected))
+                    expected.append((.connecting(attempt: 1), list, isListed, .connecting))
+                    expected.append((.waiting(attempt: 1, delay: .seconds(1)), list, isListed, .disconnected))
+                    expected.append((.blocked(failure), list, isListed, .blocked("No.")))
+                }
+            }
+            let notices = [DeviceWaitingPaneNotice.connecting, .disconnected, .blocked("No."), .terminalClosed]
+            for (phase, list, isListed, notice) in expected {
+                #expect(DeviceWaitingPaneNotice(phase: phase, list: list, isListed: isListed) == notice, "\(phase) \(list) \(isListed)")
+                // Whatever the pane showed before, and with the progress that Retry starts.
+                for before in notices {
+                    let status = DeviceTerminalAttachmentStatus()
+                    status.show(before)
+                    status.retry()
+                    status.show(notice)
+                    #expect(status.isConnecting == (notice == .connecting))
+                    guard notice != .connecting else { continue }
+                    #expect(status.presentation?.showsProgress == false)
+                    #expect(status.presentation?.showsReconnectButton == (notice != .terminalClosed))
+                    #expect((status.presentation?.detail == "No.") == (notice == .blocked("No.")))
+                    #expect(status.presentation?.title == (notice == .terminalClosed ? "Terminal closed" : "Mac disconnected"))
+                }
+            }
+        }
+
+        /// Whether the catalog knows the terminal of a restored pane already.
+        enum Pane: CaseIterable, Sendable { case pending, known }
+        enum Ending: CaseIterable, Sendable { case blocked, idle }
+
+        /// A Mac of the account whose link ends without a dial: the Devices service is too old, or the Mac is offline.
+        @Test(arguments: Pane.allCases, Ending.allCases)
+        func aRestoredPaneOfAnAccountMacEndsItsProgress(_ pane: Pane, _ ending: Ending) async throws {
             await start()
-            let instance = SurfaceDeviceInstanceID(deviceID: UUID().uuidString, tag: "default")
+            let route = try CmxAttachRoute(
+                id: "iroh", kind: .iroh,
+                endpoint: .peer(
+                    identity: CmxIrohPeerIdentity(endpointID: MobileHostAuthorizationTests.newMacID().hex), pathHints: []
+                )
+            )
             let record = DeviceDirectoryRecord(
-                instance: instance, deviceName: "Mac mini", platform: "mac", bundleID: nil,
-                presenceState: .online, isPaired: true, lastSeenAt: nil,
-                routes: [try CmxAttachRoute(
-                    id: "iroh", kind: .iroh,
-                    endpoint: .peer(
-                        identity: CmxIrohPeerIdentity(endpointID: MobileHostAuthorizationTests.newMacID().hex), pathHints: []
-                    )
-                )],
-                ownerUserID: "test", accountTrust: .sameAccount, controlPlaneSupport: .outdated
+                instance: SurfaceDeviceInstanceID(deviceID: UUID().uuidString, tag: "default"),
+                deviceName: "Mac mini", platform: "mac", bundleID: nil,
+                presenceState: ending == .idle ? .offline : .online, isPaired: ending == .blocked, lastSeenAt: nil,
+                routes: ending == .blocked ? [route] : [], ownerUserID: "test", accountTrust: .sameAccount,
+                controlPlaneSupport: .outdated
             )
             let link = DeviceLink(
                 record: record,
@@ -978,33 +1026,152 @@ extension MobileHostAuthorizationTests {
             )
             let provider = DeviceSurfaceProvider(record: record, link: link, catalog: laptop.catalog)
             laptop.catalog.register(provider)
+            provider.update(record: record)
+            let terminal = SurfaceResourceID(machine: provider.machine, kind: .terminal, key: UUID().uuidString)
+            if pane == .known {
+                laptop.catalog.upsert(SurfaceResource(
+                    id: terminal, title: "zsh", detail: nil, lifecycle: .unavailable, agent: nil, remoteWorkspace: nil,
+                    port: nil, url: nil
+                ), from: provider)
+            }
 
             let manager = try #require(shared.workspace.owningTabManager)
             let restored = try #require(manager.addWorkspaceIfActive(autoWelcomeIfNeeded: false))
             var snapshot = restored.sessionSnapshot(includeScrollback: false)
             snapshot.surfaceProjections = [SurfaceProjectionRecord(
-                panelID: try #require(restored.focusedPanelId),
-                resource: SurfaceResourceID(machine: provider.machine, kind: .terminal, key: UUID().uuidString)
+                panelID: try #require(restored.focusedPanelId), resource: terminal
             )]
             restored.restoreSessionSnapshot(snapshot)
-            provider.update(record: record)
-            guard case let .blocked(failure) = link.phase else {
-                Issue.record("The link is \(link.phase)")
-                return
-            }
-            let status = try #require(restored.focusedPanelId.flatMap(restored.terminalPanel)?.deviceAttachment)
-            #expect(status.presentation?.detail == failure.message)
+            let panel = try #require(restored.focusedPanelId)
+            #expect((laptop.catalog.projection(forPanel: panel)?.resource == terminal) == (pane == .known))
+            #expect((laptop.catalog.pendingRestoredProjections.projection(forPanel: panel) != nil) == (pane == .pending))
+            provider.publish()
+
+            let status = try #require(restored.terminalPanel(for: panel)?.deviceAttachment)
+            var reason: String?
+            if case let .blocked(failure) = link.phase { reason = failure.message }
+            #expect((reason != nil) == (ending == .blocked))
+            #expect((link.phase == .idle) == (ending == .idle))
+            #expect(status.blockedReason == reason)
 
             status.retry()
             #expect(status.presentation?.showsProgress == true)
             await laptop.wait { !status.isConnecting }
-            #expect(status.presentation?.detail == failure.message)
+            #expect(status.blockedReason == reason)
             #expect(status.presentation?.showsReconnectButton == true)
 
             close(restored)
             provider.stop()
             laptop.catalog.unregister(machine: provider.machine)
+            clearStagedPanes()
             await tearDown()
+        }
+
+        /// The link remembers its last list, so the pane never waits among the pending ones.
+        @Test func aTabReopenedWhileItsHostRefusesSaysSo() async throws {
+            let host = makeHost()
+            await start(host)
+            let id = try await laptop.addPairing(with: host)
+            await laptop.connect(id)
+            let mirror = try await laptop.open(shared.workspace, on: host)
+            let entry = try closedTab(mirror.panel.id, in: mirror.workspace)
+            try await host.host.remove(laptop.identity.id)
+            _ = await laptop.waitUntilBlocked(id)
+            let failure = try #require(laptop.entry(id)?.failure)
+
+            let reopened = try #require(mirror.workspace.restoreClosedPanel(entry))
+            #expect(laptop.catalog.pendingRestoredProjections.projection(forPanel: reopened) == nil)
+            #expect(laptop.catalog.projection(forPanel: reopened) != nil)
+            let status = try #require(mirror.workspace.terminalPanel(for: reopened)?.deviceAttachment)
+            #expect(status.presentation?.detail == failure)
+
+            let lookups = await laptop.resolver.names.count
+            status.retry()
+            await laptop.resolver.waitForLookups(lookups + 1)
+            await laptop.wait { !status.isConnecting }
+            #expect(status.presentation?.detail == laptop.entry(id)?.failure)
+            close(mirror.workspace)
+            await tearDown(host)
+        }
+
+        /// After a reconnect the last connection's list is still there, and it proves nothing.
+        @Test func onlyAFreshListSaysThatATerminalIsClosed() async throws {
+            let refusesLists = RemoteMacTestSwitch()
+            let host = makeHost(handling: { request in
+                guard request.method == "mobile.sync.fetch", refusesLists.isOn else { return nil }
+                return .failure(MobileHostRPCError(code: "unavailable", message: "Not now"))
+            })
+            await start(host)
+            let id = try await laptop.addPairing(with: host)
+            await laptop.connect(id)
+            let mirror = try await laptop.open(shared.workspace, on: host)
+            laptop.hosts.disconnect(id)
+            refusesLists.turnOn()
+
+            // A terminal that no list has.
+            let shown = try closedTab(mirror.panel.id, in: mirror.workspace)
+            let entry = ClosedPanelHistoryEntry(
+                workspaceId: shown.workspaceId, paneId: shown.paneId, tabIndex: 0, snapshot: shown.snapshot,
+                projection: SurfaceProjectionRecord(panelID: mirror.panel.id, resource: resource(UUID(), on: host))
+            )
+            let reopened = try #require(mirror.workspace.restoreClosedPanel(entry))
+            let status = try #require(mirror.workspace.terminalPanel(for: reopened)?.deviceAttachment)
+            var saidClosed = false
+            let onChange = status.onChange
+            status.onChange = {
+                if status.isTerminalClosed { saidClosed = true }
+                onChange?()
+            }
+            defer { status.onChange = nil }
+
+            // The list is refused, so nobody knows. The progress ends anyway.
+            laptop.hosts.connect(id)
+            #expect(status.isConnecting)
+            let link = try #require(laptop.provider(host)).link
+            await laptop.wait { laptop.entry(id)?.phase == .connected && !status.isConnecting }
+            #expect(link.terminalList == .failed)
+            #expect(link.mirror.workspaces.hasState)
+            #expect(!saidClosed)
+            #expect(status.presentation?.title == "Mac disconnected")
+            #expect(status.presentation?.showsReconnectButton == true)
+
+            // Retry asks for the list again, and this time it comes.
+            refusesLists.turnOff()
+            status.retry()
+            await laptop.wait { status.isTerminalClosed }
+            #expect(link.terminalList == .current)
+            #expect(!status.isConnecting)
+            close(mirror.workspace)
+            await tearDown(host)
+        }
+
+        /// The link was made anew, so the catalog doesn't know the pane, and its session is over.
+        @Test func aPaneThatOutlivedItsSessionEndsItsProgress() async throws {
+            let host = makeHost()
+            await start(host)
+            let id = try await laptop.addPairing(with: host)
+            await laptop.connect(id)
+            let mirror = try await laptop.open(shared.workspace, on: host)
+            await laptop.restart()
+            #expect(laptop.catalog.projectionIncludingPendingRestore(forPanel: mirror.panel.id) == nil)
+
+            let status = try #require(mirror.panel.deviceAttachment)
+            status.retry()
+            #expect(status.isConnecting)
+            await laptop.wait { laptop.entry(id)?.phase == .connected }
+            #expect(!status.isConnecting)
+            #expect(status.presentation?.showsReconnectButton == true)
+            close(mirror.workspace)
+            await tearDown(host)
+        }
+
+        /// What the history keeps when a mirrored tab closes.
+        private func closedTab(_ panel: UUID, in workspace: Workspace) throws -> ClosedPanelHistoryEntry {
+            ClosedPanelHistoryEntry(
+                workspaceId: workspace.id, paneId: try #require(workspace.paneId(forPanelId: panel)).id, tabIndex: 0,
+                snapshot: try #require(workspace.sessionSnapshot(includeScrollback: false).panels.first { $0.id == panel }),
+                projection: laptop.catalog.projectionRecord(forPanel: panel)
+            )
         }
 
         /// Mirrors the shared terminal in a new workspace, and moves that tab into the workspace's Dock.
