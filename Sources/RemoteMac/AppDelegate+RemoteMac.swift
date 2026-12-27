@@ -32,6 +32,12 @@ extension AppDelegate {
         Task { await remoteMacController.start() }
     }
 
+    /// Shows the window that connects to a paired host. The menu, the command palette and the
+    /// settings page all come here.
+    func showConnectToRemoteMac() {
+        remoteMacConnectWindow.show()
+    }
+
     /// What the Remote Macs settings page shows and does.
     func remoteMacsSettingsActions() -> RemoteMacsSettingsActions {
         let addresses = RemoteMacLocalAddresses()
@@ -40,7 +46,7 @@ extension AppDelegate {
             hosts: remoteMacController.hosts,
             hostName: { addresses.hostName() },
             tailscaleAddress: { addresses.tailscaleAddress() },
-            showConnectWindow: {}
+            showConnectWindow: { [weak self] in self?.showConnectToRemoteMac() }
         ).actions
     }
 

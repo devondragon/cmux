@@ -1353,6 +1353,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     private(set) lazy var savedWorkspaceGroupPicker = SavedWorkspaceGroupPickerWindowController(
         controller: savedWorkspaceGroupController, prompts: SavedWorkspaceGroupDialogs()
     )
+    /// Fork: the window that connects to paired hosts.
+    private(set) lazy var remoteMacConnectWindow = RemoteMacConnectWindowController(hosts: remoteMacController.hosts)
     private(set) lazy var sessionAutosaveCoordinator = SessionAutosaveCoordinator( // Fork: tests run it.
         isTerminatingApp: { [weak self] in self?.isTerminatingApp ?? true },
         isStartupSessionRestorePending: { [weak self] in

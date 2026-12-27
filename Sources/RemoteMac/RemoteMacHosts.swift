@@ -21,6 +21,8 @@ final class RemoteMacHosts: PairedMacPaneOwner, RemoteMacHostList {
         let failure: String?
         /// The host's workspaces as last seen. They can be opened only while connected.
         let workspaces: [SurfaceRemoteWorkspace]
+        /// How many terminals each workspace has, by its ID.
+        var terminalCounts: [String: Int] = [:]
 
         var id: RemoteMacID { host.id }
     }
@@ -504,7 +506,8 @@ final class RemoteMacHosts: PairedMacPaneOwner, RemoteMacHostList {
             host: host,
             phase: provider.link.phase,
             failure: provider.link.phase == .idle ? nil : provider.link.lastFailure?.message,
-            workspaces: provider.info.remoteWorkspaces ?? []
+            workspaces: provider.info.remoteWorkspaces ?? [],
+            terminalCounts: provider.terminalWorkspaceIDs.values.reduce(into: [:]) { $0[$1, default: 0] += 1 }
         )
     }
 }

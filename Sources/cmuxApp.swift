@@ -961,6 +961,11 @@ struct cmuxApp: App {
                     )
                 }
 
+                // Fork: paired Macs.
+                Button(String(localized: "menu.file.connectToRemoteMac", defaultValue: "Connect to Remote dmux Host…")) {
+                    AppDelegate.shared?.showConnectToRemoteMac()
+                }
+
                 Button(
                     String(
                         localized: "menu.file.openFolderInVSCodeInline",
@@ -1775,6 +1780,7 @@ private struct MainWindowBootstrapView: View {
 private let cmuxAuxiliaryWindowIdentifiers: Set<String> = [
     "cmux.newMachine",
     "cmux.openSavedWorkspaceGroup", // Fork
+    "cmux.connectRemoteMac", // Fork
     "cmux.settings",
     "cmux.about",
     "cmux.cloud.welcome",

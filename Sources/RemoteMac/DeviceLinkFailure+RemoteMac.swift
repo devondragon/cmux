@@ -42,6 +42,9 @@ extension DeviceLinkFailure {
         }
     }
 
+    /// Whether a Mac with another key answered. Only removing the pairing gets past that.
+    var isDifferentKey: Bool { code == "remote-mac:\(RemoteMacConnectionError.differentKey)" }
+
     private static func message(for error: RemoteMacConnectionError, hostName: String) -> String {
         switch error {
         case .notPaired:
