@@ -6,6 +6,7 @@ import CmuxIrohTransport
 import CmuxIrxTransport
 import CmuxMobileHost
 import CmuxMobileTransport
+import CmuxRemoteMac
 import CmuxSettings
 import CmuxTerminalCore
 import CryptoKit
@@ -899,12 +900,12 @@ final class MobileHostService {
         let runtime = pairingRuntime
         if !runtime.isNetworkingAllowed { runtime.prepareForStop() }
         Task { @MainActor in await runtime.applyManagedNetworkingPolicy() }
-        #if DEBUG
         // Fork: iPhone networking can stay allowed while policy bans incoming Macs.
-        for connection in MobileHostConnectionRegistry.shared.removePairedMacsBannedByPolicy() {
-            Task { await connection.close(reason: "remote control disabled by managed policy") }
+        if MobileRemoteControlPolicy.isDisabled {
+            for connection in MobileHostConnectionRegistry.shared.removePairedMacs(nil) {
+                Task { await connection.close(reason: "remote control disabled by managed policy") }
+            }
         }
-        #endif
         if runtime.isNetworkingAllowed {
             startNetworkPathMonitorIfNeeded()
         } else {
@@ -961,10 +962,8 @@ final class MobileHostService {
             0
         case .stackBearer:
             MobileHostConnection.defaultFirstFrameTimeoutNanoseconds
-        #if DEBUG
         case .pairedMac: // Fork
             MobileHostConnection.defaultFirstFrameTimeoutNanoseconds
-        #endif
         }
         let session = MobileHostConnection(
             id: id,
@@ -998,10 +997,11 @@ final class MobileHostService {
                 if case .irohAdmission = authorization {
                     return await irohAdmissionIsAuthorized()
                 }
-                #if DEBUG
-                // Fork: a policy that arrives mid-session ends a paired Mac's access.
-                if authorization == .pairedMac { return !remoteControlDisabledByPolicy() }
-                #endif
+                // Fork: a removal, the setting or a policy can end a paired Mac's access at any time.
+                if case .pairedMac = authorization {
+                    guard !remoteControlDisabledByPolicy() else { return false }
+                    return await isCurrent()
+                }
                 return true
             },
             handleRequest: { request in
@@ -1065,6 +1065,14 @@ final class MobileHostService {
             MobileHostRequestActivity.endConnection()
             return expectedExit
         }
+        // Fork: whoever ended a paired Mac's access before the insert didn't find this connection.
+        if case .pairedMac = authorization {
+            let isAllowed = remoteControlDisabledByPolicy() ? false : await isCurrent()
+            guard isAllowed else {
+                await session.close(reason: "access ended while connecting")
+                return expectedExit
+            }
+        }
         return await session.run()
     }
 
@@ -1079,10 +1087,15 @@ final class MobileHostService {
             return await stackAuthorization(request)
         case .irohAdmission:
             return nil
-        #if DEBUG
-        case .pairedMac: // Fork: the handshake already proved the key.
+        case .pairedMac: // Fork: the handshake proved the key, and the list limits what it may ask for.
+            guard RemoteMacRequestRules(eventTopics: DeviceLink.eventTopics)
+                .allows(method: request.method, params: request.params) else {
+                return .failure(MobileHostRPCError(
+                    code: "method_not_allowed",
+                    message: "A paired Mac can't send this request."
+                ))
+            }
             return nil
-        #endif
         }
     }
 
@@ -1112,10 +1125,8 @@ final class MobileHostService {
                 phonePushAdmission: phonePushStatus.0,
                 phonePushQueuePersistenceStatus: phonePushStatus.1
             )
-        #if DEBUG
         case .pairedMac: // Fork
             return MobileHostPublicStatusCache.result(includeIdentity: true, deviceID: hostDeviceID)
-        #endif
         }
     }
 

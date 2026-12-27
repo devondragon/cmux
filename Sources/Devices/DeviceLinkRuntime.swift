@@ -50,25 +50,6 @@ struct DeviceLinkRuntime: MobileSyncRuntime {
         self.now = now
     }
 
-    #if DEBUG
-    /// Fork: a link whose transport proves the peer by itself. The RPC client
-    /// requires a bearer token on these routes, so it gets a constant that
-    /// the host ignores; no account token is read or sent.
-    init(sharedKeyTransport: any CmxByteTransportFactory, routeSelector: DeviceRouteSelector) {
-        automaticClient = nil
-        self.routeSelector = routeSelector
-        transportFactory = sharedKeyTransport
-        independentEventByteStreamProvider = nil
-        stackAccessTokenProvider = { "remote-mac-prototype" }
-        stackAccessTokenForceRefresher = { "remote-mac-prototype" }
-        stackAccessTokenForStatusProvider = { "remote-mac-prototype" }
-        supportedRouteKinds = routeSelector.supportedKinds
-        rpcRequestTimeoutNanoseconds = 20_000_000_000
-        pairingRequestTimeoutNanoseconds = 10_000_000_000
-        now = { Date() }
-    }
-    #endif
-
     func forPeer(_ instance: SurfaceDeviceInstanceID) throws -> DeviceLinkRuntime {
         guard let automaticClient else { return self }
         let automatic = CmxConnectivityDeferredTransportFactory(

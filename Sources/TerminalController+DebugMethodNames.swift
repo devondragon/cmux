@@ -56,7 +56,6 @@ extension TerminalController {
         "debug.sidebar.simulate_drag",
         "debug.mobile.transport.disconnect",
         "debug.mobile.transport.reconnect_loop",
-        "debug.remote_mac", // Fork
         "mobile.dev_stack_auth.configure",
     ]
 }

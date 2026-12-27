@@ -3,6 +3,7 @@ import CmuxAgentChat
 import CmuxAuthRuntime
 import CmuxIrohTransport
 import CmuxMobileTransport
+import CmuxRemoteMac
 import CmuxSettings
 import CmuxTerminalCore
 import CryptoKit
@@ -15,10 +16,8 @@ import os
 enum MobileHostConnectionAuthorizationContext: Equatable, Sendable {
     case stackBearer
     case irohAdmission(CmxIrohAdmittedPeer)
-    #if DEBUG
-    // Fork: a Mac that proved the DMX-11 prototype's shared key in the TLS handshake.
-    case pairedMac
-    #endif
+    /// Fork: a paired Mac that proved this key in the TLS handshake.
+    case pairedMac(RemoteMacID)
 }
 
 /// Immutable trust context carried from transport admission into RPC dispatch.
@@ -169,20 +168,22 @@ final class MobileHostConnectionRegistry: @unchecked Sendable {
 
     /// Fork: every connection except a paired Mac's, unless policy bans remote control.
     func removeConnectionsRequiringPairing() -> [MobileHostConnection] {
-        #if DEBUG
         guard MobileRemoteControlPolicy.isDisabled else {
-            return removeConnections { $0 != .pairedMac }
+            return removeConnections { authorization in
+                if case .pairedMac = authorization { return false }
+                return true
+            }
         }
-        #endif
         return removeAll()
     }
 
-    #if DEBUG
-    /// Fork: paired Macs to disconnect because policy bans remote control.
-    func removePairedMacsBannedByPolicy() -> [MobileHostConnection] {
-        MobileRemoteControlPolicy.isDisabled ? removeConnections { $0 == .pairedMac } : []
+    /// Fork: takes out the connections of one paired Mac, or of all of them for nil. The caller closes them.
+    func removePairedMacs(_ id: RemoteMacID?) -> [MobileHostConnection] {
+        removeConnections { authorization in
+            guard case let .pairedMac(connected) = authorization else { return false }
+            return id == nil || connected == id
+        }
     }
-    #endif
 
     func removeStackBearerConnections() -> [MobileHostConnection] {
         removeConnections { authorization in

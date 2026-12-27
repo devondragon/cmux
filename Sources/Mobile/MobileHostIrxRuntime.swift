@@ -63,7 +63,7 @@ final class MobileHostIrxRuntime: MobileHostPairingRuntime {
     private(set) weak var auth: AuthCoordinator?
     weak var outgoingDeviceClient: DeviceIrxClient?
     /// Native layout synchronization is instantiated only for admitted Mac peers.
-    private(set) lazy var deviceWorkspaceLayouts = DeviceWorkspaceLayoutHost( // Fork: also serves RemoteMacPrototype
+    private(set) lazy var deviceWorkspaceLayouts = DeviceWorkspaceLayoutHost( // Fork: also serves paired Macs
         capture: { Workspace.liveWorkspace(id: $0)?.deviceWorkspaceLayoutSnapshot() },
         apply: { id, layout in
             guard let workspace = Workspace.liveWorkspace(id: id) else { throw DeviceLinkError.notConnected }
