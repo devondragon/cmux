@@ -10,16 +10,16 @@ struct RemoteMacConnectRootView: View {
             rows: model.rows,
             hasLoaded: model.hasLoaded,
             pairingsProblem: model.pairingsProblem,
-            notice: model.notice,
+            notices: model.notices,
             isOpening: model.openingWorkspace != nil,
-            selection: Binding { model.selection } set: { model.choose($0) },
-            onOpen: { id in Task { await model.open(workspaceID: id) } },
+            selection: Binding { model.selection } set: { model.select($0) },
+            onOpen: { id, host in Task { await model.open(workspaceID: id, on: host) } },
             onConnect: { model.connectSelection() },
             onDisconnect: { model.disconnectSelection() },
             onEditAddress: { model.startEditingAddress() },
             onRemove: { model.askToRemoveSelection() },
             onPair: { model.startPairing() },
-            onDismissNotice: { model.dismissNotice() }
+            onDismissNotice: { model.dismissNotice($0) }
         )
         .onExitCommand(perform: onClose)
         .sheet(item: Binding { model.pairing } set: { if $0 == nil { model.endPairing() } }) { _ in
@@ -59,7 +59,9 @@ struct RemoteMacConnectRootView: View {
     }
 
     private var removalQuestion: String {
-        guard let name = model.removalCandidate?.name else { return "" }
-        return String(localized: "remoteMac.remove.question", defaultValue: "Remove \(name)?")
+        guard let row = model.removalCandidate else { return "" }
+        return String(
+            localized: "remoteMac.remove.question", defaultValue: "Remove \(row.name) (\(row.address))?"
+        )
     }
 }

@@ -128,6 +128,5 @@ import Testing
             Issue.record("A host without pairing gave a code")
             return
         }
-        #expect(await actions.removeLaptop("a1") == nil)
     }
 }

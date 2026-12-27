@@ -51,6 +51,19 @@ import Testing
         try await page.waitForSheetToClose()
     }
 
+    /// The app keeps the notices, so they are still there when the page opens again.
+    @Test func noticesStayUntilTheUserDismissesThem() async throws {
+        host.snapshot.hostNotices = [
+            .init(id: UUID(), text: "Studio still lists this Mac."), .init(id: UUID(), text: "Mini still lists this Mac.")
+        ]
+        page.close()
+        let again = HostedPage(RemoteMacsSection(actions: host.actions))
+        defer { again.close() }
+        #expect(host.snapshot.hostNotices.count == 2)
+        // OK is at the right edge, like the other buttons. None of those opens anything here.
+        try await again.click(downFrom: 595) { host.snapshot.hostNotices.isEmpty }
+    }
+
     private func openSheet() async throws {
         try await page.openSheet()
         try await ChangeWaiter().wait { host.log.last == "started" }

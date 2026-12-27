@@ -55,6 +55,18 @@ final class RemoteMacHost {
         access(keyPath: \.port)
         return preferences.port
     }
+    /// Whether this Mac should listen and doesn't yet, and nobody knows a reason why it can't.
+    ///
+    /// This can last as long as a keychain prompt.
+    var isStarting: Bool {
+        guard allowsConnections, !isBannedByPolicy, keyError == nil, !pairingsAreUnreadable else { return false }
+        return switch state {
+        case .stopped: true
+        // It still has the port from before a change.
+        case .listening(let current), .portInUse(let current): current != port
+        case .failed: false
+        }
+    }
 
     let preferences: RemoteMacPreferences
 

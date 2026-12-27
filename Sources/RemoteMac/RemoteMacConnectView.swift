@@ -1,7 +1,7 @@
 import CmuxRemoteMac
 import SwiftUI
 
-/// Fork: the paired hosts, the selected one's workspaces, and the buttons.
+/// Fork: the paired hosts, the workspaces of the connected ones, and the buttons.
 ///
 /// It takes plain values, so it can be rendered without the app. Names come from other Macs, so
 /// they are always shown verbatim.
@@ -9,47 +9,50 @@ struct RemoteMacConnectView: View {
     let rows: [RemoteMacConnectRow]
     let hasLoaded: Bool
     let pairingsProblem: String?
-    let notice: String?
+    let notices: [RemoteMacNotice]
     let isOpening: Bool
-    /// Setting it is the user's choice of a host.
     @Binding var selection: RemoteMacID?
-    let onOpen: (String) -> Void
+    /// Takes the workspace's ID and its host.
+    let onOpen: (String, RemoteMacID) -> Void
     let onConnect: () -> Void
     let onDisconnect: () -> Void
     let onEditAddress: () -> Void
     let onRemove: () -> Void
     let onPair: () -> Void
-    let onDismissNotice: () -> Void
+    let onDismissNotice: (UUID) -> Void
 
     @FocusState private var isListFocused: Bool
 
     /// What one line of the list shows. Only hosts can be selected.
     private enum Line: Identifiable {
         case host(RemoteMacConnectRow)
-        case workspace(RemoteMacConnectRow.WorkspaceLine)
-        case noWorkspaces
+        case workspace(RemoteMacConnectRow.WorkspaceLine, host: RemoteMacID)
+        case noWorkspaces(host: RemoteMacID)
 
         enum ID: Hashable {
             case host(RemoteMacID)
-            case workspace(String)
-            case noWorkspaces
+            case workspace(String, host: RemoteMacID)
+            case noWorkspaces(host: RemoteMacID)
         }
 
         var id: ID {
             switch self {
             case .host(let row): .host(row.id)
-            case .workspace(let workspace): .workspace(workspace.id)
-            case .noWorkspaces: .noWorkspaces
+            case .workspace(let workspace, let host): .workspace(workspace.id, host: host)
+            case .noWorkspaces(let host): .noWorkspaces(host: host)
             }
         }
 
         var isHost: Bool { if case .host = self { true } else { false } }
     }
 
+    /// These don't depend on the selection. Otherwise the first click of a double-click could move the
+    /// rows, and the second one would connect to another host.
     private var lines: [Line] {
         rows.flatMap { row -> [Line] in
-            guard row.id == selection, row.state == .connected else { return [.host(row)] }
-            return [.host(row)] + (row.workspaces.isEmpty ? [.noWorkspaces] : row.workspaces.map(Line.workspace))
+            guard row.state == .connected else { return [.host(row)] }
+            guard !row.workspaces.isEmpty else { return [.host(row), .noWorkspaces(host: row.id)] }
+            return [.host(row)] + row.workspaces.map { .workspace($0, host: row.id) }
         }
     }
 
@@ -65,11 +68,11 @@ struct RemoteMacConnectView: View {
             }
             content
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-            if let notice {
+            ForEach(notices) { notice in
                 Divider()
                 HStack(alignment: .firstTextBaseline, spacing: 12) {
-                    RemoteMacConnectWarning(text: notice)
-                    Button(String(localized: "common.ok", defaultValue: "OK"), action: onDismissNotice)
+                    RemoteMacConnectWarning(text: notice.text)
+                    Button(String(localized: "common.ok", defaultValue: "OK")) { onDismissNotice(notice.id) }
                         .controlSize(.small)
                 }
                 .padding(.horizontal, 16)
@@ -103,6 +106,8 @@ struct RemoteMacConnectView: View {
                 )
             } else {
                 Button(String(localized: "remoteMac.connect.connect", defaultValue: "Connect"), action: onConnect)
+                    // Return connects. It must never disconnect.
+                    .keyboardShortcut(.defaultAction)
                     .disabled(!actions.contains(.connect))
             }
         }
@@ -117,9 +122,9 @@ struct RemoteMacConnectView: View {
                         switch line {
                         case .host(let row):
                             RemoteMacConnectRowView(row: row)
-                        case .workspace(let workspace):
+                        case .workspace(let workspace, let host):
                             RemoteMacConnectWorkspaceView(workspace: workspace, canOpen: !isOpening) {
-                                onOpen(workspace.id)
+                                onOpen(workspace.id, host)
                             }
                         case .noWorkspaces:
                             Text(String(
@@ -131,6 +136,12 @@ struct RemoteMacConnectView: View {
                     }
                     .selectionDisabled(!line.isHost)
                 }
+            }
+            .contextMenu(forSelectionType: Line.ID.self) { _ in
+            } primaryAction: { lines in
+                guard lines.count == 1, case .host(let id)? = lines.first else { return }
+                selection = id
+                onConnect()
             }
             .focused($isListFocused)
             .onAppear { isListFocused = true }

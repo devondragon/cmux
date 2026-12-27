@@ -7,13 +7,15 @@ struct RemoteMacsSettingsRow: View {
     let pairedAt: Date
     let symbolName: String
     let isConnected: Bool
+    /// Whether the app is removing it, no matter who asked for that.
+    var isRemoving = false
     /// What removing this Mac does.
     let removalHelp: String
     let identifier: String
     let remove: () async -> Void
 
     @State private var confirmsRemoval = false
-    @State private var isRemoving = false
+    @State private var isWaiting = false
 
     var body: some View {
         HStack(spacing: 10) {
@@ -30,7 +32,7 @@ struct RemoteMacsSettingsRow: View {
                         .lineLimit(1)
                         .truncationMode(.middle)
                         .help(name)
-                    if isConnected { connectedLabel }
+                    if isRemoving || isWaiting { removingLabel } else if isConnected { connectedLabel }
                 }
                 Text(pairedText)
                     .cmuxFont(.caption)
@@ -41,7 +43,7 @@ struct RemoteMacsSettingsRow: View {
                 confirmsRemoval = true
             }
             .controlSize(.small)
-            .disabled(isRemoving)
+            .disabled(isRemoving || isWaiting)
             .accessibilityLabel(String(localized: "settings.remoteMacs.remove.named", defaultValue: "Remove \(name)", bundle: .module))
             .accessibilityIdentifier(identifier)
         }
@@ -52,16 +54,23 @@ struct RemoteMacsSettingsRow: View {
             isPresented: $confirmsRemoval
         ) {
             Button(String(localized: "settings.remoteMacs.remove.action", defaultValue: "Remove", bundle: .module), role: .destructive) {
-                isRemoving = true
+                isWaiting = true
                 Task {
                     await remove()
-                    isRemoving = false
+                    isWaiting = false
                 }
             }
             Button(String(localized: "settings.remoteMacs.cancel", defaultValue: "Cancel", bundle: .module), role: .cancel) {}
         } message: {
             Text(verbatim: "\(pairedText)\n\n\(removalHelp)")
         }
+    }
+
+    private var removingLabel: some View {
+        Text(String(localized: "settings.remoteMacs.removing", defaultValue: "Removing…", bundle: .module))
+            .cmuxFont(.caption)
+            .foregroundStyle(.secondary)
+            .fixedSize()
     }
 
     private var connectedLabel: some View {

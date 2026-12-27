@@ -10,7 +10,7 @@ import CmuxRemoteMac
 struct RemoteMacTransportProvider: CmxIrohDeferredTransportProviding {
     let id: RemoteMacID
     let store: PairedMacStore
-    let dialer: RemoteMacDialer
+    let dialer: any RemoteMacDialing
 
     func transport(for request: CmxByteTransportRequest) async throws -> any CmxByteTransport {
         guard let host = try await store.pairings().hosts.first(where: { $0.id == id }) else {

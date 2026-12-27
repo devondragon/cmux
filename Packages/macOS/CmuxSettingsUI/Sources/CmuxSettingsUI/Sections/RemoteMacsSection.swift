@@ -14,8 +14,6 @@ struct RemoteMacsSection: View {
     @State private var showsPairSheet = false
     /// The port as typed, or nil while the field follows the snapshot.
     @State private var editedPort: String?
-    @State private var laptopMessages: [String] = []
-    @State private var hostMessages: [String] = []
 
     init(actions: RemoteMacsSettingsActions) {
         self.actions = actions
@@ -171,13 +169,11 @@ struct RemoteMacsSection: View {
                         bundle: .module
                     ),
                     identifier: "SettingsRemoteMacsRemoveLaptop.\(laptop.id)",
-                    remove: {
-                        if let message = await actions.removeLaptop(laptop.id) { laptopMessages.append(message) }
-                    }
+                    remove: { await actions.removeLaptop(laptop.id) }
                 )
                 SettingsCardDivider()
             }
-            RemoteMacsRemovalMessages(messages: $laptopMessages)
+            RemoteMacsRemovalMessages(notices: snapshot.laptopNotices, dismiss: actions.dismissNotice)
             HStack {
                 Button(String(localized: "settings.remoteMacs.pair", defaultValue: "Pair a Mac…", bundle: .module)) {
                     showsPairSheet = true
@@ -208,19 +204,18 @@ struct RemoteMacsSection: View {
                     pairedAt: host.pairedAt,
                     symbolName: "desktopcomputer",
                     isConnected: host.isConnected,
+                    isRemoving: host.isRemoving,
                     removalHelp: String(
                         localized: "settings.remoteMacs.host.remove.help",
                         defaultValue: "Its workspaces close on this Mac and stay open on the other one. To connect again, you have to pair again.",
                         bundle: .module
                     ),
                     identifier: "SettingsRemoteMacsRemoveHost.\(host.id)",
-                    remove: {
-                        if let message = await actions.removeHost(host.id) { hostMessages.append(message) }
-                    }
+                    remove: { await actions.removeHost(host.id) }
                 )
                 SettingsCardDivider()
             }
-            RemoteMacsRemovalMessages(messages: $hostMessages)
+            RemoteMacsRemovalMessages(notices: snapshot.hostNotices, dismiss: actions.dismissNotice)
             HStack {
                 Button(String(
                     localized: "settings.remoteMacs.connect",

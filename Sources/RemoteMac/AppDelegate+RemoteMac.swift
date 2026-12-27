@@ -40,12 +40,10 @@ extension AppDelegate {
 
     /// What the Remote Macs settings page shows and does.
     func remoteMacsSettingsActions() -> RemoteMacsSettingsActions {
-        let addresses = RemoteMacLocalAddresses()
-        return RemoteMacSettingsSource(
+        RemoteMacSettingsSource(
             host: remoteMacController.host,
             hosts: remoteMacController.hosts,
-            hostName: { addresses.hostName() },
-            tailscaleAddress: { addresses.tailscaleAddress() },
+            addresses: remoteMacController.addresses,
             showConnectWindow: { [weak self] in self?.showConnectToRemoteMac() }
         ).actions
     }
@@ -67,6 +65,12 @@ extension AppDelegate {
             registry: .shared,
             catalog: .shared,
             notificationCenter: .default,
+            notices: RemoteMacNotices { notice in
+                await SavedWorkspaceGroupDialogs().show(SavedWorkspaceGroupMessage(
+                    title: String(localized: "settings.section.remoteMacs", defaultValue: "Remote Macs"),
+                    text: notice.text
+                ), in: nil)
+            },
             isBanned: { MobileRemoteControlPolicy.isDisabled },
             allowsConnecting: {
                 ManagedRemoteConnectionsPolicy.isEnabled && !MobileRemoteControlPolicy.isDeviceDiscoveryDisabled()

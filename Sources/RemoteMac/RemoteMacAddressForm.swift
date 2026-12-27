@@ -11,7 +11,7 @@ struct RemoteMacAddressForm: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text(verbatim: String(
-                localized: "remoteMac.address.title", defaultValue: "Address of \(draft.name)"
+                localized: "remoteMac.address.title", defaultValue: "Address of \(draft.name) (\(draft.currentAddress))"
             ))
             .font(.headline)
             .lineLimit(2)

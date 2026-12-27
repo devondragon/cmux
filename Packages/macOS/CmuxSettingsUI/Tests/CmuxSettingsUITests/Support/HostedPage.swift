@@ -32,11 +32,16 @@ final class HostedPage {
     /// SwiftUI draws its buttons itself here, and has no accessibility elements without a client.
     /// So a test can't look up a button and its place.
     func openSheet() async throws {
+        try await click(downFrom: 50) { isSheetOpen }
+    }
+
+    /// Clicks down the page at one distance from its left edge, until something has happened.
+    func click(downFrom x: CGFloat, until condition: () -> Bool) async throws {
         while true {
             for y in stride(from: CGFloat(550), to: 0, by: -10) {
-                try click(NSPoint(x: 50, y: y))
+                try click(NSPoint(x: x, y: y))
                 try await nextUpdate()
-                if isSheetOpen { return }
+                if condition() { return }
             }
         }
     }

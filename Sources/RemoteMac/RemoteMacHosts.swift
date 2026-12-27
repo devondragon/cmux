@@ -1,6 +1,7 @@
 import CmuxIrohTransport
 import CmuxRemoteMac
 import CmuxSettings
+import CmuxSettingsUI
 import CmuxSurfaceCatalogModel
 import CmuxTerminalSizing
 import Foundation
@@ -17,12 +18,15 @@ final class RemoteMacHosts: PairedMacPaneOwner, RemoteMacHostList {
     struct Entry: Identifiable, Equatable {
         let host: PairedHost
         let phase: DeviceLink.Phase
-        /// Why there is no connection, for as long as this Mac wants one.
+        /// Why there is no connection, for as long as this Mac wants one. It stays while the next
+        /// attempt is on its way.
         let failure: String?
         /// The host's workspaces as last seen. They can be opened only while connected.
         let workspaces: [SurfaceRemoteWorkspace]
         /// How many terminals each workspace has, by its ID.
         var terminalCounts: [String: Int] = [:]
+        /// Whether its pairing is being removed. Nothing else can be done with it then.
+        var isRemoving = false
 
         var id: RemoteMacID { host.id }
     }
@@ -72,13 +76,16 @@ final class RemoteMacHosts: PairedMacPaneOwner, RemoteMacHostList {
     /// Whether the pairings file is there but can't be used. ``entries`` then stays as last read.
     private(set) var pairingsAreUnreadable = false
 
+    /// What the user has to know about removals.
+    let notices: RemoteMacNotices
+
     private let store: PairedMacStore
     private let keys: RemoteMacKeyStore
     private let catalog: SurfaceCatalog
     private let notificationCenter: NotificationCenter
     private let isAllowed: @Sendable () -> Bool
     private let name: @Sendable () async -> String
-    private let makeDialer: @Sendable (RemoteMacIdentity) -> RemoteMacDialer
+    private let makeDialer: @Sendable (RemoteMacIdentity) -> any RemoteMacDialing
 
     @ObservationIgnored private var hosts: [PairedHost] = []
     @ObservationIgnored private var links: [RemoteMacID: Link] = [:]
@@ -90,6 +97,8 @@ final class RemoteMacHosts: PairedMacPaneOwner, RemoteMacHostList {
     @ObservationIgnored private var disconnected: Set<RemoteMacID> = []
     /// Hosts that must not be connected again, because their pairing is about to go.
     @ObservationIgnored private var removals: Set<RemoteMacID> = []
+    /// How many pairings that only the host saved are being taken back.
+    @ObservationIgnored private var undoings = 0
     /// Every removal since the start, so that pairing notices one that began in the meantime.
     @ObservationIgnored private var startedRemovals: [RemoteMacID] = []
     /// Until the first read, nobody knows whether a restored pane's host is still paired.
@@ -103,6 +112,7 @@ final class RemoteMacHosts: PairedMacPaneOwner, RemoteMacHostList {
     /// - Parameters:
     ///   - catalog: Where the hosts' workspaces are published. Panes always use the shared one.
     ///   - notificationCenter: Where changes of managed policy are announced.
+    ///   - notices: Tells the user when a host still lists this Mac.
     ///   - isAllowed: Whether policy allows connecting to other Macs.
     ///   - name: This Mac's name, for the host's list.
     ///   - makeDialer: Makes the dialer, which must ask the same policy.
@@ -111,14 +121,16 @@ final class RemoteMacHosts: PairedMacPaneOwner, RemoteMacHostList {
         keys: RemoteMacKeyStore,
         catalog: SurfaceCatalog,
         notificationCenter: NotificationCenter,
+        notices: RemoteMacNotices,
         isAllowed: @escaping @Sendable () -> Bool,
         name: @escaping @Sendable () async -> String,
-        makeDialer: @escaping @Sendable (RemoteMacIdentity) -> RemoteMacDialer
+        makeDialer: @escaping @Sendable (RemoteMacIdentity) -> any RemoteMacDialing
     ) {
         self.store = store
         self.keys = keys
         self.catalog = catalog
         self.notificationCenter = notificationCenter
+        self.notices = notices
         self.isAllowed = isAllowed
         self.name = name
         self.makeDialer = makeDialer
@@ -159,34 +171,63 @@ final class RemoteMacHosts: PairedMacPaneOwner, RemoteMacHostList {
     ///
     /// Pairing again with the same host replaces its entry.
     ///
-    /// - Throws: ``Failure``, `RemoteMacConnectionError`, `RemoteMacKeyError` or `PairedMacStoreError`.
+    /// If the task is canceled before the pairing is saved here, the host is asked to forget it.
+    ///
+    /// - Throws: ``Failure``, `RemoteMacConnectionError`, `RemoteMacKeyError`, `PairedMacStoreError`, or
+    ///   `CancellationError`.
     ///   ``DeviceLinkFailure/remoteMac(_:hostName:isPairedMac:)`` has the words for the last three.
     func pair(address typedAddress: String, code typedCode: String) async throws -> PairedHost {
         guard let address = RemoteMacAddress(typed: typedAddress) else { throw Failure.invalidAddress }
         // One message for every bad code, whoever notices it.
         guard let code = PairingCode(typed: typedCode) else { throw RemoteMacConnectionError.codeNotAccepted }
         // Which host answers isn't known before the code is used, so any removal has to end first.
-        guard removals.isEmpty else { throw Failure.removalInProgress }
+        guard removals.isEmpty, undoings == 0 else { throw Failure.removalInProgress }
         let earlierRemovals = startedRemovals.count
         // The host saves the pairing first, so find out before that whether this Mac can.
         await readHosts()
         if pairingsAreUnreadable { throw PairedMacStoreError.unreadable }
         let dialer = makeDialer(try await keys.identity())
         let host = try await dialer.pair(at: address, code: code, name: await name())
+        // The host lists this Mac now. An older pairing with the same key still works, so it stays.
+        let isNew = !hosts.contains { $0.id == host.id }
+        guard !Task.isCancelled else {
+            if isNew { undoPairing(with: host, dialer) }
+            throw CancellationError()
+        }
         guard !startedRemovals[earlierRemovals...].contains(host.id) else {
-            try? await dialer.unpair(from: host)
+            await undoPairing(with: host, dialer).value
             throw Failure.removalInProgress
         }
         do {
             try await store.add(host)
         } catch {
-            // The host lists this Mac now. An older pairing with the same key still works, so it stays.
-            if !hosts.contains(where: { $0.id == host.id }) { try? await dialer.unpair(from: host) }
+            if isNew { await undoPairing(with: host, dialer).value }
             throw error
         }
         await readHosts()
         reconnect(to: host)
         return host
+    }
+
+    /// Asks a host to forget a pairing that this Mac doesn't keep.
+    ///
+    /// Until that is done, nobody can pair. Otherwise it could end a newer pairing with the same host.
+    ///
+    /// - Returns: The attempt. It has its own task, because the one that paired may be canceled.
+    @discardableResult
+    private func undoPairing(with host: PairedHost, _ dialer: any RemoteMacDialing) -> Task<Void, Never> {
+        undoings += 1
+        startedRemovals.append(host.id)
+        return Task {
+            do { try await dialer.unpair(from: host) } catch { reportThatItListsThisMac(host) }
+            undoings -= 1
+        }
+    }
+
+    private func reportThatItListsThisMac(_ host: PairedHost) {
+        notices.add(RemoteMacNotice(about: .host, text: RemoteMacsSettingsSnapshot.Host(
+            id: host.id.hex, name: host.profile.name, pairedAt: host.pairedAt
+        ).stillListsThisMacMessage))
     }
 
     /// Makes the link use a pairing that was just saved.
@@ -217,7 +258,8 @@ final class RemoteMacHosts: PairedMacPaneOwner, RemoteMacHostList {
     /// Ends the link, closes this host's panes here, and removes the pairing on both Macs.
     ///
     /// The host's workspaces stay open there. The pairing is removed here even when the host can't
-    /// be asked, which takes some seconds to find out.
+    /// be asked, which takes some seconds to find out. ``notices`` then tells the user, whoever
+    /// asked for the removal.
     ///
     /// - Throws: `PairedMacStoreError` when the removal couldn't be saved, because the file can't be
     ///   read or written. The host is gone from ``entries`` and can't be dialed anyway, but it may
@@ -238,13 +280,18 @@ final class RemoteMacHosts: PairedMacPaneOwner, RemoteMacHostList {
             try await makeDialer(try await keys.identity()).unpair(from: host)
             removal = .removedOnBoth
         } catch {
-            // The caller tells the user. The pairing goes either way.
+            // The pairing goes either way.
+            reportThatItListsThisMac(host)
         }
         do {
             try await store.removeHost(id)
         } catch {
             hosts.removeAll { $0.id == id }
             await readHosts()
+            notices.add(RemoteMacNotice(about: .host, text: String(
+                localized: "remoteMac.error.hostRemovalNotSaved",
+                defaultValue: "\(host.profile.name) was removed, but the change couldn't be saved. It may be listed again after dmux restarts."
+            )))
             throw error
         }
         await readHosts()
@@ -282,7 +329,6 @@ final class RemoteMacHosts: PairedMacPaneOwner, RemoteMacHostList {
             if provider.record.isPaused { setPaused(false, provider) }
             provider.link.refresh()
         } else {
-            keyFailures[id] = nil
             openings[id] = Task { [weak self] in await self?.openLink(to: id) }
         }
         show()
@@ -350,6 +396,7 @@ final class RemoteMacHosts: PairedMacPaneOwner, RemoteMacHostList {
             guard !Task.isCancelled else { return }
             openings[id] = nil
             guard let host = hosts.first(where: { $0.id == id }) else { return }
+            keyFailures[id] = nil
             try addLink(to: host, identity: identity)
         } catch {
             guard !Task.isCancelled else { return }
@@ -487,9 +534,11 @@ final class RemoteMacHosts: PairedMacPaneOwner, RemoteMacHostList {
     private func entry(for host: PairedHost) -> Entry {
         guard let provider = links[host.id]?.provider else {
             let failure = keyFailures[host.id]
-            let waiting: DeviceLink.Phase = openings[host.id] == nil ? .idle : .connecting(attempt: 1)
+            let phase: DeviceLink.Phase = openings[host.id] == nil
+                ? failure.map { .blocked($0) } ?? .idle : .connecting(attempt: 1)
             return Entry(
-                host: host, phase: failure.map { .blocked($0) } ?? waiting, failure: failure?.message, workspaces: []
+                host: host, phase: phase, failure: failure?.message, workspaces: [],
+                isRemoving: removals.contains(host.id)
             )
         }
         return Entry(
@@ -497,7 +546,8 @@ final class RemoteMacHosts: PairedMacPaneOwner, RemoteMacHostList {
             phase: provider.link.phase,
             failure: provider.link.phase == .idle ? nil : provider.link.lastFailure?.message,
             workspaces: provider.info.remoteWorkspaces ?? [],
-            terminalCounts: provider.terminalWorkspaceIDs.values.reduce(into: [:]) { $0[$1, default: 0] += 1 }
+            terminalCounts: provider.terminalWorkspaceIDs.values.reduce(into: [:]) { $0[$1, default: 0] += 1 },
+            isRemoving: removals.contains(host.id)
         )
     }
 }

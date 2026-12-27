@@ -29,12 +29,21 @@ final class RemoteMacTestLaptop {
     let center = NotificationCenter()
     let catalog = SurfaceCatalog.shared
     private(set) var hosts: RemoteMacHosts!
+    private(set) var notices: RemoteMacNotices!
+    /// Every notice that arrived while nothing showed the notices. The user dismisses each at once.
+    let alerts: AsyncStream<RemoteMacNotice>
+    private let dialer: (any RemoteMacDialing)?
 
-    init(showsKeychainPrompt: Bool = false) {
+    /// - Parameter dialer: Used in place of the real one.
+    init(showsKeychainPrompt: Bool = false, dialer: (any RemoteMacDialing)? = nil) {
         let key = P256.Signing.PrivateKey()
         identity = RemoteMacIdentity(privateKey: key)
         keychain = RemoteMacTestKeychain(key: key.rawRepresentation, showsPrompt: showsKeychainPrompt)
         store = PairedMacStore(fileURL: folder.appendingPathComponent("pairings.json"))
+        self.dialer = dialer
+        let (alerts, alert) = AsyncStream<RemoteMacNotice>.makeStream()
+        self.alerts = alerts
+        notices = RemoteMacNotices { alert.yield($0) }
         hosts = makeHosts()
     }
 
@@ -49,9 +58,9 @@ final class RemoteMacTestLaptop {
         let isAllowed: @Sendable () -> Bool = { [ban] in !ban.isOn }
         return RemoteMacHosts(
             store: store, keys: RemoteMacKeyStore(keychain: keychain), catalog: catalog,
-            notificationCenter: center, isAllowed: isAllowed, name: { "Air" },
-            makeDialer: { [resolver] in
-                RemoteMacDialer(
+            notificationCenter: center, notices: notices, isAllowed: isAllowed, name: { "Air" },
+            makeDialer: { [resolver, dialer] in
+                dialer ?? RemoteMacDialer(
                     identity: $0, rules: RemoteMacAddressRules(allowsLoopback: true), resolver: resolver,
                     isAllowed: isAllowed
                 )

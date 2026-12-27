@@ -39,11 +39,15 @@ extension MobileHostAuthorizationTests {
         private let laptop = RemoteMacTestLaptop()
 
         private func source(
-            _ host: RemoteMacTestHost, hostName: @escaping () -> String = { "studio.local" }
+            _ host: RemoteMacTestHost, addresses: RemoteMacAddressBook? = nil, listenerLimit: Duration = .seconds(10)
         ) -> RemoteMacSettingsSource {
             RemoteMacSettingsSource(
-                host: host.host, hosts: laptop.hosts, hostName: hostName, tailscaleAddress: { "100.101.102.103" },
-                showConnectWindow: {}
+                host: host.host, hosts: laptop.hosts,
+                addresses: addresses ?? RemoteMacAddressBook(
+                    read: { RemoteMacLocalAddresses(localHostName: "studio", interfaces: []) },
+                    networkChanges: { AsyncStream { $0.finish() } }
+                ),
+                listenerLimit: listenerLimit, showConnectWindow: {}
             )
         }
 
@@ -66,10 +70,9 @@ extension MobileHostAuthorizationTests {
             await laptop.hosts.start()
             let actions = source(host).actions
             var updates = actions.updates().makeAsyncIterator()
-            #expect(await updates.next() == RemoteMacsSettingsSnapshot(
-                hostName: "studio.local", tailscaleAddress: "100.101.102.103"
-            ))
+            #expect(await updates.next() == RemoteMacsSettingsSnapshot())
             let page = Page(actions)
+            await host.wait { page.snapshot?.hostName == "studio.local" }
 
             // The setting and the port.
             await host.listenOnAFreePort()
@@ -113,6 +116,41 @@ extension MobileHostAuthorizationTests {
             await tearDown(host, other)
         }
 
+        /// Read off the main actor when the page opens and when the network changes, and at no other time.
+        @Test func addressesFollowTheNetwork() async throws {
+            let host = RemoteMacTestHost()
+            let (changes, change) = AsyncStream<Void>.makeStream()
+            let hasTailscale = RemoteMacTestSwitch(), wasOnMain = RemoteMacTestSwitch()
+            let (reads, didRead) = AsyncStream<Void>.makeStream()
+            let addresses = RemoteMacAddressBook(read: {
+                if Thread.isMainThread { wasOnMain.turnOn() }
+                didRead.yield()
+                return RemoteMacLocalAddresses(localHostName: "studio", interfaces: hasTailscale.isOn ? [
+                    RemoteMacInterfaceAddress(interface: "utun4", address: "100.101.102.103"),
+                    RemoteMacInterfaceAddress(interface: "utun4", address: "fd7a:115c:a1e0::1"),
+                ] : [])
+            }, networkChanges: { changes })
+            let actions = source(host, addresses: addresses).actions
+            let page = Page(actions)
+            await host.wait { page.snapshot?.hostName == "studio.local" }
+            #expect(page.snapshot?.tailscaleAddress == nil)
+
+            // Other changes don't read them again.
+            hasTailscale.turnOn()
+            await actions.setPort(5000)
+            await host.wait { page.snapshot?.port == 5000 }
+            #expect(page.snapshot?.tailscaleAddress == nil)
+            change.yield()
+            await host.wait { page.snapshot?.tailscaleAddress == "100.101.102.103" }
+            page.close()
+            didRead.finish()
+            var count = 0
+            for await _ in reads { count += 1 }
+            #expect(count == 2)
+            #expect(!wasOnMain.isOn)
+            await tearDown(host)
+        }
+
         /// The source belongs to the page, so nothing may keep it once the page is gone.
         @Test func updatesEndWithTheirConsumer() async throws {
             final class Probe: Sendable {
@@ -124,9 +162,12 @@ extension MobileHostAuthorizationTests {
             let host = RemoteMacTestHost()
             var probe: Probe? = Probe()
             let ended = try #require(probe).ended
-            var page: Page? = Page(source(host, hostName: { [probe] in _ = probe; return "" }).actions)
+            var page: Page? = Page(source(host, addresses: RemoteMacAddressBook(read: { [probe] in
+                _ = probe
+                return RemoteMacLocalAddresses(localHostName: "studio", interfaces: [])
+            })).actions)
             probe = nil
-            await host.wait { page?.snapshot != nil }
+            await host.wait { page?.snapshot?.hostName == "studio.local" }
             page?.close()
             page = nil
             for await _ in ended {}
@@ -194,7 +235,8 @@ extension MobileHostAuthorizationTests {
             await tearDown(host, other)
         }
 
-        @Test func aListenerThatIsStillStartingIsNoFailure() async throws {
+        /// macOS shows a keychain prompt, so nothing listens yet.
+        @Test func aCodeWaitsForTheListener() async throws {
             let host = RemoteMacTestHost(showsKeychainPrompt: true)
             let actions = source(host).actions
             let page = Page(actions)
@@ -204,10 +246,24 @@ extension MobileHostAuthorizationTests {
             let turningOn = Task { await actions.setAllowed(true) }
             for await _ in host.keychain.asked { break }
             await host.wait { page.snapshot?.isAllowed == true }
-            #expect(host.host.state == .stopped)
+            #expect(host.host.isStarting)
             #expect(page.snapshot?.listenerMessage == nil)
             #expect(page.snapshot?.keyMessage == nil)
+
+            #expect(await source(host, listenerLimit: .milliseconds(50)).actions.startPairing() == .unavailable(
+                "dmux is still starting to listen for other Macs. Try again in a few seconds."
+            ))
+            let offer = Task { await actions.startPairing() }
+            for _ in 0..<20 { _ = try await host.store.pairings() }
+            let answered = Date()
             host.keychain.answerPrompt()
+            guard case let .code(_, expires) = await offer.value else {
+                Issue.record("There is no code")
+                return
+            }
+            #expect(!host.host.isStarting)
+            // The time runs from when something listens.
+            #expect(expires >= answered.addingTimeInterval(600))
             await turningOn.value
             page.close()
             await tearDown(host)
@@ -255,35 +311,87 @@ extension MobileHostAuthorizationTests {
             await host.listen()
             await laptop.hosts.start()
             let actions = source(host).actions
+            let page = Page(actions)
             let identity = try await host.pairedLaptop()
-            await host.wait { host.host.laptops.count == 1 }
-            let paired = try #require(host.host.laptops.first)
+            await host.wait { page.snapshot?.laptops.count == 1 }
+            let paired = try #require(page.snapshot?.laptops.first)
             try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: host.folder.path)
-            #expect(await actions.removeLaptop(identity.id.hex) == RemoteMacsSettingsSnapshot.Laptop(
-                id: identity.id.hex, name: "Air", pairedAt: paired.pairedAt
-            ).removalNotSavedMessage)
-            #expect(await actions.removeLaptop("unknown") == nil)
+            await actions.removeLaptop(identity.id.hex)
+            await actions.removeLaptop("unknown")
+            await host.wait { page.snapshot?.laptopNotices.isEmpty == false }
+            #expect(page.snapshot?.laptopNotices.map(\.text) == [paired.removalNotSavedMessage])
+            #expect(page.snapshot?.hostNotices.isEmpty == true)
 
             // Nothing listens there.
             await away.host.setPort(1)
             let id = try await laptop.addPairing(with: away)
-            let entry = try #require(laptop.entry(id)?.host)
-            #expect(await actions.removeHost(id.hex) == RemoteMacsSettingsSnapshot.Host(
-                id: id.hex, name: "Studio", pairedAt: entry.pairedAt
-            ).stillListsThisMacMessage)
-            #expect(laptop.hosts.entries.isEmpty)
+            await host.wait { page.snapshot?.hosts.count == 1 }
+            let row = try #require(page.snapshot?.hosts.first)
+            await laptop.resolver.hold()
+            let removal = Task { await actions.removeHost(id.hex) }
+            await host.wait { page.snapshot?.hosts.first?.isRemoving == true }
+            await laptop.resolver.waitForLookups(1)
+            await laptop.resolver.release()
+            await removal.value
+            await host.wait { page.snapshot?.hosts.isEmpty == true && page.snapshot?.hostNotices.isEmpty == false }
+            #expect(page.snapshot?.hostNotices.map(\.text) == [row.stillListsThisMacMessage])
+
+            // Both wait for the user, also on the next page.
+            page.close()
+            let next = Page(actions)
+            await host.wait { next.snapshot?.laptopNotices.count == 1 && next.snapshot?.hostNotices.count == 1 }
+            for notice in laptop.notices.unread { actions.dismissNotice(notice.id) }
+            await host.wait { next.snapshot?.laptopNotices.isEmpty == true && next.snapshot?.hostNotices.isEmpty == true }
+            next.close()
+            await tearDown(host, away)
+        }
+
+        /// The page is gone by the time the host turns out to be away.
+        @Test func aResultWithoutAPageIsAnAlert() async throws {
+            let host = RemoteMacTestHost(), away = RemoteMacTestHost()
+            await laptop.hosts.start()
+            await away.host.setPort(1)
+            let id = try await laptop.addPairing(with: away)
+            let actions = source(host).actions
+            let page = Page(actions)
+            await host.wait { page.snapshot?.hosts.count == 1 }
+            let row = try #require(page.snapshot?.hosts.first)
+            await laptop.resolver.hold()
+            let removal = Task { await actions.removeHost(id.hex) }
+            await laptop.resolver.waitForLookups(1)
+            page.close()
+            // The app hears a little later that the page is gone.
+            for _ in 0..<50 { _ = try await laptop.store.pairings() }
+            await laptop.resolver.release()
+            for await alert in laptop.alerts {
+                #expect(alert.text == row.stillListsThisMacMessage)
+                break
+            }
+            await removal.value
+            await laptop.wait { laptop.notices.unread.isEmpty }
             await tearDown(host, away)
         }
 
         @Test func onlyATailscaleAddressIsShownAsOne() {
-            func address(_ all: String...) -> String? {
-                RemoteMacLocalAddresses(ipv4Addresses: { all }).tailscaleAddress()
+            typealias Address = RemoteMacInterfaceAddress
+            func tailscale(_ all: [Address]) -> String? {
+                RemoteMacLocalAddresses(localHostName: nil, interfaces: all).tailscaleAddress
             }
-            #expect(address("192.168.1.20", "100.101.102.103") == "100.101.102.103")
-            #expect(address("192.168.1.20", "10.0.0.5", "100.10.0.1") == nil)
-            #expect(address() == nil)
-            let name = RemoteMacLocalAddresses().hostName()
-            #expect(name.isEmpty || name.hasSuffix(".local"))
+            let home = [Address(interface: "en0", address: "192.168.1.20"), Address(interface: "en0", address: "fe80::1")]
+            // An internet provider's address, for example on a phone's hotspot, and another VPN.
+            let carrier = [Address(interface: "en1", address: "100.72.1.2"), Address(interface: "en1", address: "2001:db8::1")]
+            let vpn = [Address(interface: "utun3", address: "100.80.0.9"), Address(interface: "utun3", address: "fd00::9")]
+            let real = [
+                Address(interface: "utun4", address: "100.101.102.103"),
+                Address(interface: "utun4", address: "fd7a:115c:a1e0::6501:6667"),
+            ]
+            for others in [[], home, carrier, vpn, home + carrier + vpn] {
+                #expect(tailscale(others) == nil)
+                #expect(tailscale(others + real) == "100.101.102.103")
+                #expect(tailscale(real + others) == "100.101.102.103")
+            }
+            #expect(RemoteMacLocalAddresses(localHostName: "studio", interfaces: []).hostName == "studio.local")
+            #expect(RemoteMacLocalAddresses(localHostName: nil, interfaces: []).hostName.isEmpty)
         }
     }
 }

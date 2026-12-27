@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Fork: one of the selected host's workspaces in the Connect window.
+/// Fork: one of a connected host's workspaces in the Connect window.
 struct RemoteMacConnectWorkspaceView: View {
     private typealias Row = RemoteMacConnectRowView
     /// Puts the name below the host's name, which follows its symbol.

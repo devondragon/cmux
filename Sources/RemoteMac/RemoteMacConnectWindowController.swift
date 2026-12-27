@@ -41,6 +41,7 @@ final class RemoteMacConnectWindowController: ReleasingWindowController {
         ))
         AppDelegate.shared?.applyWindowDecorations(to: window)
         self.model = model
+        hosts.notices.beginShowing()
         return window
     }
 
@@ -48,5 +49,6 @@ final class RemoteMacConnectWindowController: ReleasingWindowController {
         // Without this, an attempt to pair would go on with the code.
         model?.endPairing()
         model = nil
+        hosts.notices.endShowing()
     }
 }

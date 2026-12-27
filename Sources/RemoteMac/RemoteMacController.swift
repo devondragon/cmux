@@ -11,6 +11,8 @@ final class RemoteMacController {
     let host: RemoteMacHost
     /// The Macs that this one may use.
     let hosts: RemoteMacHosts
+    /// Where other Macs reach this one.
+    let addresses = RemoteMacAddressBook()
 
     /// - Parameters:
     ///   - pairingsFile: Where the pairings are.
@@ -19,6 +21,7 @@ final class RemoteMacController {
     ///   - registry: Where connections are registered. The app's events go to its shared one.
     ///   - catalog: Where the workspaces of other Macs are published.
     ///   - notificationCenter: Where changes of managed policy are announced.
+    ///   - notices: What the user has to know about removals.
     ///   - isBanned: Whether a policy forbids connections to this Mac.
     ///   - allowsConnecting: Whether policy allows connections to other Macs.
     ///   - profile: What to tell a laptop that pairs. Its name also goes to a host when pairing with one.
@@ -32,6 +35,7 @@ final class RemoteMacController {
         registry: MobileHostConnectionRegistry,
         catalog: SurfaceCatalog,
         notificationCenter: NotificationCenter,
+        notices: RemoteMacNotices,
         isBanned: @escaping @Sendable () -> Bool,
         allowsConnecting: @escaping @Sendable () -> Bool,
         profile: @escaping @Sendable () async -> RemoteMacProfile,
@@ -70,6 +74,7 @@ final class RemoteMacController {
             keys: keys,
             catalog: catalog,
             notificationCenter: notificationCenter,
+            notices: notices,
             isAllowed: allowsConnecting,
             name: { await profile().name },
             makeDialer: { RemoteMacDialer(identity: $0, rules: rules, isAllowed: allowsConnecting) }

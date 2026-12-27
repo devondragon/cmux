@@ -51,6 +51,8 @@ public struct RemoteMacsSettingsSnapshot: Equatable, Sendable {
         public let pairedAt: Date
         /// Whether this Mac has an open connection to it.
         public let isConnected: Bool
+        /// Whether its pairing is being removed. That can take some seconds when it is away.
+        public let isRemoving: Bool
 
         /// Creates a row.
         ///
@@ -59,7 +61,9 @@ public struct RemoteMacsSettingsSnapshot: Equatable, Sendable {
         ///   - name: The Mac's name.
         ///   - pairedAt: When it last paired.
         ///   - isConnected: Whether this Mac is connected to it now.
-        public init(id: String, name: String, pairedAt: Date, isConnected: Bool = false) {
+        ///   - isRemoving: Whether its pairing is being removed.
+        public init(id: String, name: String, pairedAt: Date, isConnected: Bool = false, isRemoving: Bool = false) {
+            self.isRemoving = isRemoving
             self.id = id
             self.name = name
             self.pairedAt = pairedAt
@@ -73,6 +77,24 @@ public struct RemoteMacsSettingsSnapshot: Equatable, Sendable {
                 defaultValue: "\(name) was removed from this Mac, but it couldn't be reached. It still lists this Mac as paired.",
                 bundle: .module
             )
+        }
+    }
+
+    /// A result that the user has to read, such as a Mac that still lists this one.
+    public struct Notice: Identifiable, Equatable, Sendable {
+        /// Identifies the notice. The page passes it to ``RemoteMacsSettingsActions/dismissNotice``.
+        public let id: UUID
+        /// The text to show.
+        public let text: String
+
+        /// Creates a notice.
+        ///
+        /// - Parameters:
+        ///   - id: Identifies the notice.
+        ///   - text: The text to show.
+        public init(id: UUID, text: String) {
+            self.id = id
+            self.text = text
         }
     }
 
@@ -100,6 +122,10 @@ public struct RemoteMacsSettingsSnapshot: Equatable, Sendable {
     public var laptops: [Laptop]
     /// The Macs that this one can connect to.
     public var hosts: [Host]
+    /// Unread results of removing ``laptops``, oldest first. The app keeps them until they are dismissed.
+    public var laptopNotices: [Notice]
+    /// Unread results of removing ``hosts``, oldest first. The app keeps them until they are dismissed.
+    public var hostNotices: [Notice]
 
     /// Creates a snapshot. The defaults are those of a Mac that has never used the feature.
     ///
@@ -114,6 +140,8 @@ public struct RemoteMacsSettingsSnapshot: Equatable, Sendable {
     ///   - pairingsAreUnreadable: Whether the list of paired Macs can't be used.
     ///   - laptops: The Macs that can connect to this one.
     ///   - hosts: The Macs that this one can connect to.
+    ///   - laptopNotices: Unread results of removing laptops.
+    ///   - hostNotices: Unread results of removing hosts.
     public init(
         isAllowed: Bool = false,
         managedMessage: String? = nil,
@@ -124,7 +152,9 @@ public struct RemoteMacsSettingsSnapshot: Equatable, Sendable {
         keyMessage: String? = nil,
         pairingsAreUnreadable: Bool = false,
         laptops: [Laptop] = [],
-        hosts: [Host] = []
+        hosts: [Host] = [],
+        laptopNotices: [Notice] = [],
+        hostNotices: [Notice] = []
     ) {
         self.isAllowed = isAllowed
         self.managedMessage = managedMessage
@@ -136,6 +166,8 @@ public struct RemoteMacsSettingsSnapshot: Equatable, Sendable {
         self.pairingsAreUnreadable = pairingsAreUnreadable
         self.laptops = laptops
         self.hosts = hosts
+        self.laptopNotices = laptopNotices
+        self.hostNotices = hostNotices
     }
 
     /// Says that the list of paired Macs can't be used, or nil when it can.

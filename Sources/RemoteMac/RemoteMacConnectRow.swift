@@ -18,7 +18,7 @@ struct RemoteMacConnectRow: Identifiable, Equatable {
         case connect, disconnect, editAddress, remove
     }
 
-    /// One of the host's workspaces, listed while the host is selected and connected.
+    /// One of the host's workspaces, listed while the host is connected.
     struct WorkspaceLine: Identifiable, Equatable {
         let id: String
         let name: String

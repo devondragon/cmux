@@ -18,12 +18,14 @@ public struct RemoteMacsSettingsActions {
     public var cancelPairing: () async -> Void
     /// Sends the name of each Mac that pairs from now on. It must not end while the app runs.
     public var pairedNames: () -> AsyncStream<String>
-    /// Ends a Mac's access to this one. Takes ``RemoteMacsSettingsSnapshot/Laptop/id`` and returns
-    /// a message to show, or nil.
-    public var removeLaptop: (String) async -> String?
-    /// Ends this Mac's access to another. Takes ``RemoteMacsSettingsSnapshot/Host/id`` and returns
-    /// a message to show, or nil.
-    public var removeHost: (String) async -> String?
+    /// Ends a Mac's access to this one. Takes ``RemoteMacsSettingsSnapshot/Laptop/id``. What the user
+    /// has to know about it comes in ``RemoteMacsSettingsSnapshot/laptopNotices``.
+    public var removeLaptop: (String) async -> Void
+    /// Ends this Mac's access to another. Takes ``RemoteMacsSettingsSnapshot/Host/id``. What the user
+    /// has to know about it comes in ``RemoteMacsSettingsSnapshot/hostNotices``.
+    public var removeHost: (String) async -> Void
+    /// Forgets a notice that the user has read. Takes ``RemoteMacsSettingsSnapshot/Notice/id``.
+    public var dismissNotice: (UUID) -> Void
     /// Opens the window that connects to another Mac.
     public var showConnectWindow: () -> Void
 
@@ -38,6 +40,7 @@ public struct RemoteMacsSettingsActions {
     ///   - pairedNames: Sends the names of Macs that pair.
     ///   - removeLaptop: Removes a Mac that can connect to this one.
     ///   - removeHost: Removes a Mac that this one can connect to.
+    ///   - dismissNotice: Forgets a notice that the user has read.
     ///   - showConnectWindow: Opens the window that connects to another Mac.
     public init(
         updates: @escaping () -> AsyncStream<RemoteMacsSettingsSnapshot> = { AsyncStream { $0.finish() } },
@@ -46,8 +49,9 @@ public struct RemoteMacsSettingsActions {
         startPairing: @escaping () async -> RemoteMacsPairingOffer = { .unavailable("") },
         cancelPairing: @escaping () async -> Void = {},
         pairedNames: @escaping () -> AsyncStream<String> = { AsyncStream { $0.finish() } },
-        removeLaptop: @escaping (String) async -> String? = { _ in nil },
-        removeHost: @escaping (String) async -> String? = { _ in nil },
+        removeLaptop: @escaping (String) async -> Void = { _ in },
+        removeHost: @escaping (String) async -> Void = { _ in },
+        dismissNotice: @escaping (UUID) -> Void = { _ in },
         showConnectWindow: @escaping () -> Void = {}
     ) {
         self.updates = updates
@@ -58,6 +62,7 @@ public struct RemoteMacsSettingsActions {
         self.pairedNames = pairedNames
         self.removeLaptop = removeLaptop
         self.removeHost = removeHost
+        self.dismissNotice = dismissNotice
         self.showConnectWindow = showConnectWindow
     }
 }

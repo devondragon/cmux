@@ -481,6 +481,65 @@ extension MobileHostAuthorizationTests {
             await tearDown(host, other)
         }
 
+        enum LateCancel: CaseIterable, Sendable { case hostForgets, hostIsAway, wasPairedBefore }
+
+        /// The host has saved the pairing by the time the user cancels.
+        @Test(arguments: LateCancel.allCases)
+        func aPairingCanceledWhileTheHostAnswersIsUndone(_ end: LateCancel) async throws {
+            let host = PairedHost(
+                id: MobileHostAuthorizationTests.newMacID(), profile: RemoteMacProfile(name: "Studio", instanceTag: "tag"),
+                address: RemoteMacAddress(host: "studio.local", port: 5000), pairedAt: Date()
+            )
+            let dialer = RemoteMacTestDialer(host: host, canUnpair: end != .hostIsAway)
+            let laptop = RemoteMacTestLaptop(dialer: dialer)
+            if end == .wasPairedBefore { try await laptop.store.add(host) }
+            await laptop.hosts.start()
+            laptop.notices.beginShowing()
+            let before = laptop.hosts.entries
+
+            let code = PairingCode().display
+            let pairing = Task { try await laptop.hosts.pair(address: "studio.local:5000", code: code) }
+            await dialer.waitForPairing()
+            pairing.cancel()
+            await dialer.answerPairing()
+            await #expect(throws: CancellationError.self) { try await pairing.value }
+            #expect(laptop.hosts.entries == before)
+            #expect(try await laptop.store.pairings().hosts == before.map(\.host))
+
+            guard end != .wasPairedBefore else {
+                // The older pairing works on both Macs, so the host isn't asked to forget it.
+                for _ in 0..<20 { _ = try await laptop.store.pairings() }
+                #expect(await dialer.unpaired.isEmpty)
+                #expect(laptop.notices.unread.isEmpty)
+                laptop.tearDown()
+                return await tearDown()
+            }
+            // A new pairing waits, or this would end it.
+            await dialer.waitForUnpairing()
+            await #expect(throws: RemoteMacHosts.Failure.removalInProgress) {
+                try await laptop.hosts.pair(address: "studio.local:5000", code: code)
+            }
+            await dialer.answerUnpairing()
+            if end == .hostIsAway {
+                await laptop.wait { !laptop.notices.unread.isEmpty }
+                #expect(laptop.notices.unread.map(\.text) == [
+                    "Studio was removed from this Mac, but it couldn't be reached. It still lists this Mac as paired.",
+                ])
+            } else {
+                for _ in 0..<20 { _ = try await laptop.store.pairings() }
+                #expect(laptop.notices.unread.isEmpty)
+            }
+            #expect(await dialer.unpaired == [host.id])
+
+            // Pairing works again.
+            let again = Task { try await laptop.hosts.pair(address: "studio.local:5000", code: code) }
+            await dialer.waitForPairing()
+            await dialer.answerPairing()
+            #expect(try await again.value.id == host.id)
+            laptop.tearDown()
+            await tearDown()
+        }
+
         /// The other direction would leave the host without a pairing that the laptop still has.
         @Test func aFailedSaveKeepsAnOlderPairing() async throws {
             let host = makeHost()
@@ -1252,16 +1311,77 @@ extension MobileHostAuthorizationTests {
             let later = try #require(mixed.sessionSnapshot(includeScrollback: false).dock)
             #expect(Set(later.panels.map(\.id)) == [own, cloud])
 
-            let manager = try #require(mixed.owningTabManager)
+            let restored = try restoreDock(saved, besides: mixed)
+            #expect(restored.requiredDockSplitForTesting.panels.count == 2)
+            closeDocks(mixed, restored)
+            await tearDown(host)
+        }
+
+        /// Nothing is left to save, and the Dock still works after it is restored.
+        @Test func aDockWithOnlyAMirroredTabIsSavedEmpty() async throws {
+            let host = makeHost()
+            await start(host)
+            let (mixed, panel) = try await mirrorInDock(of: host)
+            let dock = mixed.requiredDockSplitForTesting
+            #expect(Set(dock.panels.keys) == [panel.id])
+            let saved = try #require(mixed.sessionSnapshot(includeScrollback: false).dock)
+            #expect(saved.panels.isEmpty)
+            #expect(saved.focusedPanelId == nil)
+            #expect(saved.sourceWorkspaceIdsByPanelId == nil)
+            #expect(saved.layout == .pane(SessionPaneLayoutSnapshot(panelIds: [], selectedPanelId: nil)))
+
+            let restored = try restoreDock(saved, besides: mixed)
+            let restoredDock = restored.requiredDockSplitForTesting
+            #expect(restoredDock.panels.isEmpty)
+            let pane = try #require(restoredDock.bonsplitController.allPaneIds.first)
+            #expect(restoredDock.bonsplitController.allPaneIds.count == 1)
+            #expect(restoredDock.newSurface(kind: .terminal, inPane: pane, workingDirectory: "/tmp", focus: false) != nil)
+            closeDocks(mixed, restored)
+            await tearDown(host)
+        }
+
+        /// The half with the mirrored tab goes, and the other one gets the whole Dock.
+        @Test func aSplitThatHeldOnlyAMirroredTabIsNotSaved() async throws {
+            let host = makeHost()
+            await start(host)
+            let (mixed, panel) = try await mirrorInDock(of: host)
+            let dock = mixed.requiredDockSplitForTesting
+            let mirroredPane = try #require(dock.bonsplitController.allPaneIds.first)
+            let own = try #require(dock.newSplit(
+                kind: .terminal, orientation: .horizontal, insertFirst: false, sourcePanelId: panel.id,
+                workingDirectory: "/tmp", focus: false
+            ))
+            #expect(dock.bonsplitController.allPaneIds.count == 2)
+            #expect(dock.bonsplitController.tabs(inPane: mirroredPane).count == 1)
+            let saved = try #require(mixed.sessionSnapshot(includeScrollback: false).dock)
+            #expect(saved.panels.map(\.id) == [own])
+            guard case let .pane(pane) = saved.layout else {
+                Issue.record("The Dock is still split: \(saved.layout)")
+                return
+            }
+            #expect(pane.panelIds == [own])
+            #expect(pane.selectedPanelId == own)
+
+            let restored = try restoreDock(saved, besides: mixed)
+            #expect(restored.requiredDockSplitForTesting.panels.count == 1)
+            #expect(restored.requiredDockSplitForTesting.bonsplitController.allPaneIds.count == 1)
+            closeDocks(mixed, restored)
+            await tearDown(host)
+        }
+
+        /// Restores a saved Dock in a new workspace.
+        private func restoreDock(_ saved: SessionSplitContainerSnapshot, besides workspace: Workspace) throws -> Workspace {
+            let manager = try #require(workspace.owningTabManager)
             let restored = try #require(manager.addWorkspaceIfActive(autoWelcomeIfNeeded: false))
             restored.requiredDockSplitForTesting.restoreSessionSnapshot(saved)
-            #expect(restored.requiredDockSplitForTesting.panels.count == 2)
+            return restored
+        }
 
-            for workspace in [mixed, restored] {
+        private func closeDocks(_ workspaces: Workspace...) {
+            for workspace in workspaces {
                 workspace.requiredDockSplitForTesting.closeAllPanels()
                 close(workspace)
             }
-            await tearDown(host)
         }
 
         /// The pane was never filled in, and the host can't be asked.

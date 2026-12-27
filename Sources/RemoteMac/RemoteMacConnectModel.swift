@@ -7,10 +7,10 @@ import Observation
 @Observable
 final class RemoteMacConnectModel {
     private(set) var hasLoaded = false
-    /// The host whose workspaces are listed. ``choose(_:)`` also connects to it.
+    /// The host that the buttons are for.
     private(set) var selection: RemoteMacID?
-    /// What the user should know about the last removal or attempt to open a workspace.
-    private(set) var notice: String?
+    /// Why the last workspace didn't open.
+    private var openingProblem: RemoteMacNotice?
     /// The workspace that is being opened.
     private(set) var openingWorkspace: String?
     /// The pairing form, while it is open.
@@ -23,7 +23,6 @@ final class RemoteMacConnectModel {
     /// Runs once a workspace has opened.
     @ObservationIgnored var onOpened: () -> Void = {}
 
-    private var removing: Set<RemoteMacID> = []
     @ObservationIgnored private let hosts: any RemoteMacHostList
     @ObservationIgnored private var pairingRun: Task<Void, Never>?
 
@@ -33,7 +32,12 @@ final class RemoteMacConnectModel {
 
     /// The paired hosts in the order in which they were paired.
     var rows: [RemoteMacConnectRow] {
-        hosts.entries.map { RemoteMacConnectRow(entry: $0, isRemoving: removing.contains($0.id)) }
+        hosts.entries.map(RemoteMacConnectRow.init(entry:))
+    }
+
+    /// What the user hasn't dismissed yet. Results of removals outlive this window.
+    var notices: [RemoteMacNotice] {
+        hosts.notices.unread + (openingProblem.map { [$0] } ?? [])
     }
 
     var selectedRow: RemoteMacConnectRow? { rows.first { $0.id == selection } }
@@ -47,22 +51,24 @@ final class RemoteMacConnectModel {
         )
     }
 
-    /// Reads the paired hosts again. A connected one is selected, unless something already is.
-    /// This connects to nothing.
+    /// Reads the paired hosts again. Selects a connected one, or else the first, unless something
+    /// already is selected.
     func reload() async {
         await hosts.readHosts()
         hasLoaded = true
-        if selectedRow == nil { selection = rows.first { $0.state == .connected }?.id }
+        guard selectedRow == nil else { return }
+        let rows = rows
+        selection = (rows.first { $0.state == .connected } ?? rows.first)?.id
     }
 
     // MARK: Connecting
 
-    /// Selects a host, and connects to it unless it is connected or on the way.
-    func choose(_ id: RemoteMacID?) {
+    /// Selects a host without connecting to it.
+    func select(_ id: RemoteMacID?) {
         selection = id
-        connectSelection()
     }
 
+    /// Connects to the selected host unless it is connected or on the way.
     func connectSelection() {
         guard let row = selectedRow, row.actions.contains(.connect) else { return }
         hosts.connect(row.id)
@@ -73,22 +79,23 @@ final class RemoteMacConnectModel {
         hosts.disconnect(row.id)
     }
 
-    /// Opens one of the selected host's workspaces as a workspace here.
-    func open(workspaceID: String) async {
-        guard let row = selectedRow, openingWorkspace == nil else { return }
-        notice = nil
+    /// Opens one of a host's workspaces as a workspace here.
+    func open(workspaceID: String, on host: RemoteMacID) async {
+        guard let row = rows.first(where: { $0.id == host }), openingWorkspace == nil else { return }
+        openingProblem = nil
         openingWorkspace = workspaceID
         defer { openingWorkspace = nil }
         do {
             try await hosts.open(workspaceID: workspaceID, on: row.id, focus: true)
             onOpened()
         } catch {
-            notice = message(for: error, hostName: row.name)
+            openingProblem = RemoteMacNotice(about: .host, text: message(for: error, hostName: row.name))
         }
     }
 
-    func dismissNotice() {
-        notice = nil
+    func dismissNotice(_ id: UUID) {
+        if openingProblem?.id == id { openingProblem = nil }
+        hosts.notices.dismiss(id)
     }
 
     // MARK: Pairing
@@ -137,7 +144,7 @@ final class RemoteMacConnectModel {
 
     /// Forgets the form and its code, and ends the attempt. Call it when the form is gone, however it closed.
     ///
-    /// The other Mac may have accepted the code already. The new host is then listed anyway.
+    /// If the other Mac has accepted the code already, it is asked to forget this one again.
     func endPairing() {
         pairing = nil
         pairingRun?.cancel()
@@ -148,7 +155,9 @@ final class RemoteMacConnectModel {
 
     func startEditingAddress() {
         guard let row = selectedRow, row.actions.contains(.editAddress) else { return }
-        addressEdit = RemoteMacAddressDraft(id: row.id, name: row.name, address: row.address)
+        addressEdit = RemoteMacAddressDraft(
+            id: row.id, name: row.name, currentAddress: row.address, address: row.address
+        )
     }
 
     func saveAddress() async {
@@ -172,12 +181,9 @@ final class RemoteMacConnectModel {
 
     /// Removes a host after the user confirmed it. This takes some seconds when the host is away.
     func remove(_ id: RemoteMacID) async {
-        guard removing.insert(id).inserted else { return }
-        notice = nil
-        let message = await hosts.removeAndExplain(id)
-        removing.remove(id)
+        // The notices say what went wrong.
+        _ = try? await hosts.remove(id)
         if selection == id { selection = nil }
-        if let message { notice = message }
     }
 
     private func message(for error: any Error, hostName: String) -> String {

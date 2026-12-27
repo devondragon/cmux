@@ -8,10 +8,9 @@ import Observation
 struct RemoteMacSettingsSource {
     let host: RemoteMacHost
     let hosts: RemoteMacHosts
-    /// This Mac's `.local` name.
-    let hostName: () -> String
-    /// This Mac's Tailscale address, if it has one.
-    let tailscaleAddress: () -> String?
+    let addresses: RemoteMacAddressBook
+    /// How long to wait for the listener before there is no pairing code.
+    var listenerLimit = Duration.seconds(5)
     let showConnectWindow: () -> Void
 
     var actions: RemoteMacsSettingsActions {
@@ -27,9 +26,11 @@ struct RemoteMacSettingsSource {
             pairedNames: { pairedNames() },
             removeLaptop: { await removeLaptop($0) },
             removeHost: { hex in
-                guard let id = RemoteMacID(hex: hex) else { return nil }
-                return await hosts.removeAndExplain(id)
+                guard let id = RemoteMacID(hex: hex) else { return }
+                // The notices say what went wrong.
+                _ = try? await hosts.remove(id)
             },
+            dismissNotice: { hosts.notices.dismiss($0) },
             showConnectWindow: showConnectWindow
         )
     }
@@ -40,7 +41,12 @@ struct RemoteMacSettingsSource {
         let (updates, update) = AsyncStream<RemoteMacsSettingsSnapshot>.makeStream(bufferingPolicy: .bufferingNewest(1))
         let first = snapshot()
         update.yield(first)
+        // The page shows the notices for as long as it listens.
+        hosts.notices.beginShowing()
         let task = Task {
+            defer { hosts.notices.endShowing() }
+            let following = Task { await addresses.follow() }
+            defer { following.cancel() }
             // The file may be readable again since the last look.
             await readPairings()
             let (changes, change) = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
@@ -67,8 +73,8 @@ struct RemoteMacSettingsSource {
         var snapshot = RemoteMacsSettingsSnapshot(
             isAllowed: host.allowsConnections,
             managedMessage: host.isBannedByPolicy ? managedMessage : nil,
-            hostName: hostName(),
-            tailscaleAddress: tailscaleAddress(),
+            hostName: addresses.current.hostName,
+            tailscaleAddress: addresses.current.tailscaleAddress,
             port: Int(host.port),
             pairingsAreUnreadable: host.pairingsAreUnreadable || hosts.pairingsAreUnreadable,
             laptops: host.laptops.map {
@@ -77,9 +83,11 @@ struct RemoteMacSettingsSource {
             hosts: hosts.entries.map {
                 .init(
                     id: $0.id.hex, name: $0.host.profile.name, pairedAt: $0.host.pairedAt,
-                    isConnected: $0.phase == .connected
+                    isConnected: $0.phase == .connected, isRemoving: $0.isRemoving
                 )
-            }
+            },
+            laptopNotices: notices(about: .laptop),
+            hostNotices: notices(about: .host)
         )
         guard snapshot.isAllowed, snapshot.managedMessage == nil else { return snapshot }
         if host.keyError != nil { snapshot.keyMessage = keyMessage }
@@ -96,6 +104,10 @@ struct RemoteMacSettingsSource {
             break
         }
         return snapshot
+    }
+
+    private func notices(about subject: RemoteMacNotice.Subject) -> [RemoteMacsSettingsSnapshot.Notice] {
+        hosts.notices.unread.filter { $0.subject == subject }.map { .init(id: $0.id, text: $0.text) }
     }
 
     private var managedMessage: String {
@@ -117,6 +129,15 @@ struct RemoteMacSettingsSource {
     private func startPairing() async -> RemoteMacsPairingOffer {
         await readPairings()
         if let reason = reasonAgainstPairing { return .unavailable(reason) }
+        // A code's time must not run while nobody can use it.
+        await waitForListener()
+        if let reason = reasonAgainstPairing { return .unavailable(reason) }
+        guard !host.isStarting else {
+            return .unavailable(String(
+                localized: "remoteMac.settings.starting",
+                defaultValue: "dmux is still starting to listen for other Macs. Try again in a few seconds."
+            ))
+        }
         // Read first, so the time shown never outlasts the code.
         let start = Date()
         do {
@@ -126,6 +147,25 @@ struct RemoteMacSettingsSource {
         } catch {
             // The host knows the reason by now, except for a policy that nobody announced.
             return .unavailable(reasonAgainstPairing ?? managedMessage)
+        }
+    }
+
+    /// Waits until the listener has started or failed, but not longer than ``listenerLimit``.
+    private func waitForListener() async {
+        let limit = listenerLimit
+        await withTaskGroup(of: Void.self) { group in
+            group.addTask { try? await ContinuousClock().sleep(for: limit) }
+            group.addTask { await waitWhileStarting() }
+            await group.next()
+            group.cancelAll()
+        }
+    }
+
+    private func waitWhileStarting() async {
+        let (changes, change) = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
+        var changed = changes.makeAsyncIterator()
+        while !Task.isCancelled, withObservationTracking({ host.isStarting }, onChange: { change.yield() }) {
+            await changed.next()
         }
     }
 
@@ -152,15 +192,14 @@ struct RemoteMacSettingsSource {
         return names
     }
 
-    private func removeLaptop(_ hex: String) async -> String? {
-        guard let laptop = host.laptops.first(where: { $0.id.hex == hex }) else { return nil }
+    private func removeLaptop(_ hex: String) async {
+        guard let laptop = host.laptops.first(where: { $0.id.hex == hex }) else { return }
         do {
             try await host.remove(laptop.id)
-            return nil
         } catch {
-            return RemoteMacsSettingsSnapshot.Laptop(
+            hosts.notices.add(RemoteMacNotice(about: .laptop, text: RemoteMacsSettingsSnapshot.Laptop(
                 id: hex, name: laptop.name, pairedAt: laptop.pairedAt
-            ).removalNotSavedMessage
+            ).removalNotSavedMessage))
         }
     }
 }

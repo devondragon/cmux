@@ -758,6 +758,7 @@ extension CMUXCLI {
     }
 
     func settingsUsage() -> String {
+        // Fork: the targets include remote-macs.
         return """
         Usage: cmux settings [open [target]|path|docs|<target>]
 

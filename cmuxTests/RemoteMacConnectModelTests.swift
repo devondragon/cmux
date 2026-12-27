@@ -5,6 +5,7 @@ import CmuxRemoteMac
 import CmuxSettingsUI
 import CmuxSurfaceCatalogModel
 import Foundation
+import Security
 import SwiftUI
 import Testing
 
@@ -96,9 +97,10 @@ extension MobileHostAuthorizationTests {
                 "studio.local:\(host.preferences.port)", "mini.local:\(other.preferences.port)",
             ])
             #expect(model.rows.map(\.state) == [.notConnected, .notConnected])
-            #expect(model.selection == nil)
+            #expect(model.selection == id)
 
             shared.workspace.setCustomTitle("api server")
+            model.select(nil)
             await laptop.connect(id)
             await laptop.wait { row(id)?.workspaces.contains { $0.id == shared.id.uuidString } == true }
             let line = try #require(row(id)?.workspaces.first { $0.id == shared.id.uuidString })
@@ -113,41 +115,89 @@ extension MobileHostAuthorizationTests {
 
             var opened = 0
             model.onOpened = { opened += 1 }
-            await model.open(workspaceID: shared.id.uuidString)
+            await model.open(workspaceID: shared.id.uuidString, on: id)
             #expect(opened == 1)
             #expect(laptop.panes(of: host).count == 1)
-            #expect(model.notice == nil)
+            #expect(model.notices.isEmpty)
 
-            await model.open(workspaceID: UUID().uuidString)
+            await model.open(workspaceID: UUID().uuidString, on: id)
             #expect(opened == 1)
-            #expect(model.notice == "This workspace is no longer open on the other Mac.")
+            #expect(model.notices.map(\.text) == ["This workspace is no longer open on the other Mac."])
+            model.dismissNotice(try #require(model.notices.first).id)
+            #expect(model.notices.isEmpty)
             model.disconnectSelection()
             #expect(row(id)?.state == .notConnected)
             #expect(row(id)?.workspaces.isEmpty == true)
             await tearDown(host, other)
         }
 
+        /// Selecting is not enough, so the buttons can be used without dialing.
         @Test func choosingAHostConnectsIt() async throws {
             let host = makeHost()
             await start(host)
             let id = try await laptop.addPairing(with: host)
             await model.reload()
+            model.select(nil)
+            model.connectSelection()
+            model.select(id)
+            #expect(row(id)?.state == .notConnected)
+            model.startEditingAddress()
+            #expect(model.addressEdit?.id == id)
+            model.addressEdit = nil
+            model.askToRemoveSelection()
+            #expect(model.removalCandidate?.id == id)
+            model.removalCandidate = nil
+            #expect(row(id)?.state == .notConnected)
             #expect(await laptop.resolver.names.isEmpty)
+            #expect(laptop.keychain.reads == 0)
 
-            model.choose(id)
+            model.connectSelection()
             #expect(row(id)?.state == .connecting)
             await laptop.wait { row(id)?.state == .connected }
-            // Choosing it again leaves the connection alone.
-            model.choose(id)
+            // Asking again leaves the connection alone.
+            model.connectSelection()
             #expect(row(id)?.state == .connected)
             #expect(await laptop.resolver.names.count == 1)
+            #expect(row(id)?.actions == [.disconnect, .editAddress, .remove])
 
             model.disconnectSelection()
             #expect(row(id)?.actions == [.connect, .editAddress, .remove])
             model.connectSelection()
             await laptop.wait { row(id)?.state == .connected }
-            #expect(row(id)?.actions == [.disconnect, .editAddress, .remove])
             #expect(await laptop.resolver.names.count == 2)
+            await tearDown(host)
+        }
+
+        /// The key failed before there was a link, and the link failed.
+        @Test func aFailureStaysReadableDuringTheNextAttempt() async throws {
+            let host = makeHost()
+            await start(host)
+            let id = try await laptop.addPairing(with: host)
+            model.select(id)
+            laptop.keychain.fail(with: .unavailable(errSecInteractionNotAllowed))
+            model.connectSelection()
+            await laptop.wait { row(id)?.state == .failed }
+            let keyProblem = try #require(row(id)?.problem)
+            #expect(keyProblem.contains("keychain"))
+            laptop.keychain.fail(with: nil)
+            await host.host.setAllowsConnections(false)
+            model.connectSelection()
+            #expect(row(id)?.state == .connecting)
+            #expect(row(id)?.problem == keyProblem)
+
+            await laptop.wait { row(id)?.state == .retrying }
+            let problem = try #require(row(id)?.problem)
+            #expect(problem.hasPrefix("Couldn't reach Studio."))
+            await laptop.resolver.hold()
+            model.connectSelection()
+            #expect(row(id)?.state == .connecting)
+            #expect(row(id)?.problem == problem)
+
+            await host.host.setAllowsConnections(true)
+            await host.wait { host.host.state == .listening(port: host.preferences.port) }
+            await laptop.resolver.release()
+            await laptop.wait { row(id)?.state == .connected }
+            #expect(row(id)?.problem == nil)
             await tearDown(host)
         }
 
@@ -281,25 +331,31 @@ extension MobileHostAuthorizationTests {
 
         // MARK: Changing a pairing
 
+        /// Trying again and another address are safe, because each attempt checks for the key of the Mac
+        /// that was paired. Nothing accepts the other key.
         @Test func differentKeyOffersNoWayToContinue() async throws {
             let host = makeHost(), other = makeHost()
             await start(host, other)
             let id = try await laptop.addPairing(with: host)
             try await laptop.hosts.setAddress("studio.local:\(other.preferences.port)", for: id)
-            model.choose(id)
+            model.select(id)
+            model.connectSelection()
             await laptop.wait { row(id)?.state == .failed }
             #expect(row(id)?.problem == "This isn't the Mac you paired with.")
-            #expect(row(id)?.actions == [.remove])
+            #expect(row(id)?.actions == [.connect, .editAddress, .remove])
 
-            model.choose(id)
             model.connectSelection()
-            model.startEditingAddress()
-            #expect(row(id)?.state == .failed)
-            #expect(model.addressEdit == nil)
-            #expect(await laptop.resolver.names.count == 1)
+            #expect(row(id)?.state == .connecting)
+            await laptop.wait { row(id)?.state == .failed }
+            #expect(row(id)?.problem == "This isn't the Mac you paired with.")
+            #expect(other.requests.all.isEmpty)
+            #expect(try await laptop.store.pairings().hosts.map(\.id) == [id])
 
-            model.askToRemoveSelection()
-            #expect(model.removalCandidate?.id == id)
+            // The right Mac is at another address.
+            model.startEditingAddress()
+            model.addressEdit?.address = "studio.local:\(host.preferences.port)"
+            await model.saveAddress()
+            await laptop.wait { row(id)?.state == .connected }
             await tearDown(host, other)
         }
 
@@ -309,12 +365,14 @@ extension MobileHostAuthorizationTests {
             let id = try await laptop.addPairing(with: host)
             // Nothing listens on this port.
             try await laptop.hosts.setAddress("studio.local:1", for: id)
-            model.choose(id)
+            model.select(id)
+            model.connectSelection()
             await laptop.wait { row(id)?.state == .retrying }
             #expect(row(id)?.problem?.hasPrefix("Couldn't reach Studio.") == true)
 
             model.startEditingAddress()
             #expect(model.addressEdit?.address == "studio.local:1")
+            #expect(model.addressEdit?.currentAddress == "studio.local:1")
             model.addressEdit?.address = "not an address"
             await model.saveAddress()
             #expect(model.addressEdit?.problem == "Enter a host name or an IP address, such as studio.local.")
@@ -329,31 +387,92 @@ extension MobileHostAuthorizationTests {
             await tearDown(host)
         }
 
+        private let unreachable = "Mini was removed from this Mac, but it couldn't be reached. It still lists this Mac as paired."
+
         @Test func removalReportsAnUnreachableHost() async throws {
             let host = makeHost(), away = makeHost(name: "Mini")
             await start(host, away)
             let id = try await laptop.addPairing(with: host), awayID = try await laptop.addPairing(with: away)
             await away.host.setAllowsConnections(false)
+            laptop.notices.beginShowing()
 
-            model.choose(awayID)
-            await model.remove(awayID)
-            #expect(model.notice == "Mini was removed from this Mac, but it couldn't be reached. It still lists this Mac as paired.")
+            model.select(awayID)
+            await laptop.resolver.hold()
+            let removal = Task { await model.remove(awayID) }
+            await laptop.resolver.waitForLookups(1)
+            #expect(row(awayID)?.state == .removing)
+            #expect(row(awayID)?.actions == [])
+            #expect(laptop.entry(awayID)?.isRemoving == true)
+            await laptop.resolver.release()
+            await removal.value
+            #expect(model.notices.map(\.text) == [unreachable])
             #expect(model.rows.map(\.id) == [id])
             #expect(model.selection == nil)
 
+            // Neither an opened workspace nor another removal takes it away.
+            await laptop.connect(id)
+            await laptop.wait { row(id)?.workspaces.isEmpty == false }
+            await model.open(workspaceID: shared.id.uuidString, on: id)
+            #expect(laptop.panes(of: host).count == 1)
+            #expect(model.notices.map(\.text) == [unreachable])
             await model.remove(id)
-            #expect(model.notice == nil)
             #expect(model.rows.isEmpty)
             #expect(try await host.store.pairings().laptops.isEmpty)
+            #expect(model.notices.map(\.text) == [unreachable])
+            model.dismissNotice(try #require(model.notices.first).id)
+            #expect(model.notices.isEmpty)
             await tearDown(host, away)
         }
 
         @Test func aRemovalThatIsNotSavedIsReported() async throws {
-            let list = RemoteMacTestHostList([entry("Studio")])
-            let model = RemoteMacConnectModel(hosts: list)
-            await model.remove(try #require(list.entries.first).id)
-            #expect(model.notice == "Studio was removed, but the change couldn't be saved. It may be listed again after dmux restarts.")
-            await tearDown()
+            let host = makeHost()
+            await start(host)
+            let id = try await laptop.addPairing(with: host)
+            laptop.notices.beginShowing()
+            try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: laptop.folder.path)
+            await model.remove(id)
+            try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: laptop.folder.path)
+            #expect(model.notices.map(\.text) == [
+                "Studio was removed, but the change couldn't be saved. It may be listed again after dmux restarts.",
+            ])
+            await tearDown(host)
+        }
+
+        /// The window goes away while the host is asked, or before the user has read the result.
+        @Test func aResultOutlivesTheWindow() async throws {
+            let away = makeHost(name: "Mini")
+            await start(away)
+            let id = try await laptop.addPairing(with: away)
+            await away.host.setAllowsConnections(false)
+            let controller = RemoteMacConnectWindowController(hosts: laptop.hosts)
+            await controller.show().value
+            await laptop.resolver.hold()
+            let model = try #require(controller.model)
+            let removal = Task { await model.remove(id) }
+            await laptop.resolver.waitForLookups(1)
+            controller.window?.close()
+            #expect(controller.model == nil)
+            await laptop.resolver.release()
+            var alerts = laptop.alerts.makeAsyncIterator()
+            #expect(await alerts.next()?.text == unreachable)
+            await removal.value
+            await laptop.wait { laptop.notices.unread.isEmpty }
+
+            await controller.show().value
+            laptop.notices.add(RemoteMacNotice(about: .host, text: unreachable))
+            #expect(controller.model?.notices.map(\.text) == [unreachable])
+            controller.window?.close()
+            #expect(laptop.notices.unread.count == 1)
+            await controller.show().value
+            #expect(controller.model?.notices.map(\.text) == [unreachable])
+            controller.model?.dismissNotice(try #require(laptop.notices.unread.first).id)
+            #expect(laptop.notices.unread.isEmpty)
+            controller.window?.close()
+
+            // With no window again, the next one is an alert. There was none in between.
+            laptop.notices.add(RemoteMacNotice(about: .host, text: "Last"))
+            #expect(await alerts.next()?.text == "Last")
+            await tearDown(away)
         }
 
         // MARK: The window
@@ -363,9 +482,10 @@ extension MobileHostAuthorizationTests {
             override var isKeyWindow: Bool { true }
         }
 
-        @Test func clickingAHostConnectsToIt() async throws {
-            let connected = entry("Studio", .connected, workspaces: ["api server", "notes"]), idle = entry("Mini")
-            let list = RemoteMacTestHostList([connected, idle])
+        @Test func returnAndADoubleClickConnectAndAClickSelects() async throws {
+            let connected = entry("Studio", .connected, workspaces: ["api server", "notes"])
+            let idle = entry("Mini"), last = entry("Air")
+            let list = RemoteMacTestHostList([connected, idle, last])
             let model = RemoteMacConnectModel(hosts: list)
             await model.reload()
             let window = KeyWindow(
@@ -376,17 +496,27 @@ extension MobileHostAuthorizationTests {
             let content = NSHostingView(rootView: RemoteMacConnectRootView(model: model, onClose: {}))
             window.contentView = content
             window.orderFront(nil)
-            // Studio, its two workspaces, and Mini.
-            #expect(await eventually { table(in: content)?.numberOfRows == 4 })
+            // Studio, its two workspaces, Mini and Air.
+            #expect(await eventually { table(in: content)?.numberOfRows == 5 })
             let table = try #require(table(in: content))
+            #expect(await eventually { window.firstResponder === table })
             #expect(model.selection == connected.id)
-            #expect(list.calls.isEmpty)
+            // Return must not end a connection.
+            try pressReturn(in: window)
 
+            // A workspace can't be selected.
             try click(row: 1, of: table)
             try click(row: 3, of: table)
             #expect(await eventually { model.selection == idle.id })
-            #expect(list.calls == [.connect(idle.id)])
-            #expect(await eventually { table.numberOfRows == 2 })
+            #expect(list.calls.isEmpty)
+            // The rows stay where they are, so a double-click hits one host.
+            #expect(table.numberOfRows == 5)
+
+            try pressReturn(in: window)
+            #expect(await eventually { list.calls == [.connect(idle.id)] })
+            try click(row: 4, of: table, count: 2)
+            #expect(await eventually { list.calls == [.connect(idle.id), .connect(last.id)] })
+            #expect(model.selection == last.id)
             window.close()
             await tearDown()
         }
@@ -455,19 +585,30 @@ extension MobileHostAuthorizationTests {
         }
 
         /// The table waits for the release, so that has to be in the queue first.
-        private func click(row: Int, of table: NSTableView) throws {
+        private func click(row: Int, of table: NSTableView, count: Int = 1) throws {
             let rect = table.rect(ofRow: row)
             // Away from the Open button.
             let point = table.convert(NSPoint(x: rect.minX + 330, y: rect.midY), to: nil)
-            func event(_ type: NSEvent.EventType) throws -> NSEvent {
-                try #require(NSEvent.mouseEvent(
-                    with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
-                    windowNumber: table.window?.windowNumber ?? 0, context: nil, eventNumber: 1, clickCount: 1,
-                    pressure: type == .leftMouseDown ? 1 : 0
-                ))
+            for number in 1...count {
+                func event(_ type: NSEvent.EventType) throws -> NSEvent {
+                    try #require(NSEvent.mouseEvent(
+                        with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                        windowNumber: table.window?.windowNumber ?? 0, context: nil, eventNumber: number,
+                        clickCount: number, pressure: type == .leftMouseDown ? 1 : 0
+                    ))
+                }
+                NSApp.postEvent(try event(.leftMouseUp), atStart: false)
+                table.mouseDown(with: try event(.leftMouseDown))
             }
-            NSApp.postEvent(try event(.leftMouseUp), atStart: false)
-            table.mouseDown(with: try event(.leftMouseDown))
+        }
+
+        private func pressReturn(in window: NSWindow) throws {
+            let event = try #require(NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                windowNumber: window.windowNumber, context: nil, characters: "\r", charactersIgnoringModifiers: "\r",
+                isARepeat: false, keyCode: 36
+            ))
+            if !window.performKeyEquivalent(with: event) { window.sendEvent(event) }
         }
 
         /// AppKit doesn't publish when a list has its rows or a window is on screen.

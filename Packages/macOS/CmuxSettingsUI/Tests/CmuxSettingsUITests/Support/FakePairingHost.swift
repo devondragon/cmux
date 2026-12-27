@@ -29,7 +29,8 @@ final class FakePairingHost {
             updates: { self.sendSnapshots() },
             startPairing: { await self.start() },
             cancelPairing: { self.log.append("cancel") },
-            pairedNames: { self.subscribe() }
+            pairedNames: { self.subscribe() },
+            dismissNotice: { id in self.snapshot.hostNotices.removeAll { $0.id == id } }
         )
     }
 

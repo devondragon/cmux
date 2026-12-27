@@ -3,11 +3,11 @@ import Foundation
 
 extension RemoteMacConnectRow {
     /// Describes a paired host for the Connect window.
-    init(entry: RemoteMacHosts.Entry, isRemoving: Bool) {
+    init(entry: RemoteMacHosts.Entry) {
         let state: State
         let actions: Set<Action>
         switch entry.phase {
-        case _ where isRemoving:
+        case _ where entry.isRemoving:
             (state, actions) = (.removing, [])
         case .idle:
             (state, actions) = (.notConnected, [.connect, .editAddress, .remove])
@@ -17,10 +17,9 @@ extension RemoteMacConnectRow {
             (state, actions) = (.connected, [.disconnect, .editAddress, .remove])
         case .waiting:
             (state, actions) = (.retrying, [.connect, .disconnect, .editAddress, .remove])
-        case .blocked(let failure) where failure.isDifferentKey:
-            // Another Mac answers there. There is no way to go on with it.
-            (state, actions) = (.failed, [.remove])
         case .blocked:
+            // Also after another key answered. Every attempt checks the key of the Mac that was paired,
+            // so trying again or somewhere else is safe. Nothing here accepts another key.
             (state, actions) = (.failed, [.connect, .editAddress, .remove])
         }
         self.init(
@@ -28,7 +27,8 @@ extension RemoteMacConnectRow {
             name: entry.host.profile.name,
             address: entry.host.address.display,
             state: state,
-            problem: state == .retrying || state == .failed ? entry.failure : nil,
+            // It stays during the next attempt, so that it can be read and the row keeps its height.
+            problem: [.connecting, .retrying, .failed].contains(state) ? entry.failure : nil,
             // The last known list stays after a connection ends, but nothing in it can be opened then.
             workspaces: state != .connected ? [] : entry.workspaces.map { workspace in
                 WorkspaceLine(
