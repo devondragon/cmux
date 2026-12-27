@@ -228,8 +228,9 @@ struct DeviceTerminalMirrorTests {
 
     /// Fork: a restarted Mac answers "still resizing" until its restored
     /// background terminals run, which takes longer than a few quick retries.
-    @Test("A mirror attaches once a restarted Mac's terminal is ready", .timeLimit(.minutes(1)))
-    func mirrorWaitsForARestartedTerminal() async throws {
+    @Test("A mirror attaches once a restarted Mac's terminal is ready", .timeLimit(.minutes(1)),
+          arguments: ["viewport_transition", "server_busy"])
+    func mirrorWaitsForARestartedTerminal(code: String) async throws {
         let events = DeviceLinkTerminalEvents()
         var replays = 0
         let session = DeviceTerminalMirrorSession(
@@ -237,7 +238,7 @@ struct DeviceTerminalMirrorTests {
             events: events, isConnected: { true },
             requestData: { _, _ in
                 replays += 1
-                if replays <= 6 { throw DeviceLinkError.hostRejected(code: "viewport_transition", message: "resizing") }
+                if replays <= 6 { throw DeviceLinkError.hostRejected(code: code, message: "not yet") }
                 return try JSONSerialization.data(withJSONObject: ["columns": 80, "rows": 24, "seq": 0, "data_b64": ""])
             }
         )

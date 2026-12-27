@@ -70,13 +70,9 @@ final class DeviceTerminalMirrorSession {
     private(set) var viewer: RemoteMacTerminalViewer?
     /// The local surface id this session published sharing state under.
     private var sharingSurfaceID: UUID?
-    /// Consecutive `viewport_transition` answers, bounded so a host that never
-    /// settles cannot spin the attach loop.
-    private var viewportTransitionRetries = 0
-    /// Fork: after three quick retries, ask every half second for ten seconds.
-    /// A restarted Mac answers this way until its background terminals run.
-    private static let quickViewportRetries = 3
-    private static let maximumViewportRetries = 23
+    /// Consecutive "not yet" answers. Fork: only the first three
+    /// `viewport_transition` ones are retried at once.
+    private var temporaryRetries = 0
     /// Fork: sizing to ask for once per connection, since the host keeps it only
     /// in memory. Not on every replay, which would undo a choice in the size panel.
     var preferredSizingPolicy: TerminalSizingPolicy?
@@ -90,7 +86,9 @@ final class DeviceTerminalMirrorSession {
             requestData: { method, params in try await link.requestData(method, params: params) },
             viewer: RemoteMacTerminalViewer(
                 clientID: link.clientID,
-                identity: TerminalController.shared.localSizingIdentity()
+                identity: TerminalController.shared.localSizingIdentity(),
+                // Fork: milliseconds since boot outrun a count of resizes.
+                startingGeneration: DispatchTime.now().uptimeNanoseconds / 1_000_000
             )
         )
     }
@@ -189,7 +187,7 @@ final class DeviceTerminalMirrorSession {
 
     func retry() {
         guard phase != .stopped else { return }
-        viewportTransitionRetries = 0 // Fork
+        temporaryRetries = 0 // Fork
         scheduleAttach()
     }
 
@@ -265,7 +263,7 @@ final class DeviceTerminalMirrorSession {
         case .linkReconnected:
             sizingPolicyPending = true // Fork
             isLive = false
-            viewportTransitionRetries = 0
+            temporaryRetries = 0
             scheduleAttach()
         case .linkLost:
             linkDropped()
@@ -324,7 +322,7 @@ final class DeviceTerminalMirrorSession {
             let response = try await requestData("mobile.terminal.replay", params)
             let replay = try await Self.decodeReplay(response)
             guard !Task.isCancelled, phase == .attaching, isConnected() else { return }
-            viewportTransitionRetries = 0
+            temporaryRetries = 0
             receiveReplaySizing(response)
             if let columns = replay.columns, let rows = replay.rows { pin(columns: columns, rows: rows) }
             surface?.processRemoteOutput(replay.bytes)
@@ -351,12 +349,17 @@ final class DeviceTerminalMirrorSession {
             phase = .detached
         } catch {
             guard !Task.isCancelled, phase != .stopped else { return }
-            if Self.isViewportTransition(error), viewportTransitionRetries < Self.maximumViewportRetries {
+            let isViewportTransition = Self.isViewportTransition(error)
+            if isViewportTransition || Self.isServerBusy(error) {
                 // The host is applying this Mac's grid; the next replay
                 // captures the settled grid.
-                viewportTransitionRetries += 1
-                if viewportTransitionRetries > Self.quickViewportRetries { // Fork
-                    try? await Task.sleep(for: .milliseconds(500))
+                temporaryRetries += 1
+                // Fork: a restarted Mac answers this way until its background
+                // terminals run, and refuses requests while many tabs attach
+                // at once. Keep asking while the link is up, at spread times.
+                if !isViewportTransition || temporaryRetries > 3 {
+                    let base = temporaryRetries <= 20 ? 400 : 2_000
+                    try? await Task.sleep(for: .milliseconds(base + Int.random(in: 0 ... base / 2)))
                     guard !Task.isCancelled, phase == .attaching else { return }
                 }
                 replayNeeded = true
@@ -369,6 +372,11 @@ final class DeviceTerminalMirrorSession {
 
     private static func isViewportTransition(_ error: Error) -> Bool {
         String(describing: error).contains("viewport_transition")
+    }
+
+    private static func isServerBusy(_ error: Error) -> Bool { // Fork
+        guard case DeviceLinkError.hostRejected(code: "server_busy", _) = error else { return false }
+        return true
     }
 
     private struct Replay: Sendable {

@@ -49,6 +49,16 @@ import Testing
         #expect(second["viewport_columns"] as? Int == 90)
     }
 
+    /// Fork: the host remembers the clear's generation after a mirror closes.
+    @Test func aReopenedMirrorReportsAboveTheClosedOne() throws {
+        var closed = RemoteMacTerminalViewer(clientID: "mac-1", identity: me, startingGeneration: 1_000)
+        _ = closed.paneResized(TerminalGridSize(cols: 120, rows: 40))
+        let cleared = try #require(closed.clearParams()["viewport_generation"] as? Int)
+        var reopened = RemoteMacTerminalViewer(clientID: "mac-1", identity: me, startingGeneration: 2_000)
+        let report = reopened.paneResized(TerminalGridSize(cols: 120, rows: 40))
+        #expect(try #require(report?["viewport_generation"] as? Int) > cleared)
+    }
+
     @Test func snapshotShowsTheHostGridAndThisViewer() {
         var v = viewer()
         _ = v.paneResized(TerminalGridSize(cols: 120, rows: 40))

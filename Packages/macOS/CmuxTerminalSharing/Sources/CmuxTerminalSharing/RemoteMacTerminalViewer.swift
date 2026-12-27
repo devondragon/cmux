@@ -31,9 +31,13 @@ public struct RemoteMacTerminalViewer: Sendable {
     /// - Parameters:
     ///   - clientID: the mobile client id of the device link.
     ///   - identity: this Mac's identity.
-    public init(clientID: String, identity: TerminalSharingIdentity) {
+    ///   - startingGeneration: Fork: where the viewport generation starts. The
+    ///     host refuses a report older than the last one it saw from this
+    ///     client, so a reopened mirror must start above the closed one's.
+    public init(clientID: String, identity: TerminalSharingIdentity, startingGeneration: UInt64 = 0) {
         self.clientID = clientID
         self.identity = identity
+        generation = startingGeneration
     }
 
     /// What this Mac's pane draws, once the host published a state.
