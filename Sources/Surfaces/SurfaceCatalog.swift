@@ -1355,8 +1355,6 @@ final class SurfaceCatalog {
                 recordCloudProjection(cloudPlacementCoordinator.restoredProjection(record, workspaceID: workspaceID))
             } else {
                 pendingRestoredProjections.stage(record, workspaceID: workspaceID)
-                // Fork: another Mac's provider tells the pane why it waits.
-                if record.resource.machine.isDevice { wokenMachines.insert(record.resource.machine) }
             }
         }
         reconcileCloudWorkspaceBinding(localWorkspaceID: workspaceID)
@@ -1364,6 +1362,10 @@ final class SurfaceCatalog {
             notifyChange(for: record.resource.machine)
         }
         for machine in wokenMachines { providers[machine]?.projectionsRestored() }
+        // Fork: a pane that was only staged can't be filled yet, but it can say why it waits.
+        for machine in Set(records.map(\.resource.machine)).subtracting(wokenMachines) {
+            (providers[machine] as? DeviceSurfaceProvider)?.showLinkInPanes()
+        }
         if records.contains(where: { $0.resource.machine.isDevice }) { pairedMacs?.panesWereRestored() } // Fork
     }
 
