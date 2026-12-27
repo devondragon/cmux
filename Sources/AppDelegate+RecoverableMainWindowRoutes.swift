@@ -1083,6 +1083,19 @@ extension AppDelegate {
             ?? mainWindowLifecycleCoordinator.teardownRoute(windowId: windowId)?.tabManager
     }
 
+    /// Fork: DMX-17. The window showing an agent's pane. Some hook events still
+    /// name the workspace a moved pane started in, so a pane id decides alone,
+    /// and the result is `nil` once that pane has closed. An agent in a
+    /// window's Dock has the window's id as its workspace id.
+    func windowId(showingAgentIn workspaceId: UUID, surfaceId: UUID?) -> UUID? {
+        let manager = if let surfaceId {
+            liveSurfaceOwner(surfaceID: surfaceId, preferredTabID: workspaceId)?.tabManager
+        } else {
+            tabManagerFor(tabId: workspaceId) ?? tabManagerForWindowDockOwner(workspaceId)
+        }
+        return manager.flatMap { windowId(for: $0) }
+    }
+
     func windowId(for tabManager: TabManager) -> UUID? {
         if let windowId = mainWindowContexts.values.first(where: { $0.tabManager === tabManager })?.windowId {
             return windowId

@@ -87,6 +87,7 @@ enum SidebarFooterControl: CaseIterable, Equatable {
     case upgrade
     case extensions
     case update
+    case outputTokens // Fork: DMX-17
 }
 
 enum SidebarFooterPresentationPolicy {
@@ -411,6 +412,7 @@ struct SidebarDevFooter: View {
     var updateViewModel: UpdateStateModel
     @ObservedObject var fileExplorerState: FileExplorerState
     let modifierKeyMonitor: WindowScopedShortcutHintModifierMonitor
+    let windowId: UUID // Fork: DMX-17
     let onSendFeedback: () -> Void
     @AppStorage(DevBuildBannerDebugSettings.sidebarBannerVisibleKey)
     private var showSidebarDevBuildBanner = DevBuildBannerDebugSettings.defaultShowSidebarBanner
@@ -423,6 +425,7 @@ struct SidebarDevFooter: View {
                     .cmuxFont(size: 11, weight: .semibold)
                     .foregroundColor(.red)
             }
+            SidebarOutputTokenLine(windowId: windowId) // Fork: DMX-17
         }
         .padding(.leading, 6)
         .padding(.trailing, 10)

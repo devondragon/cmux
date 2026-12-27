@@ -15845,6 +15845,124 @@
         }
       }
     },
+    "settings.app.showOutputTokens": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "عرض رموز الإخراج في الشريط الجانبي"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ausgabe-Token in der Seitenleiste anzeigen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show Output Tokens in Sidebar"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mostrar los tokens de salida en la barra lateral"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Afficher les tokens de sortie dans la barre latérale"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "サイドバーに出力トークンを表示"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "사이드바에 출력 토큰 표시"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在侧边栏显示输出 token"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在側邊欄顯示輸出 token"
+          }
+        }
+      }
+    },
+    "settings.app.showOutputTokens.subtitle": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يعرض أسفل الشريط الجانبي عدد الرموز التي أنتجها وكلاء Claude Code منذ فتح النافذة، والمعدل الأخير في الدقيقة."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zeigt unten in der Seitenleiste, wie viele Token Claude Code-Agenten seit dem Öffnen des Fensters erzeugt haben, und die aktuelle Rate pro Minute."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show how many tokens Claude Code agents produced since the window opened, and the recent rate per minute, at the bottom of the sidebar."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Muestra en la parte inferior de la barra lateral cuántos tokens han producido los agentes de Claude Code desde que se abrió la ventana y el ritmo reciente por minuto."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Affiche en bas de la barre latérale le nombre de tokens produits par les agents Claude Code depuis l’ouverture de la fenêtre, ainsi que le débit récent par minute."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ウインドウを開いてから Claude Code エージェントが生成したトークン数と、最近の 1 分あたりのペースをサイドバーの下部に表示します。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "창을 연 이후 Claude Code 에이전트가 생성한 토큰 수와 최근 분당 속도를 사이드바 하단에 표시합니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在侧边栏底部显示自窗口打开以来 Claude Code 代理生成的 token 数量，以及最近的每分钟速率。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在側邊欄底部顯示自視窗開啟以來 Claude Code 代理產生的 token 數量，以及最近的每分鐘速率。"
+          }
+        }
+      }
+    },
     "settings.app.showAgentUsageCost.subtitle": {
       "extractionState": "manual",
       "localizations": {

@@ -154,6 +154,8 @@ enum SettingsSearchIndex {
         setting(.sidebarAppearance, "show-agent-usage", String(localized: "settings.app.showAgentUsage", defaultValue: "Show Agent Usage in Sidebar"), "sidebar.showAgentUsage agent usage model context window tokens percent cost price estimate spend claude codex"),
         // Fork: DMX-4 cost toggle.
         setting(.sidebarAppearance, "show-agent-usage-cost", String(localized: "settings.app.showAgentUsageCost", defaultValue: "Show Estimated Cost"), "sidebar.showAgentUsageCost agent usage cost price estimate spend dollars claude"),
+        // Fork: DMX-17 output tokens.
+        setting(.sidebarAppearance, "show-output-tokens", String(localized: "settings.app.showOutputTokens", defaultValue: "Show Output Tokens in Sidebar"), "sidebar.showOutputTokens output tokens produced rate per minute total bottom footer claude agent"),
         // Fork: DMX-5 quiet-agent badge.
         setting(.sidebarAppearance, "agent-quiet-minutes", String(localized: "settings.app.agentQuietMinutes", defaultValue: "Mark Quiet Agents After"), "sidebar.agentQuietMinutes agent quiet stalled stuck idle silent minutes threshold badge claude codex"),
         setting(.sidebarAppearance, "agent-quiet-notification", String(localized: "settings.app.agentQuietNotification", defaultValue: "Notify When an Agent Goes Quiet"), "sidebar.agentQuietNotification agent quiet stalled stuck notification notify alert claude codex"),
@@ -332,6 +334,7 @@ enum SettingsSearchIndex {
         "sidebar.showProgress": settingID(for: .sidebarAppearance, idSuffix: "show-progress"),
         "sidebar.showAgentUsage": settingID(for: .sidebarAppearance, idSuffix: "show-agent-usage"),
         "sidebar.showAgentUsageCost": settingID(for: .sidebarAppearance, idSuffix: "show-agent-usage-cost"), // Fork: DMX-4
+        "sidebar.showOutputTokens": settingID(for: .sidebarAppearance, idSuffix: "show-output-tokens"), // Fork: DMX-17
         "sidebar.agentQuietMinutes": settingID(for: .sidebarAppearance, idSuffix: "agent-quiet-minutes"), // Fork: DMX-5
         "sidebar.agentQuietNotification": settingID(for: .sidebarAppearance, idSuffix: "agent-quiet-notification"), // Fork: DMX-5
         "sidebar.showAgentActivity": settingID(for: .sidebarAppearance, idSuffix: "show-agent-activity"),

@@ -143,6 +143,7 @@ Sidebar content and metadata visibility from Settings > Sidebar.
 | `sidebar.showProgress` | boolean | `true` | Show progress indicators. |
 | `sidebar.showAgentUsage` | boolean | `true` | Append coding-agent usage to the Claude Code or Codex status entry: model and context window used. The line turns amber at 70 percent and red at 90 percent. The estimated API cost is shown only when sidebar.showAgentUsageCost is on. |
 | `sidebar.showAgentUsageCost` | boolean | `false` | Add the estimated API list-price cost to agent usage. It is an estimate, not your subscription bill. |
+| `sidebar.showOutputTokens` | boolean | `true` | Show the output tokens Claude Code agents produced in the window, and the average per minute over the last 5 minutes, at the bottom of the sidebar. Counts start when the window opens. Works even when workspace details are hidden. |
 | `sidebar.agentQuietMinutes` | integer | `5` | Minutes a running Claude Code or Codex agent may go without any activity before its workspace row shows Quiet in amber. A tool call that is still running counts as activity. 0 turns the badge off. |
 | `sidebar.agentQuietNotification` | boolean | `false` | Send a notification when a workspace's running agent turns quiet (see sidebar.agentQuietMinutes). |
 | `sidebar.showCustomMetadata` | boolean | `true` | Show custom metadata pills. |

@@ -25,6 +25,15 @@ extension Array where Element == CuratedSettingEntry {
                 paths: ["sidebar.showAgentUsageCost"],
                 synonyms: "sidebar.showAgentUsageCost agent usage cost price estimate spend dollars claude"
             ),
+            // Fork: DMX-17 output tokens.
+            .init(
+                section: .sidebarAppearance,
+                id: "show-output-tokens",
+                title: SidebarOutputTokensText.title,
+                detailText: SidebarOutputTokensText.subtitle,
+                paths: ["sidebar.showOutputTokens"],
+                synonyms: "sidebar.showOutputTokens output tokens produced rate per minute total bottom footer claude agent"
+            ),
             // Fork: DMX-5 quiet-agent badge.
             .init(
                 section: .sidebarAppearance,
