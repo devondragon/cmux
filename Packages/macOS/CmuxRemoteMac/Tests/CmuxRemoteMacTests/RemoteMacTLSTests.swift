@@ -62,6 +62,35 @@ import Testing
         #expect(reported == expected)
     }
 
+    @Test func onlyTheFirstCertificateCounts() async throws {
+        let victimKey = P256.Signing.PrivateKey()
+        let attacker = laptop
+        let hostTLS = RemoteMacTLS(identity: host)
+        let (asked, ask) = AsyncStream<RemoteMacID>.makeStream()
+        let listener = try await GreetingHost(using: hostTLS.parameters {
+            ask.yield($0)
+            return true
+        })
+        defer { listener.stop() }
+
+        // The attacker proves its own key and adds a certificate it only copied.
+        let ownIdentity = try #require(sec_identity_copy_ref(try attacker.tlsIdentity())).takeRetainedValue()
+        let copied = [try RemoteMacCertificate(privateKey: victimKey).certificate()]
+        let client = LoopbackConnection(to: listener.port, using: plainParameters(
+            identity: sec_identity_create_with_certificates(ownIdentity, copied as CFArray),
+            version: .TLSv13
+        ))
+        defer { client.close() }
+        #expect(try await firstByte(on: client) == GreetingHost.greeting)
+        let accepted = try await greeted(by: listener)
+        defer { accepted.close() }
+
+        #expect(certificateIDs(from: accepted) == [attacker.id, RemoteMacID(publicKey: victimKey.publicKey)])
+        #expect(hostTLS.peerID(of: accepted.connection) == attacker.id)
+        ask.finish()
+        #expect(await asked.reduce(into: []) { $0.append($1) } == [attacker.id])
+    }
+
     @Test func laptopRefusesAnotherKey() async throws {
         let listener = try await GreetingHost(using: RemoteMacTLS(identity: host).parameters { _ in true })
         defer { listener.stop() }
@@ -82,15 +111,15 @@ import Testing
 
     @Test func hostRefusesAMissingCertificate() async throws {
         try await expectOnlyTheFirstConnects(
-            plainParameters(identity: laptop, version: .TLSv13),
+            plainParameters(identity: laptop.tlsIdentity(), version: .TLSv13),
             plainParameters(identity: nil, version: .TLSv13)
         )
     }
 
     @Test func hostRefusesTLS12() async throws {
         try await expectOnlyTheFirstConnects(
-            plainParameters(identity: laptop, version: .TLSv13),
-            plainParameters(identity: laptop, version: .TLSv12)
+            plainParameters(identity: laptop.tlsIdentity(), version: .TLSv13),
+            plainParameters(identity: laptop.tlsIdentity(), version: .TLSv12)
         )
     }
 
@@ -176,14 +205,14 @@ import Testing
 
     /// TLS options written out here, so a test can leave out one thing the package always sets.
     private func plainParameters(
-        identity: RemoteMacIdentity?,
+        identity: sec_identity_t?,
         version: tls_protocol_version_t
-    ) throws -> NWParameters {
+    ) -> NWParameters {
         let tls = NWProtocolTLS.Options()
         let options = tls.securityProtocolOptions
         sec_protocol_options_set_min_tls_protocol_version(options, version)
         sec_protocol_options_set_max_tls_protocol_version(options, version)
-        if let identity { sec_protocol_options_set_local_identity(options, try identity.tlsIdentity()) }
+        if let identity { sec_protocol_options_set_local_identity(options, identity) }
         sec_protocol_options_set_verify_block(options, { _, _, complete in complete(true) }, .global())
         return NWParameters(tls: tls, tcp: NWProtocolTCP.Options())
     }
@@ -227,6 +256,17 @@ import Testing
         case .greeted: Issue.record("The host finished the handshake")
         case let .refused(error): #expect(error is LoopbackConnection.Ended)
         }
+    }
+
+    /// Every certificate the peer sent, in order.
+    private func certificateIDs(from peer: LoopbackConnection) -> [RemoteMacID?] {
+        guard let metadata = peer.connection.metadata(definition: NWProtocolTLS.definition) as? NWProtocolTLS.Metadata
+        else { return [] }
+        var ids: [RemoteMacID?] = []
+        sec_protocol_metadata_access_peer_certificate_chain(metadata.securityProtocolMetadata) {
+            ids.append(RemoteMacID(certificate: sec_certificate_copy_ref($0).takeRetainedValue()))
+        }
+        return ids
     }
 
     private func negotiatedVersion(of peer: LoopbackConnection) -> tls_protocol_version_t? {

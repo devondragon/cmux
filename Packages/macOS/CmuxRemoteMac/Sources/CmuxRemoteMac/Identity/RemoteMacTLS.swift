@@ -29,9 +29,10 @@ public struct RemoteMacTLS: Sendable {
     /// before `accepts` is asked.
     ///
     /// - Parameter accepts: Decides on the peer's key during the handshake. It runs
-    ///   once per connection on a private queue and must not block. TLS confirms
-    ///   that the peer holds the key separately, so an ID seen here is only a claim
-    ///   until the connection is ready.
+    ///   once per connection and must not block: every connection that uses these
+    ///   parameters shares one queue, so a slow answer delays all their handshakes.
+    ///   TLS confirms that the peer holds the key separately, so an ID seen here is
+    ///   only a claim until the connection is ready.
     /// - Returns: TCP parameters with TLS 1.3.
     /// - Throws: An error when macOS refuses this Mac's key or certificate.
     public func parameters(accepts: @escaping @Sendable (RemoteMacID) -> Bool) throws -> NWParameters {
@@ -44,9 +45,8 @@ public struct RemoteMacTLS: Sendable {
         // A resumed session would skip the key check. Early data needs resumption, so it is off too.
         sec_protocol_options_set_tls_resumption_enabled(options, false)
         sec_protocol_options_set_tls_tickets_enabled(options, false)
-        sec_protocol_options_set_verify_block(options, { _, trust, complete in
-            let chain = SecTrustCopyCertificateChain(sec_trust_copy_ref(trust).takeRetainedValue()) as? [SecCertificate]
-            guard let id = chain?.first.flatMap(RemoteMacID.init(certificate:)) else { return complete(false) }
+        sec_protocol_options_set_verify_block(options, { metadata, _, complete in
+            guard let id = RemoteMacID(peerIn: metadata) else { return complete(false) }
             complete(accepts(id))
         }, DispatchQueue(label: "com.devondragon.dmux.remote-mac.tls"))
 
@@ -68,11 +68,6 @@ public struct RemoteMacTLS: Sendable {
         guard connection.state == .ready,
               let metadata = connection.metadata(definition: NWProtocolTLS.definition) as? NWProtocolTLS.Metadata
         else { return nil }
-        var certificates: [SecCertificate] = []
-        sec_protocol_metadata_access_peer_certificate_chain(metadata.securityProtocolMetadata) {
-            certificates.append(sec_certificate_copy_ref($0).takeRetainedValue())
-        }
-        // The first certificate is the peer's own, the one whose key TLS checked.
-        return certificates.first.flatMap(RemoteMacID.init(certificate:))
+        return RemoteMacID(peerIn: metadata.securityProtocolMetadata)
     }
 }

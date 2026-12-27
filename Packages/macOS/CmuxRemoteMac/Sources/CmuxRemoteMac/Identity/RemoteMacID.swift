@@ -39,6 +39,19 @@ public struct RemoteMacID: Hashable, Codable, Sendable {
         self.init(publicKey: publicKey)
     }
 
+    /// Makes the identity of the key that the other side of a TLS connection presents.
+    ///
+    /// Only the first certificate counts. It is the peer's own, the one whose key TLS
+    /// checks. A peer can add any others it likes, including copies of someone else's.
+    init?(peerIn metadata: sec_protocol_metadata_t) {
+        var certificates: [SecCertificate] = []
+        sec_protocol_metadata_access_peer_certificate_chain(metadata) {
+            certificates.append(sec_certificate_copy_ref($0).takeRetainedValue())
+        }
+        guard let own = certificates.first else { return nil }
+        self.init(certificate: own)
+    }
+
     /// Reads the hex string.
     ///
     /// - Parameter decoder: The decoder to read from.
