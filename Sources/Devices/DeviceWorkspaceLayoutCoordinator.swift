@@ -99,6 +99,8 @@ final class DeviceWorkspaceLayoutCoordinator {
     private var deliveries: [UUID: Delivery] = [:]
     private var metadataRefreshes: [String: String] = [:]
     private var fetchRequested: Set<String> = []
+    /// Fork: listed terminals the accepted layout lacked when it was last refetched.
+    private var unplacedFetches: [String: Set<String>] = [:]
     private var suspended: Set<UUID> = []
     private var deferredNativeChanges: Set<UUID> = []
     private var reconcileTask: Task<Void, Never>?
@@ -163,6 +165,7 @@ final class DeviceWorkspaceLayoutCoordinator {
         wasConnected = connected
         sequences.removeAll()
         metadataRefreshes.removeAll()
+        unplacedFetches.removeAll()
         deliveries.removeAll()
         if !connected {
             for task in writers.values { task.cancel() }
@@ -452,6 +455,17 @@ final class DeviceWorkspaceLayoutCoordinator {
                 }
                 guard let snapshot = snapshots[target.remoteID] else { continue }
                 let sourceIDs = try snapshot.layout.validatedSurfaceIDs()
+                // Fork: adding a tab to an existing pane sends no layout event,
+                // but the workspace list names the new terminal. Fetch once per
+                // set of such terminals, so one the owner never places can't loop.
+                let unplaced = listedTerminalKeys(remoteID: target.remoteID).subtracting(sourceIDs)
+                if unplaced.isEmpty {
+                    unplacedFetches[target.remoteID] = nil
+                } else if unplacedFetches[target.remoteID] != unplaced {
+                    unplacedFetches[target.remoteID] = unplaced
+                    try await fetch(target.remoteID)
+                    continue
+                }
                 if let previous = deliveries[id],
                    !previous.sourceIDs.intersection(sourceIDs).isSubset(of: Set(target.mapping.values)) {
                     // Closing a local mirror tab detaches that view; it must
@@ -523,6 +537,13 @@ final class DeviceWorkspaceLayoutCoordinator {
                 // catalog/event update retries; no polling loop is started.
             }
         }
+    }
+
+    private func listedTerminalKeys(remoteID: String) -> Set<String> {
+        guard let catalog else { return [] }
+        return Set(catalog.resources.values.lazy.filter {
+            $0.machine == self.machine && $0.kind == .terminal && $0.remoteWorkspace?.id == remoteID
+        }.map(\.id.key))
     }
 
     func waitForIdle() async {
