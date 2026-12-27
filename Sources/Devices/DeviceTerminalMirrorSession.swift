@@ -87,7 +87,7 @@ final class DeviceTerminalMirrorSession {
             viewer: RemoteMacTerminalViewer(
                 clientID: link.clientID,
                 identity: TerminalController.shared.localSizingIdentity(),
-                generations: link.viewportGenerations(for: remoteSurfaceID) // Fork
+                shared: link.sharedViewport(for: remoteSurfaceID) // Fork
             )
         )
     }

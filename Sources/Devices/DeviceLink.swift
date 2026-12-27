@@ -76,8 +76,8 @@ final class DeviceLink {
     /// A stable per-link client id: the host keys viewport reports and
     /// subscriptions by it, so a reconnect replaces rather than duplicates them.
     let clientID = "mac-" + UUID().uuidString.lowercased()
-    /// Fork: size report counts, by terminal, for every mirror under `clientID`.
-    private var viewportGenerations: [UUID: RemoteMacViewportGenerations] = [:]
+    /// Fork: what the mirrors under `clientID` report as their size, by terminal.
+    private var sharedViewports: [UUID: RemoteMacSharedViewport] = [:]
     /// Fires after any change a provider should publish (phase, mirror, record).
     var onChange: (@MainActor () -> Void)?
     var onLayoutChange: (@MainActor (DeviceWorkspaceLayoutSnapshot) -> Void)?
@@ -122,11 +122,11 @@ final class DeviceLink {
 
     var isConnected: Bool { phase == .connected }
 
-    /// Fork: the size report count that every mirror of one terminal shares.
-    func viewportGenerations(for surfaceID: UUID) -> RemoteMacViewportGenerations {
-        if let existing = viewportGenerations[surfaceID] { return existing }
-        let created = RemoteMacViewportGenerations()
-        viewportGenerations[surfaceID] = created
+    /// Fork: the size report that every mirror of one terminal shares.
+    func sharedViewport(for surfaceID: UUID) -> RemoteMacSharedViewport {
+        if let existing = sharedViewports[surfaceID] { return existing }
+        let created = RemoteMacSharedViewport()
+        sharedViewports[surfaceID] = created
         return created
     }
 

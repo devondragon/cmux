@@ -19,8 +19,8 @@ public struct RemoteMacTerminalViewer: Sendable {
     public private(set) var viewport: TerminalGridSize?
     /// The viewport generation of the latest report. Fork: shared by every
     /// mirror of this terminal on the link.
-    public var generation: UInt64 { generations.current }
-    private let generations: RemoteMacViewportGenerations
+    public var generation: UInt64 { shared.generation }
+    private let shared: RemoteMacSharedViewport
     /// The host's latest size state.
     public private(set) var state: TerminalSizingState?
     /// This viewer's participant id in ``state``.
@@ -33,14 +33,14 @@ public struct RemoteMacTerminalViewer: Sendable {
     /// - Parameters:
     ///   - clientID: the mobile client id of the device link.
     ///   - identity: this Mac's identity.
-    ///   - generations: Fork: the terminal's count on this device link.
+    ///   - shared: Fork: what every mirror of this terminal on the link reports.
     public init(
         clientID: String, identity: TerminalSharingIdentity,
-        generations: RemoteMacViewportGenerations = RemoteMacViewportGenerations()
+        shared: RemoteMacSharedViewport = RemoteMacSharedViewport()
     ) {
         self.clientID = clientID
         self.identity = identity
-        self.generations = generations
+        self.shared = shared
     }
 
     /// What this Mac's pane draws, once the host published a state.
@@ -75,7 +75,7 @@ public struct RemoteMacTerminalViewer: Sendable {
         let viewport = viewport.clamped
         guard viewport != self.viewport else { return nil }
         self.viewport = viewport
-        generations.advance()
+        shared.resize(to: viewport)
         return viewportParams()
     }
 
@@ -99,10 +99,11 @@ public struct RemoteMacTerminalViewer: Sendable {
     /// The `mobile.terminal.viewport` clear sent when this pane stops
     /// mirroring, so it stops counting at once.
     public func clearParams() -> [String: Any] {
-        ["client_id": clientID, "clear": true, "viewport_generation": Int(clamping: generations.advance())]
+        ["client_id": clientID, "clear": true, "viewport_generation": Int(clamping: shared.clear())]
     }
 
-    private func reportFields(_ viewport: TerminalGridSize) -> [String: Any] {
+    private func reportFields(_ own: TerminalGridSize) -> [String: Any] {
+        let (viewport, generation) = shared.report(own: own)
         var params: [String: Any] = [
             "client_id": clientID,
             "viewport_columns": viewport.cols,
