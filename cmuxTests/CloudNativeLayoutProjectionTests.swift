@@ -638,13 +638,16 @@ struct CloudNativeLayoutProjectionTests {
         }
         catalog.record(.init(resource: list(remoteA).id, workspaceID: viewer.id, panelID: first,
             remoteWorkspaceID: remoteID, remoteTabID: remoteA))
+        let remoteC = UUID().uuidString
         var fetches = 0
+        var fails = false
         let center = NotificationCenter()
         let coordinator = DeviceWorkspaceLayoutCoordinator(machine: machine, catalog: catalog,
             workspace: { $0 == viewer.id ? viewer : nil },
             request: { method, _ in
                 #expect(method == "device.workspace.layout")
                 fetches += 1
+                if fails { throw DeviceLinkError.malformedResponse(method) }
                 return try JSONEncoder().encode(DeviceWorkspaceLayoutSnapshot(workspaceID: remoteID,
                     layout: .pane(id: "source", surfaceIDs: [remoteA, remoteB], selectedSurfaceID: remoteA),
                     revision: "added", sequence: 2))
@@ -656,17 +659,32 @@ struct CloudNativeLayoutProjectionTests {
         await coordinator.waitForIdle()
         #expect(fetches == 0)
 
+        func postListChanges(_ count: Int) async {
+            for _ in 0 ..< count {
+                center.post(name: SurfaceCatalog.didChangeNotification, object: catalog)
+                // The observer hops through a task before it schedules work.
+                for _ in 0 ..< 20 { await Task.yield() }
+                await coordinator.waitForIdle()
+            }
+        }
         _ = list(remoteB)
         #expect(catalog.resources.count == 2)
-        for _ in 0 ..< 3 {
-            center.post(name: SurfaceCatalog.didChangeNotification, object: catalog)
-            // The observer hops through a task before it schedules work.
-            for _ in 0 ..< 20 { await Task.yield() }
-            await coordinator.waitForIdle()
-        }
-
+        await postListChanges(3)
         #expect(fetches == 1)
         #expect(coordinator.snapshots[remoteID]?.revision == "added")
+
+        // The owner never places this one: fetch once, not on every change.
+        _ = list(remoteC)
+        await postListChanges(4)
+        #expect(fetches == 2)
+
+        // A failed fetch is tried again, but not without end.
+        fails = true
+        _ = list(UUID().uuidString)
+        await postListChanges(1)
+        #expect(fetches == 3)
+        await postListChanges(6)
+        #expect(fetches == 5)
     }
 
     @Test func nativeMirrorTabInsertionHonorsTheSourceOrder() throws {

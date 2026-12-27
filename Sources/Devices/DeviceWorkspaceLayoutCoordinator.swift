@@ -99,8 +99,13 @@ final class DeviceWorkspaceLayoutCoordinator {
     private var deliveries: [UUID: Delivery] = [:]
     private var metadataRefreshes: [String: String] = [:]
     private var fetchRequested: Set<String> = []
-    /// Fork: listed terminals the accepted layout lacked when it was last refetched.
-    private var unplacedFetches: [String: Set<String>] = [:]
+    /// Fork: listed terminals the accepted layout lacks, and how many refetches
+    /// for them may still run: none after a success, up to three failures.
+    private struct UnplacedFetch {
+        let terminals: Set<String>
+        var remaining = 3
+    }
+    private var unplacedFetches: [String: UnplacedFetch] = [:]
     private var suspended: Set<UUID> = []
     private var deferredNativeChanges: Set<UUID> = []
     private var reconcileTask: Task<Void, Never>?
@@ -461,10 +466,19 @@ final class DeviceWorkspaceLayoutCoordinator {
                 let unplaced = listedTerminalKeys(remoteID: target.remoteID).subtracting(sourceIDs)
                 if unplaced.isEmpty {
                     unplacedFetches[target.remoteID] = nil
-                } else if unplacedFetches[target.remoteID] != unplaced {
-                    unplacedFetches[target.remoteID] = unplaced
-                    try await fetch(target.remoteID)
-                    continue
+                } else {
+                    var attempt = unplacedFetches[target.remoteID].flatMap { $0.terminals == unplaced ? $0 : nil }
+                        ?? UnplacedFetch(terminals: unplaced)
+                    if attempt.remaining > 0 {
+                        attempt.remaining -= 1
+                        unplacedFetches[target.remoteID] = attempt
+                        // A failed fetch still applies the accepted layout below;
+                        // the next catalog update tries again.
+                        if (try? await fetch(target.remoteID)) != nil {
+                            unplacedFetches[target.remoteID]?.remaining = 0
+                            continue
+                        }
+                    }
                 }
                 if let previous = deliveries[id],
                    !previous.sourceIDs.intersection(sourceIDs).isSubset(of: Set(target.mapping.values)) {
@@ -539,6 +553,7 @@ final class DeviceWorkspaceLayoutCoordinator {
         }
     }
 
+    /// Fork: the terminals the workspace list names for one remote workspace.
     private func listedTerminalKeys(remoteID: String) -> Set<String> {
         guard let catalog else { return [] }
         return Set(catalog.resources.values.lazy.filter {
