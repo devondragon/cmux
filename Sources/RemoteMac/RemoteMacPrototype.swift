@@ -21,12 +21,14 @@ final class RemoteMacPrototype: NSObject {
         case notClient
         case workspaceNotFound(String)
         case noMirroredTerminal
+        case disabledByPolicy
 
         var errorDescription: String? {
             switch self {
             case .notClient: "This app is not a remote Mac prototype client."
             case .workspaceNotFound(let id): "No workspace \(id) on the other Mac."
             case .noMirroredTerminal: "Open a workspace from the other Mac first."
+            case .disabledByPolicy: ManagedRemoteConnectionsPolicy.disabledMessage
             }
         }
     }
@@ -75,7 +77,12 @@ final class RemoteMacPrototype: NSObject {
         }
     }
 
+    private static var isAllowedByPolicy: Bool {
+        ManagedRemoteConnectionsPolicy.isEnabled && !MobileRemoteControlPolicy.isDeviceDiscoveryDisabled()
+    }
+
     private func connect() throws {
+        guard Self.isAllowedByPolicy else { throw PrototypeError.disabledByPolicy }
         let grant = try RemoteMacPrototypeGrant(configuration: configuration)
         let record = DeviceDirectoryRecord(
             instance: grant.instance,
@@ -100,7 +107,7 @@ final class RemoteMacPrototype: NSObject {
                 )
             ),
             authorization: grant,
-            isAllowed: { true }
+            isAllowed: { Self.isAllowedByPolicy }
         )
         let provider = DeviceSurfaceProvider(record: record, link: link, catalog: catalog)
         // The Mac in use sets the size, as DMX-11 decided; the default is the smallest window.

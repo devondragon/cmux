@@ -192,7 +192,7 @@ final class MobileTerminalByteTee {
         receivedAtMicros: UInt64? = nil,
         operation: () -> TerminalSurface.InputSendResult
     ) -> TerminalSurface.InputSendResult {
-        isPerformingMobileInput = true
+        isPerformingMobileInput = true // Fork
         let result = operation()
         isPerformingMobileInput = false
         recordAcceptedInput(

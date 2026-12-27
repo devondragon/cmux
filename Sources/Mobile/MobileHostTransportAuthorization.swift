@@ -177,6 +177,13 @@ final class MobileHostConnectionRegistry: @unchecked Sendable {
         return removeAll()
     }
 
+    #if DEBUG
+    /// Fork: paired Macs to disconnect because policy bans remote control.
+    func removePairedMacsBannedByPolicy() -> [MobileHostConnection] {
+        MobileRemoteControlPolicy.isDisabled ? removeConnections { $0 == .pairedMac } : []
+    }
+    #endif
+
     func removeStackBearerConnections() -> [MobileHostConnection] {
         removeConnections { authorization in
             authorization == .stackBearer

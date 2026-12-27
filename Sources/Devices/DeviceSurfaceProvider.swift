@@ -323,8 +323,8 @@ final class DeviceSurfaceProvider: SurfaceProvider {
         // reservation that fell through to a new pane keeps its own owner.
         if let adoptedRelay { session.adopt(adoptedRelay) }
         sessions[created.panelID] = session
+        session.preferredSizingPolicy = preferredSizingPolicy // Fork
         session.start()
-        if let preferredSizingPolicy { _ = session.sharingSetPolicy(preferredSizingPolicy) } // Fork
         Self.setInitialTitle(resource.title, panelID: created.panelID, workspaceID: created.workspaceID)
         return SurfaceProjection(
             resource: resource.id,

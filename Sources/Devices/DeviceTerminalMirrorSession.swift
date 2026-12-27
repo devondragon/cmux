@@ -67,6 +67,10 @@ final class DeviceTerminalMirrorSession {
     /// Consecutive `viewport_transition` answers, bounded so a host that never
     /// settles cannot spin the attach loop.
     private var viewportTransitionRetries = 0
+    /// Fork: sizing to ask for once per connection, since the host keeps it only
+    /// in memory. Not on every replay, which would undo a choice in the size panel.
+    var preferredSizingPolicy: TerminalSizingPolicy?
+    private var sizingPolicyPending = true
 
     convenience init(link: DeviceLink, remoteWorkspaceID: String, remoteSurfaceID: UUID) {
         self.init(
@@ -248,6 +252,7 @@ final class DeviceTerminalMirrorSession {
                 linkDropped()
             }
         case .linkReconnected:
+            sizingPolicyPending = true // Fork
             scheduleAttach()
         case .linkLost:
             linkDropped()
@@ -312,6 +317,9 @@ final class DeviceTerminalMirrorSession {
             surface?.processRemoteOutput(replay.bytes)
             expectedSequence = replay.sequence
             phase = .attached
+            if sizingPolicyPending, let preferredSizingPolicy { // Fork
+                sizingPolicyPending = !sharingSetPolicy(preferredSizingPolicy)
+            }
             let buffered = attachingBytes
             attachingBytes.removeAll(keepingCapacity: true)
             attachingByteCount = 0

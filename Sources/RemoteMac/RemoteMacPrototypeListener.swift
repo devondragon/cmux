@@ -30,6 +30,11 @@ final class RemoteMacPrototypeListener {
     /// a napping host took 2 to 5 seconds to answer each keystroke. This
     /// doesn't stop the Mac from sleeping.
     private var activity: (any NSObjectProtocol)?
+    /// Peers still proving the key. They get no slot in the registry that
+    /// iPhone connections share, and only this many can wait at once.
+    private(set) var pendingHandshakes = 0
+    static let maximumPendingHandshakes = 4
+    static let handshakeTimeoutNanoseconds: UInt64 = 5_000_000_000
     private(set) var state: State = .stopped
 
     init(
@@ -121,10 +126,27 @@ final class RemoteMacPrototypeListener {
     }
 
     private func serve(_ connection: NWConnection) {
+        guard pendingHandshakes < Self.maximumPendingHandshakes,
+              !MobileRemoteControlPolicy.isDisabled,
+              let transport = try? CmxNetworkByteTransport(
+                  acceptedConnection: connection,
+                  maximumReceiveLength: CmxNetworkByteTransport.defaultMaximumReceiveLength,
+                  connectTimeoutNanoseconds: Self.handshakeTimeoutNanoseconds
+              ) else {
+            connection.cancel()
+            return
+        }
         let layouts = layouts
+        pendingHandshakes += 1
         Task {
+            let proved = (try? await transport.connect()) != nil
+            pendingHandshakes -= 1
+            guard proved else {
+                await transport.close()
+                return
+            }
             _ = await MobileHostService.acceptTransport(
-                CmxNetworkByteTransport(acceptedConnection: connection),
+                transport,
                 authorization: .pairedMac,
                 hostDeviceID: MobileHostIdentity.deviceID(),
                 peerRequestHandler: { request in await layouts.handle(request) },

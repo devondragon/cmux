@@ -1,6 +1,7 @@
 #if DEBUG
 import CMUXMobileCore
 import CmuxSurfaceCatalogModel
+import Darwin
 import Foundation
 
 /// Fork: launch settings for the DMX-11 prototype that links two Macs with one fixed key.
@@ -15,7 +16,9 @@ struct RemoteMacPrototypeConfiguration: Codable, Equatable, Sendable {
     }
 
     enum LoadError: Error, Equatable {
-        case readableByOthers
+        case unreadable(Int32)
+        case unwritable(Int32)
+        case notPrivate
         case invalidKey
         case invalidPort
         case addressNotAllowed(String)
@@ -44,10 +47,18 @@ struct RemoteMacPrototypeConfiguration: Codable, Equatable, Sendable {
         return SurfaceDeviceInstanceID(deviceID: hostDeviceID, tag: hostTag)
     }
 
-    static func load(from url: URL, fileManager: FileManager = .default) throws -> Self {
-        let mode = try fileManager.attributesOfItem(atPath: url.path)[.posixPermissions] as? NSNumber
-        guard let mode, mode.intValue & 0o077 == 0 else { throw LoadError.readableByOthers }
-        let configuration = try JSONDecoder().decode(Self.self, from: Data(contentsOf: url))
+    /// Checks and reads through one descriptor, so the file that was checked is
+    /// the file that is read, and a symlink can't stand in for it.
+    static func load(from url: URL) throws -> Self {
+        let descriptor = open(url.path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC)
+        guard descriptor >= 0 else { throw LoadError.unreadable(errno) }
+        let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
+        var info = stat()
+        guard fstat(descriptor, &info) == 0 else { throw LoadError.unreadable(errno) }
+        guard info.st_mode & S_IFMT == S_IFREG, info.st_uid == geteuid(), info.st_mode & 0o077 == 0 else {
+            throw LoadError.notPrivate
+        }
+        let configuration = try JSONDecoder().decode(Self.self, from: try handle.readToEnd() ?? Data())
         try configuration.validate()
         return configuration
     }
@@ -69,14 +80,23 @@ struct RemoteMacPrototypeConfiguration: Codable, Equatable, Sendable {
         )
     }
 
-    /// Creates the file with owner-only access, so the key is never readable by others.
-    func write(to url: URL, fileManager: FileManager = .default) throws {
+    /// Writes a new owner-only file and moves it into place, so the key is
+    /// never readable by others, even for a moment.
+    func write(to url: URL) throws {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         let data = try encoder.encode(self)
-        try? fileManager.removeItem(at: url)
-        guard fileManager.createFile(atPath: url.path, contents: data, attributes: [.posixPermissions: 0o600]) else {
-            throw CocoaError(.fileWriteUnknown)
+        let temporary = url.deletingLastPathComponent().appendingPathComponent(".\(UUID().uuidString)")
+        let descriptor = open(temporary.path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o600)
+        guard descriptor >= 0 else { throw LoadError.unwritable(errno) }
+        do {
+            let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
+            try handle.write(contentsOf: data)
+            try handle.close()
+            guard rename(temporary.path, url.path) == 0 else { throw LoadError.unwritable(errno) }
+        } catch {
+            unlink(temporary.path)
+            throw error
         }
     }
 }

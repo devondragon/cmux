@@ -897,6 +897,12 @@ final class MobileHostService {
         let runtime = pairingRuntime
         if !runtime.isNetworkingAllowed { runtime.prepareForStop() }
         Task { @MainActor in await runtime.applyManagedNetworkingPolicy() }
+        #if DEBUG
+        // Fork: iPhone networking can stay allowed while policy bans incoming Macs.
+        for connection in MobileHostConnectionRegistry.shared.removePairedMacsBannedByPolicy() {
+            Task { await connection.close(reason: "remote control disabled by managed policy") }
+        }
+        #endif
         if runtime.isNetworkingAllowed {
             startNetworkPathMonitorIfNeeded()
         } else {
@@ -990,6 +996,10 @@ final class MobileHostService {
                 if case .irohAdmission = authorization {
                     return await irohAdmissionIsAuthorized()
                 }
+                #if DEBUG
+                // Fork: a policy that arrives mid-session ends a paired Mac's access.
+                if authorization == .pairedMac { return !remoteControlDisabledByPolicy() }
+                #endif
                 return true
             },
             handleRequest: { request in
@@ -1213,8 +1223,11 @@ final class MobileHostService {
         // Drop this connection's sticky viewport reports so a disconnected
         // device stops pinning the shared grid (and its macOS viewport border
         // clears) even though it never sent an explicit clear.
-        let clientIDs = clientIDsByConnectionID[id] ?? []
+        var clientIDs = clientIDsByConnectionID[id] ?? []
         clientIDsByConnectionID.removeValue(forKey: id)
+        // Fork: another Mac keeps its client ID when it reconnects, and the old
+        // connection can close later. Keep the reports of a client still connected.
+        for live in clientIDsByConnectionID.values { clientIDs.subtract(live) }
         if !clientIDs.isEmpty {
             TerminalController.shared.clearMobileViewportReports(
                 clientIDs: clientIDs,

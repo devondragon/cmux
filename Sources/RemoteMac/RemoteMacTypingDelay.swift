@@ -29,6 +29,13 @@ struct RemoteMacTypingDelay {
     let session: DeviceTerminalMirrorSession
     let link: DeviceLink
     var clock = ContinuousClock()
+    var echoTimeout: Duration = .seconds(5)
+
+    enum DelayError: Error, LocalizedError {
+        case noEcho
+
+        var errorDescription: String? { "The other Mac's terminal didn't echo a key. Use an idle shell prompt." }
+    }
 
     /// Request and reply only, without a terminal: the network's share of the delay.
     func roundTrips(count: Int) async throws -> Summary? {
@@ -45,29 +52,46 @@ struct RemoteMacTypingDelay {
     /// Run it at an idle shell prompt: other output would be counted as an echo.
     func keystrokes(count: Int) async throws -> Summary? {
         var samples: [Double] = []
+        var typed = 0
+        defer {
+            if typed > 0 { session.inputRouter.enqueue(.bytes(Data(repeating: 0x7F, count: typed))) }
+        }
         for _ in 0 ..< count {
+            // A resize detaches briefly, and keys sent then are dropped.
+            guard session.phase == .attached else { throw DeviceLinkError.notConnected }
             // A new stream per key, so late output from the previous key is not counted.
             let echoes = link.terminalEvents.stream(surfaceID: session.remoteSurfaceID)
             let start = clock.now
             session.inputRouter.enqueue(.bytes(Data("x".utf8)))
-            guard await Self.firstBytes(in: echoes) else { throw DeviceLinkError.notConnected }
+            typed += 1
+            guard await Self.firstBytes(in: echoes, within: echoTimeout) else { throw DelayError.noEcho }
             samples.append(Self.milliseconds(start.duration(to: clock.now)))
             // Spaces keys like fast typing, so each one is its own request.
             try await clock.sleep(for: .milliseconds(80))
         }
-        session.inputRouter.enqueue(.bytes(Data(repeating: 0x7F, count: count)))
         return Summary(milliseconds: samples)
     }
 
-    private static func firstBytes(in events: AsyncStream<DeviceTerminalEvent>) async -> Bool {
-        for await event in events {
-            switch event {
-            case .bytes: return true
-            case .linkLost: return false
-            default: continue
+    /// False when the link drops, the task is cancelled or nothing arrives in time.
+    static func firstBytes(in events: AsyncStream<DeviceTerminalEvent>, within limit: Duration) async -> Bool {
+        await withTaskGroup(of: Bool.self) { group in
+            group.addTask {
+                for await event in events {
+                    switch event {
+                    case .bytes: return true
+                    case .linkLost: return false
+                    default: continue
+                    }
+                }
+                return false
             }
+            group.addTask {
+                try? await ContinuousClock().sleep(for: limit)
+                return false
+            }
+            defer { group.cancelAll() }
+            return await group.next() ?? false
         }
-        return false
     }
 
     private static func milliseconds(_ duration: Duration) -> Double {
