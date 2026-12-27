@@ -64,6 +64,41 @@ import Testing
 
     private let rules = RemoteMacRequestRules(eventTopics: ["terminal.bytes", "workspace.updated"])
 
+    /// A second copy of the list, written out on purpose. Widening what a paired
+    /// Mac can request needs a security decision, so whoever adds a method or a
+    /// parameter has to change this test on purpose too.
+    @Test func listsExactlyTheDecidedRequests() {
+        let surface = ["workspace_id", "surface_id"]
+        let viewer = surface + [
+            "client_id", "viewport_columns", "viewport_rows", "viewport_generation",
+            "device_kind", "device_name", "device_id"
+        ]
+        let decided: [String: [String]] = [
+            "mobile.host.status": [],
+            "mobile.events.probe": ["client_id", "stream_id"],
+            "mobile.events.subscribe": ["client_id", "stream_id", "topics"],
+            "mobile.sync.fetch": ["collections"],
+            "mobile.terminal.create": ["workspace_id"],
+            "mobile.terminal.close": ["workspace_id", "surface_id"],
+            "mobile.terminal.rename": ["surface_id", "title"],
+            "mobile.terminal.input": ["workspace_id", "surface_id", "text", "client_id"],
+            "mobile.terminal.replay": viewer,
+            "mobile.terminal.viewport": viewer + ["counts_override", "clear"],
+            "mobile.terminal.reattach": viewer + ["as_viewer"],
+            "mobile.terminal.size_policy.set": ["workspace_id", "surface_id", "policy"],
+            "mobile.terminal.participant.disconnect": ["workspace_id", "surface_id", "participant_id", "client_id"],
+            "workspace.create": ["title", "focus"],
+            "workspace.close": ["workspace_id"],
+            "workspace.action": ["workspace_id", "action", "title"],
+            "device.workspace.layout": ["workspace_id"],
+            "device.workspace.layout.apply": ["workspace_id", "request_id", "base_revision", "layout"],
+            "device.workspace.terminal.create": ["workspace_id", "request_id", "source_surface_id", "direction"],
+            "notification.feed.list": [],
+            "notification.feed.mark_read": ["notification_ids"]
+        ]
+        #expect(RemoteMacRequestRules.parameters == decided.mapValues(Set.init))
+    }
+
     @Test(arguments: mirroring)
     func allowsWhatMirroringSends(_ request: Request) throws {
         #expect(rules.allows(method: request.method, params: try request.params()))
@@ -91,10 +126,14 @@ import Testing
         #expect(!rules.allows(method: method, params: [parameter: "x"]))
     }
 
-    @Test(arguments: ["set_color", "pin", "Rename", nil])
-    func refusesOtherActions(_ action: String?) {
-        var params: [String: Any] = ["workspace_id": "w"]
-        params["action"] = action
+    @Test(arguments: [
+        #""set_color""#, #""pin""#, #""Rename""#, #""RENAME""#, #"" rename""#, #""clear-name""#,
+        "1", #"["rename"]"#, "null", nil
+    ])
+    func refusesOtherActions(_ action: String?) throws {
+        let field = action.map { #", "action": \#($0)"# } ?? ""
+        let json = #"{"workspace_id": "w"\#(field)}"#
+        let params = try Request(method: "workspace.action", json: json).params()
         #expect(!rules.allows(method: "workspace.action", params: params))
     }
 

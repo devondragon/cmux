@@ -12,7 +12,7 @@ public struct RemoteMacRequestRules: Sendable {
     ])
 
     /// Each allowed method with the names of the parameters it may carry.
-    private static let parameters: [String: Set<String>] = [
+    static let parameters: [String: Set<String>] = [
         "mobile.host.status": [],
         "mobile.events.probe": ["client_id", "stream_id"],
         "mobile.events.subscribe": ["client_id", "stream_id", "topics"],
