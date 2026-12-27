@@ -73,6 +73,10 @@ final class DeviceTerminalMirrorSession {
     /// Consecutive `viewport_transition` answers, bounded so a host that never
     /// settles cannot spin the attach loop.
     private var viewportTransitionRetries = 0
+    /// Fork: after three quick retries, ask every half second for ten seconds.
+    /// A restarted Mac answers this way until its background terminals run.
+    private static let quickViewportRetries = 3
+    private static let maximumViewportRetries = 23
     /// Fork: sizing to ask for once per connection, since the host keeps it only
     /// in memory. Not on every replay, which would undo a choice in the size panel.
     var preferredSizingPolicy: TerminalSizingPolicy?
@@ -185,6 +189,7 @@ final class DeviceTerminalMirrorSession {
 
     func retry() {
         guard phase != .stopped else { return }
+        viewportTransitionRetries = 0 // Fork
         scheduleAttach()
     }
 
@@ -260,6 +265,7 @@ final class DeviceTerminalMirrorSession {
         case .linkReconnected:
             sizingPolicyPending = true // Fork
             isLive = false
+            viewportTransitionRetries = 0
             scheduleAttach()
         case .linkLost:
             linkDropped()
@@ -345,10 +351,14 @@ final class DeviceTerminalMirrorSession {
             phase = .detached
         } catch {
             guard !Task.isCancelled, phase != .stopped else { return }
-            if Self.isViewportTransition(error), viewportTransitionRetries < 3 {
+            if Self.isViewportTransition(error), viewportTransitionRetries < Self.maximumViewportRetries {
                 // The host is applying this Mac's grid; the next replay
                 // captures the settled grid.
                 viewportTransitionRetries += 1
+                if viewportTransitionRetries > Self.quickViewportRetries { // Fork
+                    try? await Task.sleep(for: .milliseconds(500))
+                    guard !Task.isCancelled, phase == .attaching else { return }
+                }
                 replayNeeded = true
                 return
             }
