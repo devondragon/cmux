@@ -15,8 +15,9 @@ public struct RemoteMacProfile: Codable, Equatable, Sendable {
     /// Makes a profile and cleans its name.
     ///
     /// - Parameters:
-    ///   - name: The Mac's name. Control, text direction and newline characters are
-    ///     removed, the rest is cut to 64 characters, and a name with nothing to see
+    ///   - name: The Mac's name. Control, text direction, newline and invisible
+    ///     characters are removed, except the joiners that emoji and some scripts
+    ///     need. The rest is cut to 64 characters, and a name with nothing to see
     ///     becomes `Mac`.
     ///   - deviceID: The host app's device ID.
     ///   - instanceTag: The host app's instance tag.
@@ -41,15 +42,17 @@ public struct RemoteMacProfile: Codable, Equatable, Sendable {
 
     /// The rule for every name that another Mac sends. Cleaning a clean name changes nothing.
     static func cleanedName(_ name: String) -> String {
-        var kept = String.UnicodeScalarView()
-        for scalar in name.unicodeScalars where !scalar.properties.isBidiControl {
+        let kept = name.unicodeScalars.filter { scalar in
+            // Emoji and some scripts need the two zero-width joiners. Any other hidden
+            // character could make two different names look the same.
+            if scalar == "\u{200C}" || scalar == "\u{200D}" { return true }
             switch scalar.properties.generalCategory {
-            case .control, .lineSeparator, .paragraphSeparator: continue
-            default: kept.append(scalar)
+            case .control, .format, .lineSeparator, .paragraphSeparator: return false
+            default: return !scalar.properties.isDefaultIgnorableCodePoint
             }
         }
         // Counts Unicode scalars, because one Character can hold any number of accents.
-        let cut = String(kept.prefix(64)).trimmingCharacters(in: .whitespaces)
+        let cut = String(String.UnicodeScalarView(kept.prefix(64))).trimmingCharacters(in: .whitespaces)
         let isVisible = cut.unicodeScalars.contains {
             !$0.properties.isWhitespace && !$0.properties.isDefaultIgnorableCodePoint
         }

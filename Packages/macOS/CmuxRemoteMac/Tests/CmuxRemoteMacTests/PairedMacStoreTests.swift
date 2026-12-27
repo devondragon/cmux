@@ -122,6 +122,25 @@ import Testing
         #expect(try Data(contentsOf: file) == saved)
     }
 
+    @Test func fileThatOthersCanReadIsMadePrivate() async throws {
+        let store = PairedMacStore(fileURL: file)
+        try await store.add(laptop)
+        try setMode(0o644, of: file)
+        #expect(try await store.laptop(laptop.id) == laptop)
+        #expect(try mode(of: file) == 0o600)
+    }
+
+    @Test func fileWhoseModeCannotChangeIsStillRead() async throws {
+        let store = PairedMacStore(fileURL: file)
+        try await store.add(laptop)
+        try setMode(0o644, of: file)
+        try FileManager.default.setAttributes([.immutable: true], ofItemAtPath: file.path)
+        // A locked file can't be deleted either, so unlock it whatever happens.
+        defer { try? FileManager.default.setAttributes([.immutable: false], ofItemAtPath: file.path) }
+        #expect(try await store.laptop(laptop.id) == laptop)
+        #expect(try mode(of: file) == 0o644)
+    }
+
     @Test func symbolicLinkIsRefused() async throws {
         let target = root.appendingPathComponent("elsewhere.json")
         try await PairedMacStore(fileURL: target).add(laptop)
@@ -199,6 +218,106 @@ import Testing
         #expect(try await store.pairings() == PairedMacs())
     }
 
+    @Test func failedReplacementKeepsTheOlderEntry() async throws {
+        let store = PairedMacStore(fileURL: file)
+        try await store.add(laptop)
+        try await store.add(host)
+        try setMode(0o500, of: folder)
+
+        let renamed = PairedLaptop(id: laptop.id, name: "Renamed", pairedAt: Date())
+        let moved = PairedHost(
+            id: host.id,
+            profile: RemoteMacProfile(name: "Renamed", deviceID: "device", instanceTag: "tag"),
+            address: host.address,
+            pairedAt: Date()
+        )
+        let address = RemoteMacAddress(host: "192.0.2.2", port: 47612)
+        await #expect(throws: PairedMacStoreError.notSaved) { try await store.add(renamed) }
+        await #expect(throws: PairedMacStoreError.notSaved) { try await store.add(moved) }
+        await #expect(throws: PairedMacStoreError.notSaved) {
+            try await store.setAddress(address, forHost: self.host.id)
+        }
+        #expect(try await store.pairings() == PairedMacs(laptops: [laptop], hosts: [host]))
+        #expect(try await next(1, from: store.changes()) == [PairedMacs(laptops: [laptop], hosts: [host])])
+    }
+
+    @Test func failedPairingAfterAnUnsavedRemovalStaysRefused() async throws {
+        let store = PairedMacStore(fileURL: file)
+        try await store.add(laptop)
+        try await store.add(host)
+        try setMode(0o500, of: folder)
+        await #expect(throws: PairedMacStoreError.notSaved) { try await store.removeLaptop(self.laptop.id) }
+        await #expect(throws: PairedMacStoreError.notSaved) { try await store.removeHost(self.host.id) }
+
+        let again = PairedLaptop(id: laptop.id, name: "Again", pairedAt: Date())
+        await #expect(throws: PairedMacStoreError.notSaved) { try await store.add(again) }
+        await #expect(throws: PairedMacStoreError.notSaved) { try await store.add(self.host) }
+        #expect(try await store.laptop(laptop.id) == nil)
+        #expect(try await store.pairings() == PairedMacs())
+    }
+
+    /// Without read access, the folder accepts new files but can't be synced.
+    @Test func folderThatCannotBeSyncedMeansNotSaved() async throws {
+        let store = PairedMacStore(fileURL: file)
+        try await store.add(laptop)
+        let saved = try Data(contentsOf: file)
+        try setMode(0o300, of: folder)
+
+        let other = PairedLaptop(id: Self.newID(), name: "Other", pairedAt: Date())
+        await #expect(throws: PairedMacStoreError.notSaved) { try await store.add(other) }
+        #expect(try await store.laptop(other.id) == nil)
+        await #expect(throws: PairedMacStoreError.notSaved) { try await store.removeLaptop(self.laptop.id) }
+        #expect(try await store.laptop(laptop.id) == nil)
+
+        try setMode(0o700, of: folder)
+        #expect(try Data(contentsOf: file) == saved)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path) == ["pairings.json"])
+    }
+
+    /// Here the new file is already in place when the sync fails.
+    @Test func failedFolderSyncMeansNotSaved() async throws {
+        let failure = root.appendingPathComponent("sync-fails")
+        let store = PairedMacStore(fileURL: file) { _ in !FileManager.default.fileExists(atPath: failure.path) }
+        try await store.add(laptop)
+        try Data().write(to: failure)
+
+        let other = PairedLaptop(id: Self.newID(), name: "Other", pairedAt: Date())
+        let renamed = PairedLaptop(id: laptop.id, name: "Renamed", pairedAt: Date())
+        await #expect(throws: PairedMacStoreError.notSaved) { try await store.add(other) }
+        await #expect(throws: PairedMacStoreError.notSaved) { try await store.add(renamed) }
+        #expect(try await store.pairings() == PairedMacs(laptops: [laptop]))
+        #expect(try await PairedMacStore(fileURL: file).pairings() == PairedMacs(laptops: [laptop]))
+
+        // Trying again must not report success until the removal will last.
+        for _ in 0..<2 {
+            await #expect(throws: PairedMacStoreError.notSaved) { try await store.removeLaptop(self.laptop.id) }
+            #expect(try await store.laptop(laptop.id) == nil)
+        }
+        try FileManager.default.removeItem(at: failure)
+        try await store.removeLaptop(laptop.id)
+        #expect(try await PairedMacStore(fileURL: file).pairings() == PairedMacs())
+    }
+
+    @Test(arguments: [false, true])
+    func leftoverFromACrashIsReplaced(isLink: Bool) async throws {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+        let leftover = folder.appendingPathComponent(".pairings.json.new")
+        let target = root.appendingPathComponent("elsewhere")
+        try Data("untouched".utf8).write(to: target)
+        if isLink {
+            try FileManager.default.createSymbolicLink(at: leftover, withDestinationURL: target)
+        } else {
+            try Data("half a file".utf8).write(to: leftover)
+        }
+
+        let store = PairedMacStore(fileURL: file)
+        try await store.add(laptop)
+        #expect(try await store.pairings() == PairedMacs(laptops: [laptop]))
+        #expect(try mode(of: file) == 0o600)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path) == ["pairings.json"])
+        #expect(try Data(contentsOf: target) == Data("untouched".utf8))
+    }
+
     // MARK: Watching
 
     @Test func everySubscriberGetsTheCurrentPairingsThenEachChange() async throws {
@@ -258,6 +377,9 @@ import Testing
         ("", "Mac"),
         ("\n\u{202E}", "Mac"),
         (" \u{200B} ", "Mac"),
+        ("O\u{200B}ff\u{2060}i\u{FEFF}c\u{AD}e\u{E0041} M\u{3164}a\u{34F}c\u{FE0F}", "Office Mac"),
+        ("\u{200C}\u{200D}", "Mac"),
+        ("\u{645}\u{6CC}\u{200C}\u{62E}", "\u{645}\u{6CC}\u{200C}\u{62E}"),
         ("\u{1F469}\u{200D}\u{1F4BB}", "\u{1F469}\u{200D}\u{1F4BB}"),
         (String(repeating: "x", count: 65), String(repeating: "x", count: 64)),
         ("e" + String(repeating: "\u{301}", count: 500), "e" + String(repeating: "\u{301}", count: 63)),

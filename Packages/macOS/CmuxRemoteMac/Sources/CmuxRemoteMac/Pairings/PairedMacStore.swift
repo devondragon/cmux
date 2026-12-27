@@ -28,9 +28,13 @@ public actor PairedMacStore {
     }
 
     private let fileURL: URL
+    private let syncFolder: @Sendable (Int32) -> Bool
     /// Removed Macs that the file may still list, because the removal wasn't saved.
     private var unsavedLaptopRemovals: Set<RemoteMacID> = []
     private var unsavedHostRemovals: Set<RemoteMacID> = []
+    /// Whether the last save failed. The file may then hold a change that won't last,
+    /// so the next change is written even when the file already matches it.
+    private var lastSaveFailed = false
     private var subscribers: [UUID: Subscriber] = [:]
 
     /// Makes a store. It doesn't touch the file until it is used.
@@ -38,7 +42,13 @@ public actor PairedMacStore {
     /// - Parameter fileURL: Where the pairings are. The first save creates the file,
     ///   and its folder when that is missing, for this user only.
     public init(fileURL: URL) {
+        self.init(fileURL: fileURL, syncFolder: Self.sync)
+    }
+
+    /// Makes a store with its own way to sync the folder, so a test can make that fail.
+    init(fileURL: URL, syncFolder: @escaping @Sendable (Int32) -> Bool) {
         self.fileURL = fileURL
+        self.syncFolder = syncFolder
     }
 
     deinit {
@@ -76,6 +86,10 @@ public actor PairedMacStore {
     }
 
     /// Ends a Mac's access to this one.
+    ///
+    /// Close that Mac's connections whether or not this throws. When it throws
+    /// ``PairedMacStoreError/unreadable``, ``changes()`` yields nothing, so nothing
+    /// else reports the removal.
     ///
     /// - Parameter id: The Mac to remove. An unknown ID changes nothing.
     /// - Throws: ``PairedMacStoreError``. This store still refuses the Mac, but
@@ -129,7 +143,9 @@ public actor PairedMacStore {
     ///   the file is unreadable, nothing. The stream ends when the store goes away.
     public func changes() -> AsyncStream<PairedMacs> {
         let id = UUID()
-        let (stream, continuation) = AsyncStream.makeStream(of: PairedMacs.self)
+        // The buffer is unbounded on purpose. Keeping only the newest value could hide
+        // a removal that is followed by a new pairing.
+        let (stream, continuation) = AsyncStream.makeStream(of: PairedMacs.self, bufferingPolicy: .unbounded)
         continuation.onTermination = { [weak self] _ in
             Task { [weak self] in await self?.removeSubscriber(id) }
         }
@@ -164,12 +180,15 @@ public actor PairedMacStore {
     /// Edits the pairings and saves them, along with any removal that wasn't saved before.
     private func change(_ edit: (inout PairedMacs) -> Void) throws {
         let saved = try load()
-        var pairings = withoutRemoved(saved)
+        let previous = withoutRemoved(saved)
         // A removal takes effect here, even when the save below fails.
-        publish(pairings)
+        publish(previous)
+        var pairings = previous
         edit(&pairings)
-        if pairings != saved {
-            do { try save(pairings) } catch { throw PairedMacStoreError.notSaved }
+        if pairings != saved || lastSaveFailed {
+            lastSaveFailed = true
+            do { try save(pairings, orRestore: previous) } catch { throw PairedMacStoreError.notSaved }
+            lastSaveFailed = false
         }
         unsavedLaptopRemovals = []
         unsavedHostRemovals = []
@@ -196,34 +215,66 @@ public actor PairedMacStore {
               contents.version == Contents.currentVersion else {
             throw PairedMacStoreError.unreadable
         }
+        if info.st_mode & (S_IRWXG | S_IRWXO) != 0 {
+            // A restored file can be readable by others. Refusing it would lock the user
+            // out, so it is made private, and it still counts when that fails.
+            _ = fchmod(descriptor, 0o600)
+        }
         return PairedMacs(laptops: contents.laptops, hosts: contents.hosts)
+    }
+
+    /// Saves the pairings so that they survive a power failure.
+    ///
+    /// - Parameters:
+    ///   - pairings: What to save.
+    ///   - previous: What to put back when the new file is in place but may not last.
+    ///     Without this, a Mac whose pairing failed to save could still connect.
+    private func save(_ pairings: PairedMacs, orRestore previous: PairedMacs) throws {
+        let folder = fileURL.deletingLastPathComponent()
+        try FileManager().createDirectory(
+            at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700]
+        )
+        // Opened first, so a folder that can't be synced fails before anything changes.
+        let folderDescriptor = open(folder.path, O_RDONLY | O_DIRECTORY | O_CLOEXEC)
+        guard folderDescriptor >= 0 else { throw PairedMacStoreError.notSaved }
+        defer { close(folderDescriptor) }
+        try replaceFile(with: pairings)
+        // The new name is in the folder, so it lasts only when the folder is synced too.
+        guard syncFolder(folderDescriptor) else {
+            try? replaceFile(with: previous)
+            throw PairedMacStoreError.notSaved
+        }
     }
 
     /// Writes a new file that only this user can read and moves it into place,
     /// so a failure leaves the old file whole.
-    private func save(_ pairings: PairedMacs) throws {
+    private func replaceFile(with pairings: PairedMacs) throws {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         let data = try encoder.encode(Contents(
             version: Contents.currentVersion, laptops: pairings.laptops, hosts: pairings.hosts
         ))
-        let folder = fileURL.deletingLastPathComponent()
-        try FileManager().createDirectory(
-            at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700]
-        )
-        let temporary = folder.appendingPathComponent(".\(UUID().uuidString)")
+        // One fixed name, so a file left by a crash is removed by the next save.
+        let temporary = fileURL.deletingLastPathComponent()
+            .appendingPathComponent(".\(fileURL.lastPathComponent).new")
+        unlink(temporary.path)
         let descriptor = open(temporary.path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o600)
         guard descriptor >= 0 else { throw PairedMacStoreError.notSaved }
         do {
             let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
             try handle.write(contentsOf: data)
-            // Without this, a power failure could bring back a Mac that was removed.
-            try handle.synchronize()
+            guard Self.sync(descriptor) else { throw PairedMacStoreError.notSaved }
             try handle.close()
             guard rename(temporary.path, fileURL.path) == 0 else { throw PairedMacStoreError.notSaved }
         } catch {
             unlink(temporary.path)
             throw error
         }
+    }
+
+    /// Waits until the data is on the disk itself. `fsync` alone can leave it in the
+    /// drive's cache, so it is used only where the volume has no full sync.
+    @Sendable private static func sync(_ descriptor: Int32) -> Bool {
+        fcntl(descriptor, F_FULLFSYNC) == 0 || fsync(descriptor) == 0
     }
 }
