@@ -332,9 +332,17 @@ final class RemoteMacHost {
     /// Whether a Mac has access right now. Asked before and after its connection is registered, and
     /// for every request.
     ///
-    /// The store reads its file each time, so nothing can go stale. That takes about 0.05 ms.
+    /// A no also disconnects whoever lost access. Nothing else may have noticed yet, and an idle
+    /// Mac would keep getting events.
+    ///
+    /// The store reads its file each time, which takes about 0.05 ms. Nothing watches the file, so
+    /// a change made outside dmux counts from the next time it is read. The setting and the
+    /// pairings change only in dmux's own windows, or when a paired Mac removes itself.
     private func mayConnect(_ id: RemoteMacID) async -> Bool {
-        guard isAllowed else { return false }
+        guard isAllowed else {
+            disconnect(nil)
+            return false
+        }
         do {
             let laptop = try await store.laptop(id)
             pairingsCanBeRead()
@@ -342,7 +350,12 @@ final class RemoteMacHost {
                 disconnect(id)
                 return false
             }
-            return isAllowed
+            // The setting or a policy can change during the read.
+            guard isAllowed else {
+                disconnect(nil)
+                return false
+            }
+            return true
         } catch {
             refuseEveryone()
             return false

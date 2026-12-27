@@ -1,7 +1,10 @@
 import CMUXMobileCore
 import CmuxAuthRuntime
+import CmuxCloud
+import CmuxMobileRPC
 import CmuxMobileTransport
 import CmuxRemoteMac
+import CmuxSurfaceCatalogModel
 import CryptoKit
 import Foundation
 import Network
@@ -108,6 +111,31 @@ extension MobileHostAuthorizationTests {
             await client.close()
             await serving.value
             #expect(registry.count == 0)
+        }
+
+        /// Exact on purpose: the account's status also has push settings, routes and tags.
+        @Test func statusTellsAPairedMacOnlyWhatMirroringNeeds() async throws {
+            let (client, serving) = serve()
+            let status = try await client.request("mobile.host.status").result
+            var keys: Set<String> = [
+                "mac_device_id", "mac_instance_tag", "terminal_theme_revision_epoch", "capabilities",
+            ]
+            if MobileHostIdentity.instanceDisplayName() != nil { keys.insert("mac_display_name") }
+            #expect(Set(status.keys) == keys)
+            #expect(Set(status["capabilities"] as? [String] ?? []) == [
+                "events.v1", "notification.feed.v1", "terminal.bytes.v1", "terminal.replay.v1",
+                "terminal.input.ordered.v1", "terminal.viewport.v1", "terminal.shared_sizing.v1", "workspace.close.v1",
+            ])
+
+            // The mirroring client's own check accepts it.
+            let data = try JSONSerialization.data(withJSONObject: status)
+            #expect(try MobileHostStatusResponse.decode(data).macDeviceID == "device-1")
+            try DeviceLinkHostIdentity.verify(
+                statusResponse: data,
+                expected: SurfaceDeviceInstanceID(deviceID: "device-1", tag: MobileHostIdentity.instanceTag())
+            )
+            await client.close()
+            await serving.value
         }
 
         enum End: CaseIterable, Sendable { case removal, policy }

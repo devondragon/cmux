@@ -6,7 +6,7 @@ import CmuxIrohTransport
 import CmuxIrxTransport
 import CmuxMobileHost
 import CmuxMobileTransport
-import CmuxRemoteMac
+import CmuxRemoteMac // Fork
 import CmuxSettings
 import CmuxTerminalCore
 import CryptoKit
@@ -267,7 +267,7 @@ final class MobileHostService {
     /// Process-lifetime owner for the repository-root summary TTL cache.
     let workspaceChangesService = WorkspaceChangesService()
 
-    nonisolated private static let terminalThemeRevisionEpoch = UUID().uuidString
+    nonisolated static let terminalThemeRevisionEpoch = UUID().uuidString // Fork: also in pairedMacStatusResult
     /// The single shape every public `mobile.host.status` reply uses (the
     /// public-status cache, the network status gate, and
     /// `TerminalController`'s no-private-metadata branch), so the fields
@@ -999,8 +999,9 @@ final class MobileHostService {
                 }
                 // Fork: a removal, the setting or a policy can end a paired Mac's access at any time.
                 if case .pairedMac = authorization {
-                    guard !remoteControlDisabledByPolicy() else { return false }
-                    return await isCurrent()
+                    // Asked first, because the host disconnects every paired Mac when it says no.
+                    let isAllowed = await isCurrent()
+                    return isAllowed && !remoteControlDisabledByPolicy()
                 }
                 return true
             },
@@ -1126,7 +1127,7 @@ final class MobileHostService {
                 phonePushQueuePersistenceStatus: phonePushStatus.1
             )
         case .pairedMac: // Fork
-            return MobileHostPublicStatusCache.result(includeIdentity: true, deviceID: hostDeviceID)
+            return pairedMacStatusResult(deviceID: hostDeviceID)
         }
     }
 

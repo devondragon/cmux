@@ -149,13 +149,22 @@ extension MobileHostAuthorizationTests {
             // Events go to the connections in the shared registry.
             let test = RemoteMacTestHost(registry: .shared)
             await test.listen()
-            let (removed, kept) = (try await test.pairedLaptop(), try await test.pairedLaptop())
-            let leaving = try await test.connect(removed), staying = try await test.connect(kept)
-            for client in [leaving, staying] {
+            let (removed, unlisted) = (try await test.pairedLaptop(), try await test.pairedLaptop())
+            let leaving = try await test.connect(removed), open = try await test.connect(unlisted)
+            let staying = try await test.connect(try await test.pairedLaptop())
+            for client in [leaving, open, staying] {
                 #expect(try await client.subscribe(to: "workspace.updated").errorCode == nil)
             }
             MobileHostService.emitEvent(topic: "workspace.updated", payload: ["mark": "before"])
-            for client in [leaving, staying] { try await client.waitForEvent(marked: "before") }
+            for client in [leaving, open, staying] { try await client.waitForEvent(marked: "before") }
+
+            // Leaving the registry is enough. This connection stays open, and still gets no event.
+            let connections = test.registry.removePairedMacs(unlisted.id)
+            MobileHostService.emitEvent(topic: "workspace.updated", payload: ["mark": "unlisted"])
+            try await staying.waitForEvent(marked: "unlisted")
+            #expect(await open.isAnswered())
+            #expect(!open.hasEvent(marked: "unlisted"))
+            for connection in connections { await connection.close(reason: "test") }
 
             try await test.host.remove(removed.id)
             MobileHostService.emitEvent(topic: "workspace.updated", payload: ["mark": "after"])
@@ -204,6 +213,27 @@ extension MobileHostAuthorizationTests {
             }
             #expect(await client.messagesUntilEnd() == 0)
             #expect(test.registry.count == 0)
+            await test.tearDown()
+        }
+
+        enum Unnoticed: CaseIterable, Sendable { case setting, policy }
+
+        /// Nothing told the host. The next request from any Mac finds out, and then the idle ones go too.
+        @Test(arguments: Unnoticed.allCases)
+        func anEndThatNobodyAnnouncedIsFoundByTheNextRequest(_ end: Unnoticed) async throws {
+            MobileRemoteControlPolicy.overrideForTesting = false
+            defer { MobileRemoteControlPolicy.overrideForTesting = nil }
+            let test = RemoteMacTestHost()
+            await test.listen()
+            let active = try await test.connect(try await test.pairedLaptop())
+            let idle = try await test.connect(try await test.pairedLaptop())
+            switch end {
+            case .setting: test.preferences.allowsConnections = false
+            case .policy: MobileRemoteControlPolicy.overrideForTesting = true
+            }
+            #expect(await !active.isAnswered())
+            #expect(test.registry.count == 0)
+            #expect(await idle.messagesUntilEnd() == 0)
             await test.tearDown()
         }
 
@@ -280,10 +310,9 @@ extension MobileHostAuthorizationTests {
             let suite = "remote-mac-defaults-\(UUID().uuidString)"
             let defaults = try #require(UserDefaults(suiteName: suite))
             defer { defaults.removePersistentDomain(forName: suite) }
-            let preferences = RemoteMacPreferences(defaults: defaults)
+            let preferences = RemoteMacPreferences(defaults: defaults, domain: suite)
             #expect(!preferences.allowsConnections)
             #expect(preferences.port == 47611)
-            // Launch arguments are strings, and must not turn it on.
             defaults.set("YES", forKey: "remoteMac.allowsConnections")
             #expect(!preferences.allowsConnections)
             for port in [0, -1, 65536] {
@@ -294,7 +323,7 @@ extension MobileHostAuthorizationTests {
             preferences.allowsConnections = true
             preferences.port = 5000
             #expect(defaults.object(forKey: "remoteMac.allowsConnections") as? Bool == true)
-            #expect(RemoteMacPreferences(defaults: defaults).port == 5000)
+            #expect(RemoteMacPreferences(defaults: defaults, domain: suite).port == 5000)
 
             var names = SettingCatalog().all.flatMap { key -> [String] in
                 guard case let .userDefaults(name, _, legacy) = key.kind else { return [key.id] }
@@ -310,6 +339,46 @@ extension MobileHostAuthorizationTests {
                 return name.contains("remotemac") || name.contains("pairedmac")
             }
             #expect(reachable.isEmpty)
+        }
+
+        /// Launch arguments outrank saved values, and `<true/>` arrives as a real Boolean.
+        @Test func launchArgumentsAreIgnored() throws {
+            let suite = "remote-mac-arguments-\(UUID().uuidString)"
+            let defaults = try #require(UserDefaults(suiteName: suite))
+            let arguments = defaults.volatileDomain(forName: UserDefaults.argumentDomain)
+            defer {
+                defaults.setVolatileDomain(arguments, forName: UserDefaults.argumentDomain)
+                defaults.removePersistentDomain(forName: suite)
+            }
+            let preferences = RemoteMacPreferences(defaults: defaults, domain: suite)
+            func launch(allows: String, port: String) throws {
+                let plist = "<plist version=\"1.0\"><dict><key>allows</key>\(allows)<key>port</key>\(port)</dict></plist>"
+                let values = try #require(
+                    PropertyListSerialization.propertyList(from: Data(plist.utf8), format: nil) as? [String: Any]
+                )
+                defaults.setVolatileDomain(
+                    arguments.merging(["remoteMac.allowsConnections": values["allows"]!, "remoteMac.port": values["port"]!]) { $1 },
+                    forName: UserDefaults.argumentDomain
+                )
+            }
+            for allows in ["<true/>", "<integer>1</integer>", "<string>YES</string>"] {
+                preferences.allowsConnections = false
+                preferences.port = 47611
+                try launch(allows: allows, port: "<integer>5000</integer>")
+                #expect(defaults.object(forKey: "remoteMac.port") as? Int == 5000)
+                #expect(!preferences.allowsConnections, "\(allows)")
+                #expect(preferences.port == 47611)
+                // The app's own switch works in that launch, in both directions.
+                preferences.allowsConnections = true
+                preferences.port = 6000
+                #expect(preferences.allowsConnections)
+                #expect(preferences.port == 6000)
+                preferences.allowsConnections = false
+                #expect(!preferences.allowsConnections)
+            }
+            try launch(allows: "<false/>", port: "<integer>5000</integer>")
+            preferences.allowsConnections = true
+            #expect(preferences.allowsConnections)
         }
 
         @Test func lockedKeychainThenRetry() async throws {

@@ -56,7 +56,7 @@ final class DeviceLink {
     typealias Phase = DeviceLinkReconnectPolicy.Phase
 
     /// The host's notification history moved; `notification.feed.list` has the rows.
-    nonisolated static let notificationFeedTopic = "notification.feed.changed"
+    nonisolated static let notificationFeedTopic = "notification.feed.changed" // Fork: nonisolated for eventTopics
     nonisolated static let eventTopics: Set<String> = [ // Fork: the host checks paired Macs against it off the main actor
         "mobile.sync.delta", "workspace.updated", "terminal.bytes", "terminal.updated", notificationFeedTopic,
         DeviceTerminalGridPublisher.eventTopic, DeviceWorkspaceLayoutHost.eventTopic,
