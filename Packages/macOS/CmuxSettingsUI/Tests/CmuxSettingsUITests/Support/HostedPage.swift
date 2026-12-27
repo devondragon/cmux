@@ -60,6 +60,11 @@ final class HostedPage {
         )))
     }
 
+    /// The protection ends a moment after the sheet has closed.
+    func waitUntilItCanBeCaptured() async throws {
+        while isProtectedFromCapture { try await nextUpdate() }
+    }
+
     func waitForSheetToClose() async throws {
         while isSheetOpen { try await nextUpdate() }
     }

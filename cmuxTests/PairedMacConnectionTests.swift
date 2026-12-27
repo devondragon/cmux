@@ -113,6 +113,17 @@ extension MobileHostAuthorizationTests {
             #expect(registry.count == 0)
         }
 
+        /// The layout handler writes its parameters again, which would end the app for this number.
+        @Test(arguments: [#"{"n":-1e999}"#, "[-1e999]", "-1e999"])
+        func numbersThatJSONCannotWriteAreRefused(layout: String) {
+            let request = #"{"id":"1","method":"device.workspace.layout.apply","params":{"layout":\#(layout)}}"#
+            guard case .failure(let error) = MobileHostRPCEnvelope.decodeRequest(Data(request.utf8)) else {
+                Issue.record("The request was read")
+                return
+            }
+            #expect(error.code == "parse_error")
+        }
+
         /// The list covers only parameters. A ticket could otherwise have what a paired Mac creates added to it.
         @Test func aPairedMacsAccountCredentialsReachNoHandler() async throws {
             let seen = AsyncStream<MobileHostRPCRequest>.makeStream()
@@ -127,6 +138,29 @@ extension MobileHostAuthorizationTests {
             let request = try #require(await requests.next())
             #expect(request.params as? [String: String] == params)
             #expect(request.auth == nil)
+            await client.close()
+            await serving.value
+        }
+
+        /// Also not what runs before the handlers.
+        @Test func accountCredentialsAreGoneBeforeTheFirstCheck() async throws {
+            let seen = AsyncStream<MobileHostRPCRequest>.makeStream()
+            let ends = MemoryByteTransport.pair()
+            let connection = MobileHostConnection(
+                id: UUID(), transport: ends.host, authorization: .pairedMac(id),
+                authorizeRequest: { seen.continuation.yield($0); return nil },
+                onAuthorizedRequest: { seen.continuation.yield($0) },
+                handleRequest: { seen.continuation.yield($0); return .ok([:]) }, onClose: { _ in }
+            )
+            let serving = Task { _ = await connection.run() }
+            let client = PairedMacTestClient(ends.laptop)
+            let reply = try await client.request("mobile.sync.fetch", auth: ["attach_token": "ticket"])
+            #expect(reply.errorCode == nil)
+            seen.continuation.finish()
+            var requests: [MobileHostRPCRequest] = []
+            for await request in seen.stream { requests.append(request) }
+            #expect(requests.count == 3)
+            #expect(requests.allSatisfy { $0.auth == nil })
             await client.close()
             await serving.value
         }

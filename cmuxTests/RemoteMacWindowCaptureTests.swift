@@ -60,7 +60,9 @@ extension MobileHostAuthorizationTests {
 
             model.endPairing()
             await waitUntil { window.attachedSheet == nil }
-            #expect(canBePicked)
+            // The screen can still show the sheet for a moment.
+            #expect(!canBePicked)
+            await waitUntil { canBePicked }
         }
 
         /// However the window was picked, and also when it was picked before the form opened.

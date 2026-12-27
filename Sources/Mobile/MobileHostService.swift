@@ -968,6 +968,7 @@ final class MobileHostService {
         let session = MobileHostConnection(
             id: id,
             transport: transport,
+            authorization: authorization, // Fork
             firstFrameTimeoutNanoseconds: firstFrameTimeoutNanoseconds
                 ?? defaultFirstFrameTimeout,
             independentEventWriter: independentEventWriter,
@@ -1006,7 +1007,6 @@ final class MobileHostService {
                 return true
             },
             handleRequest: { request in
-                let request = request.readable(by: authorization) // Fork
                 if let result = await peerRequestHandler?(request) { return result }
                 if request.method == "mobile.host.status" {
                     return await Self.connectionStatusResult(
@@ -1553,6 +1553,8 @@ actor MobileHostConnection {
     /// Stable identity for cross-registry lookups (anchor preferences).
     nonisolated var connectionID: UUID { id }
     private let transport: any CmxByteTransport
+    /// Fork: decides what of a request anything here gets to see.
+    private let authorization: MobileHostConnectionAuthorizationContext
     private let writer: MobileHostSerializedTransportWriter
     private let independentEventWriter: (any MobileHostIndependentEventWriting)?
     private let firstFrameTimeoutNanoseconds: UInt64
@@ -1627,6 +1629,7 @@ actor MobileHostConnection {
         let transport = CmxNetworkByteTransport(acceptedConnection: connection)
         self.id = id
         self.transport = transport
+        self.authorization = .stackBearer
         self.writer = MobileHostSerializedTransportWriter(transport: transport)
         self.independentEventWriter = independentEventWriter
         self.firstFrameTimeoutNanoseconds = firstFrameTimeoutNanoseconds
@@ -1643,6 +1646,7 @@ actor MobileHostConnection {
     init(
         id: UUID,
         transport: any CmxByteTransport,
+        authorization: MobileHostConnectionAuthorizationContext = .stackBearer,
         eventQueue: MobileHostConnectionEventQueue = MobileHostConnectionEventQueue(),
         firstFrameTimeoutNanoseconds: UInt64 = MobileHostConnection.defaultFirstFrameTimeoutNanoseconds,
         independentEventWriter: (any MobileHostIndependentEventWriting)? = nil,
@@ -1656,6 +1660,7 @@ actor MobileHostConnection {
     ) {
         self.id = id
         self.transport = transport
+        self.authorization = authorization
         self.writer = MobileHostSerializedTransportWriter(transport: transport)
         self.independentEventWriter = independentEventWriter
         self.firstFrameTimeoutNanoseconds = firstFrameTimeoutNanoseconds
@@ -1834,6 +1839,7 @@ actor MobileHostConnection {
             return false
         }
         let decodedRequest = MobileHostRPCEnvelope.decodeRequest(frame)
+            .map { $0.readable(by: authorization) } // Fork
         var activeFrameByteCounts = responseTasks.values.map(\.frameByteCount)
         for (_, queue) in orderedRequestQueuesBySurfaceKey {
             activeFrameByteCounts.append(contentsOf: queue.frameByteCounts)

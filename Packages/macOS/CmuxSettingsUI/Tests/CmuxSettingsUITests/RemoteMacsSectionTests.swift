@@ -31,7 +31,8 @@ import Testing
         #expect(page.isProtectedFromCapture)
         host.snapshot.isAllowed = false
         try await page.waitForSheetToClose()
-        #expect(!page.isProtectedFromCapture)
+        #expect(page.isProtectedFromCapture)
+        try await page.waitUntilItCanBeCaptured()
     }
 
     @Test func losingTheListenerEndsTheCodeInTheOpenSheet() async throws {

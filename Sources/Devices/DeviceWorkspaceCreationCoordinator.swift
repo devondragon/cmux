@@ -26,7 +26,8 @@ final class DeviceWorkspaceCreationCoordinator {
             guard let manager else { return }
             do {
                 try await create(machine, manager)
-                // Fork: nothing about a paired Mac goes to cmux's servers.
+                // Fork: using a paired Mac isn't reported. Something else can still name one to cmux's servers:
+                // its notifications go to the user's own iPhone if they are signed in and forward notifications.
                 if machine.pairedHostID == nil { analytics.featureUsed(.devices) }
             } catch is CancellationError {
                 throw CancellationError()
