@@ -143,6 +143,22 @@ struct SidebarOutputTokenTests {
         #expect(fixture.output(fixture.windowB) == 105)
     }
 
+    @Test func anEventWithoutAPaneKeepsAMovedPaneInItsNewWindow() async throws {
+        let fixture = try Fixture()
+        let pane = UUID()
+        fixture.windowByPane[pane] = fixture.windowB
+        try fixture.write("a", output: 100, to: "A")
+        fixture.send(.preToolUse, session: "A", pane: pane)
+        await fixture.coordinator.waitUntilIdle()
+
+        // Some hooks send only the workspace the pane started in.
+        try fixture.write("b", output: 5, to: "A")
+        fixture.send(.preToolUse, session: "A")
+        await fixture.coordinator.waitUntilIdle()
+        #expect(fixture.output(fixture.windowA) == 0)
+        #expect(fixture.output(fixture.windowB) == 105)
+    }
+
     @Test func theLastMessageOfAnEndedSessionIsCounted() async throws {
         let fixture = try Fixture()
         try fixture.write("a", output: 100, to: "A")
