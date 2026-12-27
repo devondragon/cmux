@@ -226,6 +226,27 @@ struct DeviceTerminalMirrorTests {
         #expect(sent.joined() == (reconnects ? "ac" : "abc"))
     }
 
+    /// Fork: a restarted Mac answers "still resizing" until its restored
+    /// background terminals run, which takes longer than a few quick retries.
+    @Test("A mirror attaches once a restarted Mac's terminal is ready", .timeLimit(.minutes(1)))
+    func mirrorWaitsForARestartedTerminal() async throws {
+        let events = DeviceLinkTerminalEvents()
+        var replays = 0
+        let session = DeviceTerminalMirrorSession(
+            remoteWorkspaceID: "workspace", remoteSurfaceID: surfaceID,
+            events: events, isConnected: { true },
+            requestData: { _, _ in
+                replays += 1
+                if replays <= 6 { throw DeviceLinkError.hostRejected(code: "viewport_transition", message: "resizing") }
+                return try JSONSerialization.data(withJSONObject: ["columns": 80, "rows": 24, "seq": 0, "data_b64": ""])
+            }
+        )
+        defer { session.stop(); events.finishAll() }
+        session.start()
+        try await Self.waitUntil { session.phase == .attached || session.phase == .detached }
+        #expect(session.phase == .attached)
+    }
+
     @Test("A reserved pane delivers what was typed before its Mac attached", .timeLimit(.minutes(1)))
     func adoptedPaneDeliversInputTypedBeforeAttach() async throws {
         let events = DeviceLinkTerminalEvents()
