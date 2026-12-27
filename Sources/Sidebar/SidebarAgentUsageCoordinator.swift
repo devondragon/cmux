@@ -40,6 +40,9 @@ final class SidebarAgentUsageCoordinator {
     private struct SessionRecord {
         let source: AgentUsageSource
         var workspaceID: UUID
+        /// Fork: DMX-17. The last pane an event named. Some hooks send only
+        /// the workspace, which can be the one a moved pane started in.
+        var paneID: UUID?
         /// Fork: DMX-17. The window the workspace was last found in; kept
         /// after the workspace closes.
         var windowID: UUID?
@@ -239,7 +242,8 @@ final class SidebarAgentUsageCoordinator {
         let previousWorkspaceID = record.workspaceID
         record.workspaceID = workspaceID
         // Fork: DMX-17.
-        if let windowID = windowLookup(workspaceID, event.surfaceId.flatMap(UUID.init(uuidString:))), windowID != record.windowID {
+        record.paneID = event.surfaceId.flatMap(UUID.init(uuidString:)) ?? record.paneID
+        if let windowID = windowLookup(workspaceID, record.paneID), windowID != record.windowID {
             record.previousWindowID = record.windowID
             record.windowID = windowID
         }
