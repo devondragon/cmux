@@ -103,7 +103,7 @@ struct SettingsSearchIndexTests {
 
     /// Every name people use for the Cloud sidebar's My Devices feature ranks
     /// a Devices result first, anchored on the Devices section (#14771).
-    @Test(arguments: ["computers", "Computers", "devices", "Devices", "my devices", "macs", "discovery", "discoverable"])
+    @Test(arguments: ["computers", "Computers", "devices", "Devices", "my devices", "discovery", "discoverable"])
     func devicesQueriesLandOnTheDevicesSection(query: String) throws {
         let index = SettingsSearchIndex(catalog: SettingCatalog())
         let first = try #require(index.match(query).first)
@@ -117,7 +117,18 @@ struct SettingsSearchIndexTests {
         }
     }
 
-    @Test(arguments: ["mac", "tailscale", "remote"])
+    /// Fork: DMX-11. These words are in the title of Remote Macs, so that page comes first now.
+    /// Devices has to stay in the results.
+    @Test(arguments: ["mac", "macs", "remote"])
+    func remoteMacsTitleWordsRankItsPageAheadOfDevices(query: String) throws {
+        let index = SettingsSearchIndex(catalog: SettingCatalog())
+        let sections = index.match(query).filter { $0.kind == .section }.map(\.id)
+
+        #expect(sections.first == "section:remoteMacs")
+        #expect(sections.contains("section:computers"))
+    }
+
+    @Test(arguments: ["tailscale"])
     func devicesSectionAliasesPreserveSearchRanking(query: String) throws {
         let index = SettingsSearchIndex(catalog: SettingCatalog())
         let result = try #require(index.match(query).first { $0.kind == .section })

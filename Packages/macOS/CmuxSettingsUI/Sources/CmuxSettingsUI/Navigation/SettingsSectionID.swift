@@ -28,6 +28,8 @@ public enum SettingsSectionID: String, CaseIterable, Identifiable, Sendable, Has
     /// other Macs. Backs the Cloud sidebar's My Devices feature; the raw value
     /// predates the rename and stays `computers`.
     case computers
+    /// Fork: Macs that pair with a code, without an account.
+    case remoteMacs
     /// Iroh relay policy, custom relays, and private-network routes.
     case networking
     case sidebarAppearance
@@ -63,6 +65,7 @@ public enum SettingsSectionID: String, CaseIterable, Identifiable, Sendable, Has
         switch self {
         case .account: return String(localized: "settings.section.account", defaultValue: "Account")
         case .computers: return String(localized: "settings.section.devices", defaultValue: "Devices")
+        case .remoteMacs: return String(localized: "settings.section.remoteMacs", defaultValue: "Remote Macs", bundle: .module) // Fork: DMX-11
         case .app: return String(localized: "settings.section.app", defaultValue: "App")
         case .themes: return String(localized: "settings.section.themes", defaultValue: "Themes")
         case .terminal: return String(localized: "settings.section.terminal", defaultValue: "Terminal")
@@ -91,6 +94,7 @@ public enum SettingsSectionID: String, CaseIterable, Identifiable, Sendable, Has
         switch self {
         case .account: return "person.crop.circle"
         case .computers: return "desktopcomputer"
+        case .remoteMacs: return "laptopcomputer.and.arrow.down" // Fork: DMX-11
         case .app: return "gearshape"
         case .themes: return "paintbrush"
         case .terminal: return "terminal"
@@ -124,6 +128,12 @@ public enum SettingsSectionID: String, CaseIterable, Identifiable, Sendable, Has
             return String(
                 localized: "settings.devices.keywords",
                 defaultValue: "devices my devices computers macs mac discovery discover discoverable incoming access tailscale pairing remote workspaces"
+            )
+        case .remoteMacs: // Fork: DMX-11
+            return String(
+                localized: "settings.remoteMacs.keywords",
+                defaultValue: "pair pairing code remote mac laptop host connect share terminals tailscale local network",
+                bundle: .module
             )
         case .app: return "language workspace notifications menu bar telemetry"
         case .themes: return "theme themes color scheme palette ghostty terminal colors appearance light dark accent browser"

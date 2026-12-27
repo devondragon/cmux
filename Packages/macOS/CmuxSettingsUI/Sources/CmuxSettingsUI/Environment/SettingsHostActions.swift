@@ -46,6 +46,8 @@ public final class CustomSidebarTemplateGalleryRequest {
 @MainActor
 public protocol SettingsHostActions: AnyObject, CloudMachinesSettingsActions {
     func computersSettingsActions() -> ComputersSettingsActions
+    /// Fork: what the Remote Macs page can do. The default does nothing.
+    func remoteMacsSettingsActions() -> RemoteMacsSettingsActions
     /// A registry snapshot used to populate the per-agent notification sound
     /// matrix. The host owns discovery so newly registered agents appear
     /// without a second list in the settings package.

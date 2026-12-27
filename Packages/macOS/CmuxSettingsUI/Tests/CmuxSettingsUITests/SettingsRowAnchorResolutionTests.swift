@@ -212,6 +212,9 @@ struct SettingsRowAnchorResolutionTests {
         "setting:mobile:iOSPairingDisplayName",
         "setting:computers:incoming-access",
         "setting:computers:discovery",
+        "setting:remoteMacs:allow-connections", // Fork: DMX-11
+        "setting:remoteMacs:port", // Fork: DMX-11
+        "setting:remoteMacs:pair", // Fork: DMX-11
         "setting:betaFeatures:feed",
         "setting:betaFeatures:customSidebars",
         "setting:betaFeatures:remoteTmux",

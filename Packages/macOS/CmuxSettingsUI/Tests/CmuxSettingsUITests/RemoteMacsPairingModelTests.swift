@@ -1,0 +1,156 @@
+import Foundation
+import Testing
+@testable import CmuxSettingsUI
+
+/// The time limit only bounds a failure. Every wait ends when its test is canceled.
+@MainActor
+@Suite(.timeLimit(.minutes(1))) struct RemoteMacsPairingModelTests {
+    private static let start = Date(timeIntervalSinceReferenceDate: 0)
+    private let code = RemoteMacsPairingCode("K7QX-92MD-4HTP-W3RC")
+    private let clock = ManualClock()
+    private let host = FakePairingHost()
+    private let model: RemoteMacsPairingModel
+
+    init() {
+        let host = host
+        model = RemoteMacsPairingModel(
+            actions: host.actions,
+            copy: { host.copied.append($0) },
+            clock: clock,
+            now: { Self.start }
+        )
+        host.offer = .code(code, expires: Self.start.addingTimeInterval(600))
+    }
+
+    @Test func showsTheCodeAndCountsDown() async throws {
+        #expect(model.phase == .closed)
+        try await openAndShowCode()
+        #expect(model.secondsLeft == 600)
+        #expect(model.timeLeft == "10:00")
+
+        clock.advance(by: .seconds(1))
+        try await wait { model.secondsLeft == 599 }
+        try await clock.waitForSleepers()
+        clock.advance(by: .milliseconds(18_500))
+        try await wait { model.secondsLeft == 581 }
+        #expect(model.timeLeft == "9:41")
+        #expect(model.phase == .code(code))
+        #expect(host.cancels == 0)
+    }
+
+    @Test func closingCancelsAndForgetsTheCode() async throws {
+        try await openAndShowCode()
+        model.close()
+        #expect(model.phase == .closed)
+        try await wait { host.cancels == 1 }
+        #expect(clock.sleeperCount == 0)
+
+        model.copyCode()
+        #expect(host.copied.isEmpty)
+        // A second close, as when a button and the sheet both ask for it. It does nothing.
+        model.close()
+        model.open()
+        try await wait { model.phase == .code(code) }
+        #expect(host.cancels == 1)
+    }
+
+    @Test func expiryCancelsAndHidesTheCode() async throws {
+        try await openAndShowCode()
+        clock.advance(by: .milliseconds(599_999))
+        try await wait { model.secondsLeft == 1 }
+        #expect(model.phase == .code(code))
+        #expect(host.cancels == 0)
+
+        try await clock.waitForSleepers()
+        clock.advance(by: .milliseconds(1))
+        try await wait { host.cancels == 1 }
+        #expect(model.phase == .expired)
+        #expect(model.secondsLeft == 0)
+    }
+
+    @Test func expiredCodeCanBeReplaced() async throws {
+        try await expire()
+        let next = RemoteMacsPairingCode("AAAA-BBBB-CCCC-DDDD")
+        host.offer = .code(next, expires: Self.start.addingTimeInterval(600))
+        model.requestNewCode()
+        try await wait { model.phase == .code(next) }
+        #expect(model.secondsLeft == 600)
+        #expect(host.starts == 2)
+        #expect(host.cancels == 1)
+    }
+
+    @Test func pairedNameHidesTheCode() async throws {
+        try await openAndShowCode()
+        host.pair("MacBook Air")
+        try await wait { model.phase == .paired("MacBook Air") }
+        #expect(model.pairedMessage == "Paired with MacBook Air.")
+        #expect(model.secondsLeft == 0)
+
+        // The countdown has ended too, so it can't replace the name later.
+        try await wait { host.nameStreamsEnded == 1 }
+        #expect(clock.sleeperCount == 0)
+        clock.advance(by: .seconds(600))
+        #expect(model.phase == .paired("MacBook Air"))
+    }
+
+    /// The laptop can use the code in its last moment and be announced just after it.
+    @Test func nameThatArrivesAfterExpiryIsShown() async throws {
+        try await expire()
+        host.pair("MacBook Air")
+        try await wait { model.phase == .paired("MacBook Air") }
+    }
+
+    @Test func refusedStartShowsItsMessage() async throws {
+        host.offer = .unavailable("The list of paired Macs can't be read.")
+        model.open()
+        try await wait { model.phase == .unavailable("The list of paired Macs can't be read.") }
+        model.copyCode()
+        #expect(host.copied.isEmpty)
+    }
+
+    /// The host makes the code only after the sheet is gone, so the cancel has to come later still.
+    @Test func closingBeforeTheCodeArrivesCancelsIt() async throws {
+        host.holdsStart = true
+        model.open()
+        try await wait { host.starts == 1 }
+        model.close()
+        #expect(host.cancels == 0)
+        host.releaseStart()
+        try await wait { host.cancels == 1 }
+        #expect(host.log == ["start", "started", "cancel"])
+        #expect(model.phase == .closed)
+    }
+
+    /// The first sheet's cancel must not end the second sheet's code.
+    @Test func reopeningWaitsForTheLastCancel() async throws {
+        try await openAndShowCode()
+        model.close()
+        model.open()
+        try await wait { model.phase == .code(code) }
+        #expect(host.log == ["start", "started", "cancel", "start", "started"])
+    }
+
+    @Test func copyPassesTheCodeOn() async throws {
+        try await openAndShowCode()
+        model.copyCode()
+        #expect(host.copied == [code])
+    }
+
+    private func openAndShowCode() async throws {
+        model.open()
+        #expect(model.phase == .starting)
+        try await wait { model.phase == .code(code) }
+        try await clock.waitForSleepers()
+    }
+
+    private func expire() async throws {
+        try await openAndShowCode()
+        clock.advance(by: .seconds(600))
+        try await wait { host.cancels == 1 }
+        #expect(model.phase == .expired)
+    }
+
+    private func wait(until condition: () -> Bool) async throws {
+        try await ChangeWaiter().wait(until: condition)
+    }
+}

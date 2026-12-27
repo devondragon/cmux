@@ -47,7 +47,8 @@ public final class SettingsSectionMountModel {
     /// its own, so it never appears here.
     public static let displayOrder: [SettingsSectionID] = [
         .account, .app, .themes, .terminal, .textBox, .sleepyMode, .mobile, .cloudMachines,
-        .computers, .networking, .sidebarAppearance, .customSidebars, .betaFeatures,
+        .computers, .remoteMacs, // Fork: DMX-11
+        .networking, .sidebarAppearance, .customSidebars, .betaFeatures,
         .automation, .computerUse, .browser, .globalHotkey, .keyboardShortcuts,
         .workspaceColors, .settingsJSON, .reset,
     ]

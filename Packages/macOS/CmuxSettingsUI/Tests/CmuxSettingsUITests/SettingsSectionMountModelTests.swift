@@ -13,7 +13,7 @@ struct SettingsSectionMountModelTests {
     @Test func devicesSitsBetweenCloudAndNetworkingInTheDetailStack() throws {
         let order = SettingsSectionMountModel.displayOrder
         let mobile = try #require(order.firstIndex(of: .mobile))
-        #expect(Array(order[(mobile + 1)...].prefix(3)) == [.cloudMachines, .computers, .networking])
+        #expect(Array(order[(mobile + 1)...].prefix(4)) == [.cloudMachines, .computers, .remoteMacs, .networking])
     }
 
     @Test func displayOrderGivesEverySectionASlotExceptTheEmbeddedBrowserImport() {
