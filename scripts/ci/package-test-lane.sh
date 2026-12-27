@@ -126,6 +126,7 @@ select_packages() {
     CmuxComputerUse
     CmuxCore
     CmuxRemoteDaemon
+    CmuxRemoteMac
     CmuxRemoteWorkspace
     CmuxRemoteSession
     CmuxAgentChat

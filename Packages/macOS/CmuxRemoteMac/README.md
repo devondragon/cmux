@@ -16,6 +16,26 @@ certificate, because TLS needs one, and ignores the certificate's name and
 dates. TLS 1.3 is the only version, both sides must present a certificate, and
 sessions can't be resumed.
 
+## How a Mac gets in
+
+`RemoteMacListener` runs on the host and `RemoteMacDialer` on the laptop. The
+listener checks each connection in this order, and a failed check closes it:
+
+1. The addresses of both ends (`RemoteMacAddressRules`), before TLS starts.
+2. Two unfinished handshakes per address and eight in total.
+3. `isAllowed`, for settings and policy.
+4. TLS, which proves the laptop's key but accepts any.
+5. One message (`RemoteMacHello`) of at most 4096 bytes: connect, pair or unpair.
+   TLS and the message together get five seconds.
+
+The host then sends one `RemoteMacAnswer`. Only a "connect" from a key in the
+pairings file is accepted and handed to `serve`. From then on the connection
+belongs to the app. `stop()` closes only the ones that are still in their handshake.
+
+The laptop talks only to the key it stored for a host. While pairing it has none, so
+it sends a proof that is useless to anyone in between, and trusts the host only after
+checking the host's own proof.
+
 ## Tests
 
 ```sh
@@ -37,4 +57,6 @@ let client = LoopbackConnection(
 
 `Tests/CmuxRemoteMacTests/Support/` has these helpers. Every wait has a
 deadline, and running out of time is a different error from a refused
-connection.
+connection. `AdmissionHost` is a whole host with a pairings file, a code and a
+listener on 127.0.0.1. Its clock stands still until a test moves it. No test listens on
+other addresses, because macOS could then ask about the firewall.
