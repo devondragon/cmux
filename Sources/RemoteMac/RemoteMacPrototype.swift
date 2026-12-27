@@ -3,6 +3,7 @@ import AppKit
 import CMUXMobileCore
 import CmuxCloud
 import CmuxMobileTransport
+import CmuxSettings
 import CmuxSurfaceCatalogModel
 import CmuxTerminalSizing
 import Foundation
@@ -37,6 +38,7 @@ final class RemoteMacPrototype: NSObject {
     private let catalog: SurfaceCatalog
     private var listener: RemoteMacPrototypeListener?
     private var provider: DeviceSurfaceProvider?
+    private var policyTask: Task<Void, Never>?
 
     /// Starts the prototype when the launch environment asks for it; otherwise nil.
     static func launch(environment: [String: String], catalog: SurfaceCatalog) -> RemoteMacPrototype? {
@@ -115,6 +117,20 @@ final class RemoteMacPrototype: NSObject {
         self.provider = provider
         catalog.register(provider)
         provider.update(record: record)
+        policyTask = Self.stop(link, whenBannedIn: .default) { Self.isAllowedByPolicy }
+    }
+
+    /// Ends the link when a policy that bans it arrives. It stays down until relaunch.
+    static func stop(
+        _ link: DeviceLink, whenBannedIn center: NotificationCenter, isAllowed: @escaping @MainActor () -> Bool
+    ) -> Task<Void, Never> {
+        let changes = ManagedDevicePolicy.changeSignals(notificationCenter: center)
+        return Task { @MainActor [weak link] in
+            for await _ in changes where !isAllowed() {
+                link?.stop()
+                return
+            }
+        }
     }
 
     // MARK: - Client actions

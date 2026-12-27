@@ -30,20 +30,25 @@ final class RemoteMacPrototypeListener {
     /// a napping host took 2 to 5 seconds to answer each keystroke. This
     /// doesn't stop the Mac from sleeping.
     private var activity: (any NSObjectProtocol)?
-    /// Peers still proving the key. They get no slot in the registry that
-    /// iPhone connections share, and only this many can wait at once.
-    private(set) var pendingHandshakes = 0
-    static let maximumPendingHandshakes = 4
-    static let handshakeTimeoutNanoseconds: UInt64 = 5_000_000_000
+    /// Peers still proving the key, by address. They get no slot in the
+    /// registry that iPhone connections share. Each address can have only a few
+    /// waiting, so one silent device can't keep the other Mac out.
+    private var pendingHandshakesByHost: [String: Int] = [:]
+    var pendingHandshakes: Int { pendingHandshakesByHost.values.reduce(0, +) }
+    static let maximumPendingHandshakes = 8
+    static let maximumPendingHandshakesPerHost = 2
+    private let handshakeTimeoutNanoseconds: UInt64
     private(set) var state: State = .stopped
 
     init(
         configuration: RemoteMacPrototypeConfiguration,
         layouts: DeviceWorkspaceLayoutHost,
+        handshakeTimeoutNanoseconds: UInt64 = 5_000_000_000,
         clock: any Clock<Duration> = ContinuousClock()
     ) {
         self.configuration = configuration
         self.layouts = layouts
+        self.handshakeTimeoutNanoseconds = handshakeTimeoutNanoseconds
         self.clock = clock
     }
 
@@ -126,21 +131,28 @@ final class RemoteMacPrototypeListener {
     }
 
     private func serve(_ connection: NWConnection) {
+        guard case .hostPort(let address, _) = connection.endpoint else {
+            connection.cancel()
+            return
+        }
+        let host = String(describing: address)
         guard pendingHandshakes < Self.maximumPendingHandshakes,
+              pendingHandshakesByHost[host, default: 0] < Self.maximumPendingHandshakesPerHost,
               !MobileRemoteControlPolicy.isDisabled,
               let transport = try? CmxNetworkByteTransport(
                   acceptedConnection: connection,
                   maximumReceiveLength: CmxNetworkByteTransport.defaultMaximumReceiveLength,
-                  connectTimeoutNanoseconds: Self.handshakeTimeoutNanoseconds
+                  connectTimeoutNanoseconds: handshakeTimeoutNanoseconds
               ) else {
             connection.cancel()
             return
         }
         let layouts = layouts
-        pendingHandshakes += 1
+        pendingHandshakesByHost[host, default: 0] += 1
         Task {
             let proved = (try? await transport.connect()) != nil
-            pendingHandshakes -= 1
+            let waiting = pendingHandshakesByHost[host, default: 1] - 1
+            pendingHandshakesByHost[host] = waiting > 0 ? waiting : nil
             guard proved else {
                 await transport.close()
                 return
