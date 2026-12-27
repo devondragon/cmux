@@ -84,6 +84,9 @@ final class MobileTerminalByteTee {
     }
 
     private var statesBySurfaceID: [UUID: SurfaceState] = [:]
+    /// Fork: true while another device's input is written, so this Mac's
+    /// explicit-input path doesn't count it as typed here.
+    private(set) var isPerformingMobileInput = false
     private var laneContinuationsBySurfaceID: [
         UUID: [UUID: AsyncStream<OutputChunk>.Continuation]
     ] = [:]
@@ -189,7 +192,9 @@ final class MobileTerminalByteTee {
         receivedAtMicros: UInt64? = nil,
         operation: () -> TerminalSurface.InputSendResult
     ) -> TerminalSurface.InputSendResult {
+        isPerformingMobileInput = true // Fork
         let result = operation()
+        isPerformingMobileInput = false
         recordAcceptedInput(
             surfaceID: surfaceID,
             sequence: sequence,

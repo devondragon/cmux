@@ -421,6 +421,8 @@ final class MobileHostService {
     private let callbackQueue = DispatchQueue(label: "dev.cmux.mobile.host-listener")
     private let ticketStore = MobileAttachTicketStore()
     private var clientIDsByConnectionID: [UUID: Set<String>] = [:]
+    /// Fork: when each connection first named a client.
+    private var firstClientDatesByConnectionID: [UUID: Date] = [:]
     private var pathMonitor: MobileHostNetworkPathMonitor?
     /// Injected once via `configure(auth:)` at app startup, before the
     /// listener starts accepting connections.
@@ -897,11 +899,18 @@ final class MobileHostService {
         let runtime = pairingRuntime
         if !runtime.isNetworkingAllowed { runtime.prepareForStop() }
         Task { @MainActor in await runtime.applyManagedNetworkingPolicy() }
+        #if DEBUG
+        // Fork: iPhone networking can stay allowed while policy bans incoming Macs.
+        for connection in MobileHostConnectionRegistry.shared.removePairedMacsBannedByPolicy() {
+            Task { await connection.close(reason: "remote control disabled by managed policy") }
+        }
+        #endif
         if runtime.isNetworkingAllowed {
             startNetworkPathMonitorIfNeeded()
         } else {
             stopNetworkPathMonitor()
-            for connection in MobileHostConnectionRegistry.shared.removeAll() {
+            // Fork: a paired Mac doesn't depend on iPhone pairing, which is off by default.
+            for connection in MobileHostConnectionRegistry.shared.removeConnectionsRequiringPairing() {
                 Task { await connection.close(reason: "iOS pairing disabled") }
             }
         }
@@ -952,6 +961,10 @@ final class MobileHostService {
             0
         case .stackBearer:
             MobileHostConnection.defaultFirstFrameTimeoutNanoseconds
+        #if DEBUG
+        case .pairedMac: // Fork
+            MobileHostConnection.defaultFirstFrameTimeoutNanoseconds
+        #endif
         }
         let session = MobileHostConnection(
             id: id,
@@ -985,6 +998,10 @@ final class MobileHostService {
                 if case .irohAdmission = authorization {
                     return await irohAdmissionIsAuthorized()
                 }
+                #if DEBUG
+                // Fork: a policy that arrives mid-session ends a paired Mac's access.
+                if authorization == .pairedMac { return !remoteControlDisabledByPolicy() }
+                #endif
                 return true
             },
             handleRequest: { request in
@@ -1062,6 +1079,10 @@ final class MobileHostService {
             return await stackAuthorization(request)
         case .irohAdmission:
             return nil
+        #if DEBUG
+        case .pairedMac: // Fork: the handshake already proved the key.
+            return nil
+        #endif
         }
     }
 
@@ -1091,6 +1112,10 @@ final class MobileHostService {
                 phonePushAdmission: phonePushStatus.0,
                 phonePushQueuePersistenceStatus: phonePushStatus.1
             )
+        #if DEBUG
+        case .pairedMac: // Fork
+            return MobileHostPublicStatusCache.result(includeIdentity: true, deviceID: hostDeviceID)
+        #endif
         }
     }
 
@@ -1202,9 +1227,19 @@ final class MobileHostService {
         // clears) even though it never sent an explicit clear.
         let clientIDs = clientIDsByConnectionID[id] ?? []
         clientIDsByConnectionID.removeValue(forKey: id)
+        firstClientDatesByConnectionID.removeValue(forKey: id)
+        // Fork: a device keeps its client ID when it reconnects, and the old
+        // connection can close later. Keep what it reported since it came back.
+        let reconnected = clientIDs.reduce(into: [String: Date]()) { dates, clientID in
+            dates[clientID] = clientIDsByConnectionID
+                .filter { $0.value.contains(clientID) }
+                .compactMap { firstClientDatesByConnectionID[$0.key] }
+                .min()
+        }
         if !clientIDs.isEmpty {
             TerminalController.shared.clearMobileViewportReports(
                 clientIDs: clientIDs,
+                keepingReportsSince: reconnected,
                 reason: "mobile.connection.closed"
             )
         }
@@ -1230,6 +1265,9 @@ final class MobileHostService {
         var clientIDs = clientIDsByConnectionID[connectionID] ?? []
         clientIDs.insert(clientID)
         clientIDsByConnectionID[connectionID] = clientIDs
+        if firstClientDatesByConnectionID[connectionID] == nil { // Fork
+            firstClientDatesByConnectionID[connectionID] = Date()
+        }
     }
 
     private nonisolated static func clientID(from params: [String: Any]) -> String? {
@@ -1427,6 +1465,7 @@ final class MobileHostService {
 extension MobileHostService {
     func debugResetMobileLifecycleStateForTesting() {
         clientIDsByConnectionID.removeAll()
+        firstClientDatesByConnectionID.removeAll()
         MobileHostRequestActivity.resetForTesting()
         MobileHostEventSubscriptionTracker.resetForTesting()
     }
