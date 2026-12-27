@@ -17,6 +17,9 @@ public actor PairingOffers {
         let hasExpired: @Sendable () -> Bool
     }
 
+    /// How long a code works unless the host is made with another lifetime: 10 minutes.
+    public static let defaultLifetime: Duration = .seconds(600)
+
     private let lifetime: Duration
     private let clock: any Clock<Duration>
     /// Checked when no code is active, so that every refusal does the same work.
@@ -25,9 +28,9 @@ public actor PairingOffers {
 
     /// Makes a host that shows no code yet.
     ///
-    /// - Parameter lifetime: How long each code works. The default is 10 minutes.
+    /// - Parameter lifetime: How long each code works. The default is ``defaultLifetime``.
     /// - Parameter clock: Measures the lifetime. The default keeps counting while the Mac sleeps.
-    public init(lifetime: Duration = .seconds(600), clock: any Clock<Duration> = ContinuousClock()) {
+    public init(lifetime: Duration = PairingOffers.defaultLifetime, clock: any Clock<Duration> = ContinuousClock()) {
         self.init(lifetime: lifetime, clock: clock, decoy: PairingCode())
     }
 

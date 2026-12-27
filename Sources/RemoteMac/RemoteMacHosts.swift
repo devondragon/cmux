@@ -12,7 +12,7 @@ import Observation
 /// reconnects by itself until it is told that trying again can't help, or the user disconnects it.
 @MainActor
 @Observable
-final class RemoteMacHosts: PairedMacPaneOwner {
+final class RemoteMacHosts: PairedMacPaneOwner, RemoteMacHostList {
     /// A paired host as the user sees it.
     struct Entry: Identifiable, Equatable {
         let host: PairedHost
@@ -474,7 +474,7 @@ final class RemoteMacHosts: PairedMacPaneOwner {
     // MARK: The list
 
     /// Reads the pairings again. While the file can't be read, the list stays as it was.
-    private func readHosts() async {
+    func readHosts() async {
         do {
             hosts = try await store.pairings().hosts
             if pairingsAreUnreadable { pairingsAreUnreadable = false }

@@ -12,6 +12,7 @@ enum SettingsNavigationTarget: String, CaseIterable, Identifiable {
     /// Devices (My Devices). The raw value predates the rename and stays
     /// because persisted navigation targets and `cmux settings open` send it.
     case computers
+    case remoteMacs // Fork
     case networking
     case sidebarAppearance
     case customSidebars
@@ -32,6 +33,8 @@ enum SettingsNavigationTarget: String, CaseIterable, Identifiable {
         switch self {
         case .computers:
             return String(localized: "settings.section.devices", defaultValue: "Devices")
+        case .remoteMacs: // Fork
+            return String(localized: "settings.section.remoteMacs", defaultValue: "Remote Macs")
         case .account:
             return String(localized: "settings.section.account", defaultValue: "Account")
         case .app:
@@ -81,6 +84,8 @@ enum SettingsNavigationTarget: String, CaseIterable, Identifiable {
         switch self {
         case .computers:
             return "desktopcomputer"
+        case .remoteMacs: // Fork
+            return "laptopcomputer.and.arrow.down"
         case .account:
             return "person.crop.circle"
         case .app:
@@ -130,6 +135,8 @@ enum SettingsNavigationTarget: String, CaseIterable, Identifiable {
         switch self {
         case .computers:
             return String(localized: "settings.devices.keywords", defaultValue: "devices my devices computers macs mac discovery discover discoverable incoming access tailscale pairing remote workspaces")
+        case .remoteMacs: // Fork
+            return "\(title) pair pairing code laptop host port"
         case .account:
             return "\(title) sign in team sync"
         case .app:

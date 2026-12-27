@@ -1,6 +1,7 @@
 import CmuxCloud
 import CmuxRemoteMac
 import CmuxSettings
+import CmuxSettingsUI
 import Foundation
 
 /// Fork: pairing with another Mac.
@@ -29,6 +30,18 @@ extension AppDelegate {
     func startRemoteMacController() {
         guard !SessionRestorePolicy.isRunningUnderAutomatedTests() else { return }
         Task { await remoteMacController.start() }
+    }
+
+    /// What the Remote Macs settings page shows and does.
+    func remoteMacsSettingsActions() -> RemoteMacsSettingsActions {
+        let addresses = RemoteMacLocalAddresses()
+        return RemoteMacSettingsSource(
+            host: remoteMacController.host,
+            hosts: remoteMacController.hosts,
+            hostName: { addresses.hostName() },
+            tailscaleAddress: { addresses.tailscaleAddress() },
+            showConnectWindow: {}
+        ).actions
     }
 
     func makeRemoteMacController() -> RemoteMacController {

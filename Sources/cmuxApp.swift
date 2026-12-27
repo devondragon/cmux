@@ -194,6 +194,7 @@ struct cmuxApp: App {
             computerUseRuntimeService: computerUseRuntimeService,
             browserDataImportCoordinator: browserDataImportCoordinator,
             computersActions: devices.settingsActions,
+            remoteMacsActions: { AppDelegate.shared?.remoteMacsSettingsActions() ?? RemoteMacsSettingsActions() }, // Fork
             runComputerUseOnboardingAction: { startingPoint in
                 AppDelegate.shared?.computerUseUXCoordinator.presentOnboardingFromSettings(
                     startingAt: startingPoint

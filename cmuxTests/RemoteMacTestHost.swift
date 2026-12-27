@@ -12,7 +12,8 @@ import Testing
 @testable import cmux
 #endif
 
-/// A host with its own file, settings, keychain and connections. It listens on 127.0.0.1 only.
+/// A host with its own file, settings, keychain and connections. It listens on 127.0.0.1 only,
+/// unless a test gives it another address.
 @MainActor
 final class RemoteMacTestHost {
     nonisolated static let profile = RemoteMacProfile(name: "Studio", instanceTag: "tag-1")
@@ -41,6 +42,7 @@ final class RemoteMacTestHost {
         registry: MobileHostConnectionRegistry = MobileHostConnectionRegistry(),
         profile: RemoteMacProfile = RemoteMacTestHost.profile,
         showsKeychainPrompt: Bool = false,
+        address: NWEndpoint.Host = .ipv4(.loopback),
         handleLayout: @escaping @Sendable (MobileHostRPCRequest) async -> MobileHostRPCResult? = { _ in nil }
     ) {
         let key = P256.Signing.PrivateKey()
@@ -73,7 +75,7 @@ final class RemoteMacTestHost {
                     rules: RemoteMacAddressRules(allowsLoopback: true), clock: ContinuousClock(),
                     isAllowed: isAllowed,
                     redeem: { await offers.redeem($0, host: $1, laptop: $2) },
-                    address: .ipv4(.loopback), endpoints: RemoteMacListener.endpoints,
+                    address: address, endpoints: RemoteMacListener.endpoints,
                     serve: { await serve(RemoteMacRecordingTransport($0, requests: requests), $1) }
                 )
             }

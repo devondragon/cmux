@@ -43,6 +43,18 @@ final class RemoteMacHost {
     private(set) var pairingsAreUnreadable = false
     /// The Macs with an open connection.
     var connected: Set<RemoteMacID> { Set(connectionCounts.keys) }
+    /// Whether a policy forbids connections to this Mac, as last announced.
+    private(set) var isBannedByPolicy = false
+    /// The setting. Unlike ``preferences``, this can be observed.
+    var allowsConnections: Bool {
+        access(keyPath: \.allowsConnections)
+        return preferences.allowsConnections
+    }
+    /// The port to listen on. Unlike ``preferences``, this can be observed.
+    var port: UInt16 {
+        access(keyPath: \.port)
+        return preferences.port
+    }
 
     let preferences: RemoteMacPreferences
 
@@ -61,7 +73,6 @@ final class RemoteMacHost {
     private let logger = Logger(subsystem: "com.devondragon.dmux", category: "remote-mac")
 
     @ObservationIgnored private var isStarted = false
-    @ObservationIgnored private var wasBanned = false
     @ObservationIgnored private var watches: [Task<Void, Never>] = []
     /// Made once the key is known, and then kept.
     @ObservationIgnored private var listener: RemoteMacListener?
@@ -70,6 +81,7 @@ final class RemoteMacHost {
     /// The last change to the listener. The next one waits for it, so they can't overtake each other.
     @ObservationIgnored private var listenerChange: Task<Void, Never>?
     @ObservationIgnored private var endActivity: (@MainActor () -> Void)?
+    @ObservationIgnored private var pairedSubscribers: [UUID: AsyncStream<PairedLaptop>.Continuation] = [:]
 
     /// Makes a host that does nothing until ``start()``.
     ///
@@ -113,7 +125,7 @@ final class RemoteMacHost {
         isStarted = true
         // Subscribed before the first look, so no change is missed.
         let policyChanges = ManagedDevicePolicy.changeSignals(notificationCenter: notificationCenter)
-        wasBanned = isBanned()
+        isBannedByPolicy = isBanned()
         watches = [
             Task { [weak self] in
                 for await _ in policyChanges { await self?.policyMayHaveChanged() }
@@ -138,14 +150,14 @@ final class RemoteMacHost {
     ///
     /// Turning it on can wait for as long as macOS shows a keychain prompt.
     func setAllowsConnections(_ on: Bool) async {
-        preferences.allowsConnections = on
+        withMutation(keyPath: \.allowsConnections) { preferences.allowsConnections = on }
         if on { await readPairings() }
         await update()
     }
 
     /// Changes the port. Open connections stay.
     func setPort(_ port: UInt16) async {
-        preferences.port = port
+        withMutation(keyPath: \.port) { preferences.port = port }
         await update()
     }
 
@@ -156,8 +168,8 @@ final class RemoteMacHost {
     private func policyMayHaveChanged() async {
         let banned = isBanned()
         // Other policies are announced too, and must not cause another keychain prompt.
-        guard banned || wasBanned else { return }
-        wasBanned = banned
+        guard banned || isBannedByPolicy else { return }
+        isBannedByPolicy = banned
         await update()
     }
 
@@ -200,6 +212,7 @@ final class RemoteMacHost {
         // Subscribed before it listens, so no removal is missed.
         let states = await new.states()
         let removed = await new.removed()
+        let paired = await new.paired()
         guard listener == nil else { return }
         listener = new
         keyError = nil
@@ -210,6 +223,9 @@ final class RemoteMacHost {
         Task { [weak self] in
             // The pairing is gone, even when that couldn't be saved.
             for await id in removed { self?.disconnect(id) }
+        }
+        Task { [weak self] in
+            for await laptop in paired { self?.announce(laptop) }
         }
     }
 
@@ -262,6 +278,23 @@ final class RemoteMacHost {
     /// Ends the current pairing code.
     func cancelPairing() async {
         await offers.cancel()
+    }
+
+    /// Watches for Macs that pair.
+    ///
+    /// - Returns: Each Mac that pairs from now on. It doesn't end while this host exists.
+    func paired() -> AsyncStream<PairedLaptop> {
+        let id = UUID()
+        let (stream, continuation) = AsyncStream<PairedLaptop>.makeStream()
+        pairedSubscribers[id] = continuation
+        continuation.onTermination = { [weak self] _ in
+            Task { @MainActor [weak self] in self?.pairedSubscribers[id] = nil }
+        }
+        return stream
+    }
+
+    private func announce(_ laptop: PairedLaptop) {
+        for subscriber in pairedSubscribers.values { subscriber.yield(laptop) }
     }
 
     /// Ends a Mac's access, and closes its connections.

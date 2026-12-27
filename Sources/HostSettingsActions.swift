@@ -16,6 +16,8 @@ nonisolated private let hostSettingsLogger = Logger(subsystem: "com.cmuxterm.app
 @MainActor
 final class HostSettingsActions: SettingsHostActions {
     let computersActions: ComputersSettingsActions
+    /// Fork: asked when the page opens, because the app delegate owns what is behind it.
+    let remoteMacsActions: @MainActor () -> RemoteMacsSettingsActions
     var cloudActivationCoordinator: CloudActivationCoordinator?
     private let configFileURL: URL
     private let browserDataImportCoordinator: BrowserDataImportCoordinator
@@ -76,11 +78,13 @@ final class HostSettingsActions: SettingsHostActions {
             alert.runModal()
         },
         computersActions: ComputersSettingsActions? = nil,
+        remoteMacsActions: @escaping @MainActor () -> RemoteMacsSettingsActions = { RemoteMacsSettingsActions() }, // Fork
         cloudActivationCoordinator: CloudActivationCoordinator? = nil,
         runComputerUseOnboardingAction:
             @escaping @MainActor (ComputerUseOnboardingWindowController.StartingPoint) -> Void
     ) {
         self.computersActions = computersActions ?? ComputersSettingsActions()
+        self.remoteMacsActions = remoteMacsActions // Fork
         self.cloudActivationCoordinator = cloudActivationCoordinator
         self.configFileURL = configFileURL
         self.automationConfigStore = automationConfigStore
