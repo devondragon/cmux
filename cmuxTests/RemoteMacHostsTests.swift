@@ -1045,8 +1045,8 @@ extension MobileHostAuthorizationTests {
             let panel = try #require(restored.focusedPanelId)
             #expect((laptop.catalog.projection(forPanel: panel)?.resource == terminal) == (pane == .known))
             #expect((laptop.catalog.pendingRestoredProjections.projection(forPanel: panel) != nil) == (pane == .pending))
-            provider.publish()
 
+            // Restoring the pane is enough. Nothing else happens on this link.
             let status = try #require(restored.terminalPanel(for: panel)?.deviceAttachment)
             var reason: String?
             if case let .blocked(failure) = link.phase { reason = failure.message }

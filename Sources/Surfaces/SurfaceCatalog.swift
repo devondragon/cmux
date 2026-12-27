@@ -1355,6 +1355,8 @@ final class SurfaceCatalog {
                 recordCloudProjection(cloudPlacementCoordinator.restoredProjection(record, workspaceID: workspaceID))
             } else {
                 pendingRestoredProjections.stage(record, workspaceID: workspaceID)
+                // Fork: another Mac's provider tells the pane why it waits.
+                if record.resource.machine.isDevice { wokenMachines.insert(record.resource.machine) }
             }
         }
         reconcileCloudWorkspaceBinding(localWorkspaceID: workspaceID)
