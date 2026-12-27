@@ -1,4 +1,5 @@
 import AppKit
+import CmuxFoundation
 import SwiftUI
 import Testing
 
@@ -20,6 +21,8 @@ final class HostedPage {
     }
 
     var isSheetOpen: Bool { window.attachedSheet != nil }
+    /// Whether the app's own screenshots and recordings leave this window out.
+    var isProtectedFromCapture: Bool { WindowCaptureProtection().covers(window) }
 
     func close() {
         if let sheet = window.attachedSheet { window.endSheet(sheet) }

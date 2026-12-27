@@ -158,7 +158,7 @@ extension TerminalController {
             switch failure {
             case .unsupportedSystem:
                 return "unsupported"
-            case .windowGone:
+            case .windowGone, .windowIsProtected:
                 return "not_found"
             case .timedOut:
                 return "timeout"

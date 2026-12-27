@@ -23,6 +23,17 @@ import Testing
         #expect(host.cancels == 1)
     }
 
+    /// An agent could otherwise read the code from a screenshot of the settings.
+    @Test func settingsCanNotBeCapturedWhileTheSheetIsOpen() async throws {
+        defer { page.close() }
+        #expect(!page.isProtectedFromCapture)
+        try await openSheet()
+        #expect(page.isProtectedFromCapture)
+        host.snapshot.isAllowed = false
+        try await page.waitForSheetToClose()
+        #expect(!page.isProtectedFromCapture)
+    }
+
     @Test func losingTheListenerEndsTheCodeInTheOpenSheet() async throws {
         defer { page.close() }
         try await openSheet()

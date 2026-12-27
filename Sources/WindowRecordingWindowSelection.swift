@@ -1,4 +1,5 @@
 import AppKit
+import CmuxFoundation
 import CoreGraphics
 
 /// Picks the cmux window a recording films, and validates its identifier.
@@ -15,7 +16,8 @@ enum WindowRecordingWindowSelection {
             window.isVisible &&
                 !window.isMiniaturized &&
                 window.contentView != nil &&
-                !window.frame.isEmpty
+                !window.frame.isEmpty &&
+                !WindowCaptureProtection().covers(window) // Fork
         }
     }
 

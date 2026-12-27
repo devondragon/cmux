@@ -1,3 +1,4 @@
+import CmuxFoundation
 import SwiftUI
 
 /// Fork: asks for a host's address and the code that it shows.
@@ -55,6 +56,8 @@ struct RemoteMacPairingForm: View {
         }
         .padding(20)
         .frame(width: 440)
+        // Agents can capture windows over the socket, and the code is in a field here.
+        .modifier(WindowCaptureProtection())
         .onAppear { focus = .address }
         // The code is gone after a failed attempt, so that is where to go on.
         .onChange(of: draft.isPairing) { _, isPairing in

@@ -6,6 +6,7 @@ import ScreenCaptureKit
 enum WindowRecordingSessionError: Error, LocalizedError {
     case unsupportedSystem
     case windowGone
+    case windowIsProtected // Fork
     case captureTimedOut
     case captureFailed(String)
     case composeFailed
@@ -18,6 +19,8 @@ enum WindowRecordingSessionError: Error, LocalizedError {
             "recording a cmux window needs macOS 14.4 or later"
         case .windowGone:
             "the window is no longer available"
+        case .windowIsProtected:
+            "the window shows a pairing code or a field for one, so it can't be captured"
         case .captureTimedOut:
             "window capture timed out"
         case let .captureFailed(detail):
@@ -40,12 +43,19 @@ extension WindowRecordingSessionError {
             self = .unsupportedSystem
         case .windowGone:
             self = .windowGone
+        case .windowIsProtected:
+            self = .windowIsProtected
         case .timedOut:
             self = .captureTimedOut
         case let .captureFailed(detail):
             self = .captureFailed(detail)
         }
     }
+}
+
+/// Fork: `window.screenshot` reports these too, and says the same.
+extension OwnWindowFrameCapture.Failure: LocalizedError {
+    var errorDescription: String? { WindowRecordingSessionError(self).errorDescription }
 }
 
 /// What `window.record.start`, `.status` and `.stop` report back.
@@ -443,7 +453,7 @@ actor WindowRecordingSession {
     private func sample() async throws -> Sample {
         guard let filter else { throw WindowRecordingSessionError.windowGone }
         return try await translatingCaptureFailure {
-            try await OwnWindowFrameCapture.sample(filter: filter)
+            try await capture.sample(filter: filter)
         }
     }
 

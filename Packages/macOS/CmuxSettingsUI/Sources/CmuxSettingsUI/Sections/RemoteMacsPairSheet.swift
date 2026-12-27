@@ -25,6 +25,8 @@ struct RemoteMacsPairSheet: View {
         .padding(20)
         .frame(width: 440)
         .fixedSize(horizontal: false, vertical: true)
+        // Agents can capture windows over the socket.
+        .modifier(WindowCaptureProtection())
         .onAppear {
             model.open()
             // It can come between the click and the sheet.
