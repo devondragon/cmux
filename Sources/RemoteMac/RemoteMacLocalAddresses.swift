@@ -24,7 +24,8 @@ struct RemoteMacLocalAddresses: Equatable, Sendable {
         }?.address
     }
 
-    /// Asks the system. This contacts nobody, but can take a moment, so keep it off the main actor.
+    /// Asks the system, for everything but the Tailscale name. This contacts nobody, but can take a
+    /// moment, so keep it off the main actor.
     static func current() -> RemoteMacLocalAddresses {
         RemoteMacLocalAddresses(
             localHostName: SCDynamicStoreCopyLocalHostName(nil) as String?, interfaces: RemoteMacInterfaceAddress.all()

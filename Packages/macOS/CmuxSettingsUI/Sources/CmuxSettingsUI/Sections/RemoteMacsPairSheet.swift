@@ -4,8 +4,8 @@ import SwiftUI
 /// Shows a pairing code to type on the other Mac.
 struct RemoteMacsPairSheet: View {
     let model: RemoteMacsPairingModel
-    /// Where the other Mac reaches this one.
-    let address: String
+    /// Where the other Mac reaches this one, best first.
+    let addresses: [RemoteMacsAddress]
     /// Why no Mac can connect, or nil.
     let blockingMessage: String?
 
@@ -62,7 +62,7 @@ struct RemoteMacsPairSheet: View {
         VStack(alignment: .leading, spacing: 8) {
             Text(String(
                 localized: "settings.remoteMacs.pair.instructions",
-                defaultValue: "On the other Mac, choose File > Connect to Remote dmux Host… and enter this address and code.",
+                defaultValue: "On the other Mac, choose File > Connect to Remote dmux Host… and enter an address and the code shown below.",
                 bundle: .module
             ))
             Text(String(
@@ -78,10 +78,8 @@ struct RemoteMacsPairSheet: View {
     private func codeCard(_ code: RemoteMacsPairingCode) -> some View {
         SettingsCard {
             VStack(alignment: .leading, spacing: 8) {
-                Text(address)
-                    .cmuxFont(size: 13)
-                    .textSelection(.enabled)
-                    .fixedSize(horizontal: false, vertical: true)
+                RemoteMacsAddressList(addresses: addresses)
+                    .padding(.bottom, 4)
                     .accessibilityIdentifier("RemoteMacsPairAddress")
                 HStack(spacing: 12) {
                     // Not selectable. Copying a selection would leave out the concealed marker.

@@ -16972,55 +16972,55 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "On the other Mac, choose File > Connect to Remote dmux Host… and enter this address and code."
+            "value": "On the other Mac, choose File > Connect to Remote dmux Host… and enter an address and the code shown below."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wählen Sie auf dem anderen Mac „Ablage“ > „Mit dmux-Remote-Host verbinden …“ und geben Sie diese Adresse und diesen Code ein."
+            "value": "Wählen Sie auf dem anderen Mac „Ablage“ > „Mit dmux-Remote-Host verbinden …“ und geben Sie eine Adresse und den Code ein, die unten angezeigt werden."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sur l’autre Mac, choisissez Fichier > Se connecter à un hôte dmux distant… et saisissez cette adresse et ce code."
+            "value": "Sur l’autre Mac, choisissez Fichier > Se connecter à un hôte dmux distant… et saisissez une adresse et le code affichés ci-dessous."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "En el otro Mac, elige Archivo > Conectar a un host dmux remoto… e introduce esta dirección y este código."
+            "value": "En el otro Mac, elige Archivo > Conectar a un host dmux remoto… e introduce una dirección y el código que se muestran abajo."
           }
         },
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "على جهاز Mac الآخر، اختر ملف > الاتصال بمضيف dmux بعيد… وأدخل هذا العنوان وهذا الرمز."
+            "value": "على جهاز Mac الآخر، اختر ملف > الاتصال بمضيف dmux بعيد… وأدخل عنوانًا مما يظهر أدناه مع الرمز."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "もう一方の Mac で「ファイル」>「リモート dmux ホストに接続…」を選択し、このアドレスとコードを入力してください。"
+            "value": "もう一方の Mac で「ファイル」>「リモート dmux ホストに接続…」を選択し、下に表示されているアドレス 1 つとコードを入力してください。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "다른 Mac에서 파일 > 원격 dmux 호스트에 연결…을 선택하고 이 주소와 코드를 입력하세요."
+            "value": "다른 Mac에서 파일 > 원격 dmux 호스트에 연결…을 선택하고 아래에 표시된 주소 하나와 코드를 입력하세요."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "在另一台 Mac 上，选择“文件”>“连接到远程 dmux 主机…”，然后输入此地址和配对码。"
+            "value": "在另一台 Mac 上，选择“文件”>“连接到远程 dmux 主机…”，然后输入下方显示的一个地址和配对码。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "在另一部 Mac 上，選擇「檔案」>「連線到遠端 dmux 主機…」，然後輸入此位址和配對碼。"
+            "value": "在另一部 Mac 上，選擇「檔案」>「連線到遠端 dmux 主機…」，然後輸入下方顯示的一個位址和配對碼。"
           }
         }
       }
@@ -18500,61 +18500,179 @@
         }
       }
     },
-    "settings.remoteMacs.address.either": {
+    "settings.remoteMacs.address.recommended": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@ or %2$@"
+            "value": "Tailscale (recommended)"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@ oder %2$@"
+            "value": "Tailscale (empfohlen)"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@ ou %2$@"
+            "value": "Tailscale (recommandé)"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@ o %2$@"
+            "value": "Tailscale (recomendado)"
           }
         },
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@ أو %2$@"
+            "value": "Tailscale (موصى به)"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@ または %2$@"
+            "value": "Tailscale（推奨）"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@ 또는 %2$@"
+            "value": "Tailscale(권장)"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@ 或 %2$@"
+            "value": "Tailscale（推荐）"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@ 或 %2$@"
+            "value": "Tailscale（建議）"
+          }
+        }
+      }
+    },
+    "settings.remoteMacs.address.sameNetwork": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Same network only"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur im selben Netzwerk"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Même réseau uniquement"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Solo en la misma red"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "على الشبكة نفسها فقط"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同じネットワークのみ"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "같은 네트워크에서만"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仅限同一网络"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "僅限同一網路"
+          }
+        }
+      }
+    },
+    "settings.remoteMacs.address.tailscale": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tailscale"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tailscale"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tailscale"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tailscale"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tailscale"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tailscale"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tailscale"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tailscale"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tailscale"
           }
         }
       }

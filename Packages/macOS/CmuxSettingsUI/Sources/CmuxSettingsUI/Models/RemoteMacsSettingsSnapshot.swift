@@ -209,15 +209,42 @@ public struct RemoteMacsSettingsSnapshot: Equatable, Sendable {
         )
     }
 
-    /// The addresses to type on the other Mac. Each works on its own. The default port is left out.
+    /// The addresses to type on the other Mac, best first. Each works on its own.
+    ///
+    /// A Tailscale address works from any network, so it comes before the `.local` name.
     var addresses: [RemoteMacsAddress] {
-        [hostName, tailscaleAddress ?? ""].filter { !$0.isEmpty }.map { host in
-            guard port != Self.defaultPort else { return RemoteMacsAddress(text: host, note: nil) }
-            // An IPv6 address needs brackets to carry a port.
-            return RemoteMacsAddress(text: host.contains(":") ? "[\(host)]:\(port)" : "\(host):\(port)", note: nil)
+        var addresses: [RemoteMacsAddress] = []
+        if let tailscaleAddress {
+            if let tailscaleName {
+                addresses.append(RemoteMacsAddress(text: withPort(tailscaleName), note: recommendedNote))
+            }
+            addresses.append(RemoteMacsAddress(
+                text: withPort(tailscaleAddress), note: tailscaleName == nil ? recommendedNote : tailscaleNote
+            ))
         }
+        if !hostName.isEmpty {
+            // On its own there is nothing to choose.
+            addresses.append(RemoteMacsAddress(text: withPort(hostName), note: addresses.isEmpty ? nil : sameNetworkNote))
+        }
+        return addresses
     }
 
-    /// ``addresses`` in one line.
-    var addressText: String { addresses.map(\.text).joined(separator: " or ") }
+    /// Adds the port to a host, unless it is the default one.
+    private func withPort(_ host: String) -> String {
+        guard port != Self.defaultPort else { return host }
+        // An IPv6 address needs brackets to carry a port.
+        return host.contains(":") ? "[\(host)]:\(port)" : "\(host):\(port)"
+    }
+
+    private var recommendedNote: String {
+        String(localized: "settings.remoteMacs.address.recommended", defaultValue: "Tailscale (recommended)", bundle: .module)
+    }
+
+    private var tailscaleNote: String {
+        String(localized: "settings.remoteMacs.address.tailscale", defaultValue: "Tailscale", bundle: .module)
+    }
+
+    private var sameNetworkNote: String {
+        String(localized: "settings.remoteMacs.address.sameNetwork", defaultValue: "Same network only", bundle: .module)
+    }
 }

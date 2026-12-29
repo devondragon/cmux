@@ -107,7 +107,9 @@ Remote Macs
 
   Allow connections from my other Macs            [ on ]
   Paired Macs can use your terminals, so they can run any command on this Mac.
-  Address: studio.local  or  100.101.102.103
+  Address                    studio             Tailscale (recommended)
+                             100.101.102.103    Tailscale
+                             studio.local       Same network only
 
   Macs that can connect to this one
     Devon's MacBook Air    connected now             [Remove...]
@@ -121,16 +123,21 @@ Remote Macs
 
 ```
   On the other Mac, choose File > Connect to Remote dmux Host...
-  and enter this address and code.
+  and enter an address and the code shown below.
 
   You and any agents on that Mac will be able to run commands on this one.
 
-      studio.local
+      studio             Tailscale (recommended)
+      100.101.102.103    Tailscale
+      studio.local       Same network only
       K7QX-92MD-4HTP-W3RC        [Copy]      9:41 left
 
                                                 [Cancel]
 ```
 
+- The Tailscale name comes from this Mac's name server, which is asked for the
+  name of this Mac's own Tailscale address. dmux shows the short name if
+  looking it up gives that address, or else the full name if that one does.
 - The code works once. It stops working after 10 minutes, when the sheet is
   closed, when the setting is turned off, or when dmux quits. It exists only
   in memory.

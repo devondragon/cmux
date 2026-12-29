@@ -58,7 +58,7 @@ struct RemoteMacsSection: View {
             if !isOn { showsPairSheet = false }
         }
         .sheet(isPresented: $showsPairSheet) {
-            RemoteMacsPairSheet(model: pairing, address: snapshot.addressText, blockingMessage: snapshot.blockingMessage)
+            RemoteMacsPairSheet(model: pairing, addresses: snapshot.addresses, blockingMessage: snapshot.blockingMessage)
         }
     }
 
@@ -102,12 +102,12 @@ struct RemoteMacsSection: View {
     private var addressRow: some View {
         SettingsCardRow(
             configurationReview: .settingsOnly,
-            String(localized: "settings.remoteMacs.address", defaultValue: "Address", bundle: .module)
+            String(localized: "settings.remoteMacs.address", defaultValue: "Address", bundle: .module),
+            // VoiceOver reads from top to bottom, and the title has to come before the addresses.
+            verticalAlignment: .firstTextBaseline
         ) {
-            Text(snapshot.addressText)
-                .cmuxFont(size: 13)
+            RemoteMacsAddressList(addresses: snapshot.addresses)
                 .foregroundStyle(.secondary)
-                .textSelection(.enabled)
                 .accessibilityIdentifier("SettingsRemoteMacsAddress")
         }
     }

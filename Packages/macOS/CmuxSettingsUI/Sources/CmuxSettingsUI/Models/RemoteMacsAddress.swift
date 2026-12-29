@@ -8,5 +8,5 @@ struct RemoteMacsAddress: Identifiable, Equatable {
     var id: String { text }
 
     /// The address and its note, for VoiceOver.
-    var spoken: String { text }
+    var spoken: String { [text, note].compactMap { $0 }.joined(separator: ", ") }
 }

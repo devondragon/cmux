@@ -75,6 +75,7 @@ struct RemoteMacSettingsSource {
             managedMessage: host.isBannedByPolicy ? managedMessage : nil,
             hostName: addresses.current.hostName,
             tailscaleAddress: addresses.current.tailscaleAddress,
+            tailscaleName: addresses.current.tailscaleName,
             port: Int(host.port),
             pairingsAreUnreadable: host.pairingsAreUnreadable || hosts.pairingsAreUnreadable,
             laptops: host.laptops.map {
