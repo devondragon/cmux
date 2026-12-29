@@ -324,6 +324,26 @@ extension MobileHostAuthorizationTests {
         #expect(registry.connection(id: phone) != nil)
     }
 
+    /// The iPhone pairing window and Settings > Mobile show this number, and take it for iPhones.
+    @MainActor
+    @Test func aPairedMacDoesNotCountAsAPhone() {
+        let service = MobileHostService(runtime: PairingRuntime(isNetworkingAllowed: true))
+        let registry = MobileHostConnectionRegistry.shared
+        let paired = UUID(), phone = UUID()
+        defer { registry.remove(id: paired); registry.remove(id: phone) }
+        let (phones, all) = (service.statusSnapshot().activeConnectionCount, registry.count)
+
+        #expect(registry.insert(
+            Self.idleConnection(id: paired), id: paired, authorization: .pairedMac(Self.newMacID()), limit: all + 1
+        ))
+        #expect(service.statusSnapshot().activeConnectionCount == phones)
+        // It takes a place all the same.
+        #expect(!registry.insert(Self.idleConnection(id: phone), id: phone, authorization: .stackBearer, limit: all + 1))
+
+        #expect(registry.insert(Self.idleConnection(id: phone), id: phone, authorization: .stackBearer, limit: all + 2))
+        #expect(service.statusSnapshot().activeConnectionCount == phones + 1)
+    }
+
     #if DEBUG
     /// A Mac redials with the same client ID before the host notices that the
     /// old connection died.
