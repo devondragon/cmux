@@ -422,15 +422,12 @@ final class RemoteMacHosts: PairedMacPaneOwner, RemoteMacHostList {
         catalog.pendingRestoredProjections.machineIDs.filter { $0.pairedHostID != nil }
     }
 
-    /// Opens one of a host's workspaces as a new workspace here.
+    /// Opens one of a host's workspaces as a new workspace here, unless it is open already.
+    ///
+    /// - Parameter focus: Whether to select it, also when it was open.
     func open(workspaceID: String, on id: RemoteMacID, focus: Bool) async throws {
-        guard let provider = links[id]?.provider, provider.link.isConnected else { throw DeviceLinkError.notConnected }
-        guard let workspace = provider.info.remoteWorkspaces?.first(where: { $0.id == workspaceID }) else {
-            throw Failure.workspaceNotFound
-        }
-        _ = try await TerminalController.openExistingRemoteWorkspace(
-            workspace, machine: provider.machine, provider: provider, catalog: catalog, focus: focus
-        )
+        let (host, provider) = try connectedHost(id)
+        _ = try await follower.show(workspaceID: workspaceID, on: host, provider: provider, select: focus)
     }
 
     /// Opens one of a host's groups as a group here, in the window where a single workspace would open.
