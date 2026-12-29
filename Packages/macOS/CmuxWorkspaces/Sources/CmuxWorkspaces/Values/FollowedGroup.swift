@@ -17,7 +17,10 @@ public struct FollowedGroup: Codable, Hashable, Sendable {
     public var order: [String]
     /// The workspaces that were opened here since, and that the host has not closed.
     public var opened: Set<String>
-    /// The workspaces that the user closed here or moved out of the group here.
+    /// The workspaces that must not open here by themselves.
+    ///
+    /// The user closed them here or moved them out of the group here, or they
+    /// were already open elsewhere on this Mac when the host had them in the group.
     public var dismissed: Set<String>
 
     /// Creates a record.

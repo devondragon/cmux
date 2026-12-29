@@ -15,8 +15,9 @@ public struct FollowedGroupView: Equatable, Sendable {
     /// group since. When the host moves a workspace from one followed group to
     /// another and the receiving group is planned first, this keeps it from
     /// counting as put elsewhere by the user. Once the other group let go, the
-    /// workspace is in ``joinable``. An ID that is also in ``elsewhere`` counts
-    /// as being here only.
+    /// workspace is in ``joinable`` if both groups are in the same window. In
+    /// another window it is in ``elsewhere`` before and after that. An ID that
+    /// is also in ``elsewhere`` counts as being there only.
     public let releasing: Set<String>
 
     /// Creates a view.
