@@ -15,7 +15,11 @@ public struct FollowedGroup: Codable, Hashable, Sendable {
     public var header: String?
     /// The host's workspaces of the group in the last order that it sent.
     public var order: [String]
-    /// The workspaces that were opened here since, and that the host has not closed.
+    /// The host's workspaces that were in the group here when it was last
+    /// brought in line with the host.
+    ///
+    /// One that is not in the group any more was closed or moved out by the
+    /// user. Whoever takes it out for the host has to strike it from here.
     public var opened: Set<String>
     /// The workspaces that must not open here by themselves.
     ///

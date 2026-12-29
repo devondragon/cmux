@@ -8,7 +8,7 @@ struct RemoteMacConnectionMemory {
     /// The list that each of the host's groups was brought in line with last. There is nothing to do for the
     /// group until the host sends another one.
     var settledLists: [String: HostGroupList] = [:]
-    /// How far the list went when something of a group should have left or closed, and the host didn't confirm
-    /// it with a whole list. It isn't asked again before it sends something new.
+    /// How far the list went when the host was asked to confirm that something of a group left or closed, as
+    /// long as it hasn't confirmed it. It isn't asked again before the list goes further.
     var unconfirmedPositions: [String: DeviceLink.ListPosition] = [:]
 }

@@ -112,14 +112,16 @@ extension RemoteMacGroupFollower {
     /// Asks the host for its list, and takes it over if nothing newer came in the meantime. If something did,
     /// or comes later, another pass asks again.
     private func fetchWholeList(_ work: inout Work) async -> Bool {
-        let link = work.provider.link
+        let link = work.provider.link, groupID = work.record.groupID
+        // Noted before the wait. A change that overtakes the answer moves the list on, and has to be asked for.
+        // A refusal doesn't move it, and an answer that never fits moves it only once.
+        memories[work.host, default: RemoteMacConnectionMemory()].unconfirmedPositions[groupID] = link.listPosition
         work.fetched = await link.fetchNow()
         guard isCurrent(link) else { return false }
         refresh(&work)
-        if work.fetched != nil, work.isWhole { return true }
-        memories[work.host, default: RemoteMacConnectionMemory()]
-            .unconfirmedPositions[work.record.groupID] = link.listPosition
-        return false
+        guard work.fetched != nil, work.isWhole else { return false }
+        memories[work.host]?.unconfirmedPositions[groupID] = nil
+        return true
     }
 
     // MARK: Leaving and closing

@@ -109,8 +109,9 @@ public struct FollowedGroupPlan: Equatable, Sendable {
         }
         for id in record.opened.subtracting(members) {
             record.opened.remove(id)
-            // If the host has closed it too, its view may have closed by itself.
-            if listed.contains(id), !releasing.contains(id) { record.dismissed.insert(id) }
+            // The user closed it or moved it out. That counts even if the host has closed it since, because
+            // it can come back there under the same ID.
+            if !releasing.contains(id) { record.dismissed.insert(id) }
         }
         let removed = Set(leaves + closes)
         order = members.filter { !removed.contains($0) }

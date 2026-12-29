@@ -41,7 +41,10 @@ struct RemoteMacPaneCloser {
             .map { ($0.panelID, workspace.id, $0.remoteWorkspaceID) }
     }
 
-    private func close(_ panes: [Pane], hostClosedThem: Bool) {
+    private func close(_ all: [Pane], hostClosedThem: Bool) {
+        // One that is in the catalog can still be reserved too. The second time, it could look like the last pane.
+        var seen: Set<UUID> = []
+        let panes = all.filter { seen.insert($0.panelID).inserted }
         // The ones in a Dock first. What is in the Dock then is not the host's.
         let byPlace = Dictionary(grouping: panes) { DockSplitStore.liveStore(containingPanel: $0.panelID) != nil }
         for pane in byPlace[true] ?? [] {
@@ -53,6 +56,7 @@ struct RemoteMacPaneCloser {
                 SurfacePaneFactory.closeExited(panelID: pane.panelID, in: pane.workspaceID)
                 continue
             }
+            guard workspace.panels[pane.panelID] != nil else { continue }
             let isLast = workspace.panels.count <= 1, staysForDock = isLast && hasDockTabs(thatCloseWith: workspace)
             if isLast, !staysForDock, hostClosedThem, workspace.owningTabManager?
                 .closeWorkspaceNonInteractively(workspace, recordHistory: false, allowPinned: true) == true { continue }
