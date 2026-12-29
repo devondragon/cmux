@@ -159,7 +159,6 @@ final class RemoteMacHosts: PairedMacPaneOwner, RemoteMacHostList {
         guard let code = PairingCode(typed: typedCode) else { throw RemoteMacConnectionError.codeNotAccepted }
         // Which host answers isn't known before the code is used, so any removal has to end first.
         guard canPair else { throw Failure.removalInProgress }
-        let earlierRemovals = startedRemovals.count
         // The host saves the pairing first, so find out before that whether this Mac can.
         await readHosts()
         if pairingsAreUnreadable { throw PairedMacStoreError.unreadable }
@@ -169,6 +168,8 @@ final class RemoteMacHosts: PairedMacPaneOwner, RemoteMacHostList {
         let ownName = await name()
         try Task.checkCancellation()
         guard canPair else { throw Failure.removalInProgress }
+        // A removal that is over by now can't end the new pairing. Only the ones from here on count.
+        let earlierRemovals = startedRemovals.count
         // Before the dial, because the host can save the pairing before this Mac hears that the dial is done.
         unsettledPairings += 1
         let attempt: RemoteMacPairingAttempt
