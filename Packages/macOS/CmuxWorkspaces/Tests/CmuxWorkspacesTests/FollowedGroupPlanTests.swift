@@ -403,8 +403,12 @@ struct FollowedGroupPlanTests {
         #expect(plan(list(["a", "b"]), hasSeenGroup: false).closes == ["c"])
         #expect(plan(list([]), hasSeenGroup: false).closes == ["a", "b", "c"])
         #expect(plan(list([], loose: ["b"], group: nil), hasSeenGroup: false).closes == ["a", "c"])
-        let closedHere = record(opened: ["a", "c"], dismissed: ["b"])
-        #expect(plan(closedHere, list([], loose: ["b"], group: nil), members: ["a", "c"], hasSeenGroup: false)
-            .closes == ["a", "c"])
+    }
+
+    /// `d` was closed here, or never had a terminal, so it never was open here.
+    @Test func aWorkspaceThatOnlyTheRecordKnowsCountsAsSeen() {
+        let list = list([], loose: ["d"], group: nil)
+        #expect(plan(record(dismissed: ["d"]), list, hasSeenGroup: false).closes == ["a", "b", "c"])
+        #expect(plan(record(order: ["a", "b", "c", "d"]), list, hasSeenGroup: false).closes == ["a", "b", "c"])
     }
 }

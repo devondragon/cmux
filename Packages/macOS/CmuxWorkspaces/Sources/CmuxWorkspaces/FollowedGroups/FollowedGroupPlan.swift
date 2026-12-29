@@ -1,17 +1,178 @@
 /// What has to change in a followed group so that it matches the host again.
+///
+/// The plan is worked out from three things: what the group last got from the
+/// host, what the host lists now, and what is open here. Making a plan changes
+/// nothing. All IDs are the ones that the host uses.
+///
+/// ```swift
+/// let plan = FollowedGroupPlan(record: record, list: list, view: view, hasSeenGroup: true)
+/// if plan.removesAnything {
+///     // Fetch the list again and make a new plan before removing anything.
+/// }
+/// ```
 public struct FollowedGroupPlan: Equatable, Sendable {
+    /// The record to store once the plan was carried out.
+    ///
+    /// Workspaces in ``opens`` and ``joins`` are not in its `opened` yet. They
+    /// belong there once they are in the group.
     public var record: FollowedGroup
+    /// The new name, or `nil` to leave the name as it is.
     public var name: String?
+    /// The new icon, or `nil` to leave the icon as it is. `.some(nil)` stands
+    /// for the default icon.
     public var icon: String??
+    /// The new header workspace, or `nil` to leave the header as it is.
+    ///
+    /// It is a member already or one of ``joins``. A header in ``opens`` comes
+    /// with the next plan after it was opened.
     public var header: String?
-    public var opens: [String] = []
-    public var joins: [String] = []
-    public var leaves: [String] = []
-    public var closes: [String] = []
-    public var order: [String] = []
-    public var removesAnything: Bool { false }
+    /// The workspaces to open in the group, in the host's order.
+    public var opens: [String]
+    /// The workspaces that are open in no group and move into this one, in the
+    /// host's order.
+    public var joins: [String]
+    /// The members that leave the group and stay open.
+    public var leaves: [String]
+    /// The members to close, because the host closed them.
+    public var closes: [String]
+    /// The order that all of the host's workspaces in the group should have afterwards.
+    public var order: [String]
 
+    /// Whether a workspace leaves the group or closes.
+    public var removesAnything: Bool { !leaves.isEmpty || !closes.isEmpty }
+
+    /// Works out what has to change.
+    ///
+    /// Nothing changes, not even the record, until a list on this connection had
+    /// the group or a workspace that the record knows. A host that came back
+    /// without its session sends a list with neither.
+    ///
+    /// - Parameters:
+    ///   - record: What the group last got from the host.
+    ///   - list: What the host lists now.
+    ///   - view: What is open here now.
+    ///   - hasSeenGroup: Whether an earlier list on this connection had the
+    ///     group or a workspace that the record knows. This list may be the
+    ///     first one.
     public init(record: FollowedGroup, list: HostGroupList, view: FollowedGroupView, hasSeenGroup: Bool) {
         self.record = record
+        opens = []
+        joins = []
+        leaves = []
+        closes = []
+        order = view.members
+
+        let listed = Set(list.workspaces.map(\.id))
+        let known = record.opened.union(record.dismissed).union(record.order)
+        guard hasSeenGroup || list.group != nil || !known.isDisjoint(with: listed) else { return }
+
+        // Without the group, a workspace that names it changes nothing.
+        let hostMembers = list.group == nil ? [] : Self.firstOfEach(list.workspaces, groupID: record.groupID)
+        settleMembers(view.members, hostMembers: Set(hostMembers.map(\.id)), listed: listed, groupIsListed: list.group != nil)
+        // The last order stays in the record while the group is missing. The next
+        // list with the group is compared with it.
+        guard let group = list.group else { return }
+
+        addWorkspaces(from: hostMembers, view: view)
+        takeDetails(of: group, members: view.members, hostMembers: hostMembers.map(\.id))
+        arrange(hostOrder: hostMembers.map(\.id))
+    }
+
+    /// Sorts out the workspaces that are in the local group or were opened in it.
+    private mutating func settleMembers(
+        _ members: [String], hostMembers: Set<String>, listed: Set<String>, groupIsListed: Bool
+    ) {
+        for id in members {
+            // A workspace that was closed here and is a member again was brought back.
+            let isFollowed = record.opened.contains(id) || record.dismissed.contains(id)
+            if hostMembers.contains(id) {
+                record.opened.insert(id)
+                record.dismissed.remove(id)
+            } else if !listed.contains(id), isFollowed {
+                closes.append(id)
+                record.opened.remove(id)
+                record.dismissed.remove(id)
+            } else if groupIsListed, record.opened.contains(id) {
+                leaves.append(id)
+                record.opened.remove(id)
+                record.dismissed.remove(id)
+            }
+            // Anything else was put into the group here, and is the user's own.
+        }
+        for id in record.opened.subtracting(members) {
+            record.opened.remove(id)
+            // If the host has closed it too, its view may have closed by itself.
+            if listed.contains(id) { record.dismissed.insert(id) }
+        }
+        let removed = Set(leaves + closes)
+        order = members.filter { !removed.contains($0) }
+    }
+
+    /// Finds the host's workspaces that are missing from the local group.
+    private mutating func addWorkspaces(from hostMembers: [HostGroupList.Workspace], view: FollowedGroupView) {
+        let unavailable = record.dismissed.union(view.members).union(view.elsewhere)
+        for workspace in hostMembers where !unavailable.contains(workspace.id) {
+            if view.joinable.contains(workspace.id) {
+                joins.append(workspace.id)
+            } else if workspace.hasTerminals {
+                opens.append(workspace.id)
+            }
+        }
+    }
+
+    /// Takes over the name, icon and header if the host changed them.
+    private mutating func takeDetails(of group: HostGroupList.Group, members: [String], hostMembers: [String]) {
+        if group.name != record.name {
+            name = group.name
+            record.name = group.name
+        }
+        if group.icon != record.icon {
+            icon = .some(group.icon)
+            record.icon = group.icon
+        }
+        if let newHeader = group.header, newHeader != record.header, hostMembers.contains(newHeader),
+           members.contains(newHeader) || joins.contains(newHeader) {
+            header = newHeader
+            record.header = newHeader
+        }
+    }
+
+    /// Works out the order, with the new workspaces in it.
+    ///
+    /// The local order can differ from the host's, because the user changed it
+    /// or because of pinned workspaces. So it gives way only when the host's
+    /// order differs from the host's last one.
+    private mutating func arrange(hostOrder: [String]) {
+        let kept = Set(order).intersection(hostOrder)
+        let compared = kept.intersection(record.order)
+        if hostOrder.filter(compared.contains) != record.order.filter(compared.contains) {
+            // Workspaces that the user added keep their places.
+            var next = hostOrder.filter(kept.contains).makeIterator()
+            order = order.map { kept.contains($0) ? next.next() ?? $0 : $0 }
+        }
+        record.order = hostOrder
+
+        var placed = kept
+        let added = Set(opens + joins)
+        for (index, id) in hostOrder.enumerated() where added.contains(id) {
+            if let previous = hostOrder[..<index].last(where: placed.contains),
+               let place = order.firstIndex(of: previous) {
+                order.insert(id, at: place + 1)
+            } else if let next = hostOrder[(index + 1)...].first(where: placed.contains),
+                      let place = order.firstIndex(of: next) {
+                order.insert(id, at: place)
+            } else {
+                order.append(id)
+            }
+            placed.insert(id)
+        }
+    }
+
+    /// The workspaces that name this group. An ID that is listed twice counts once.
+    private static func firstOfEach(
+        _ workspaces: [HostGroupList.Workspace], groupID: String
+    ) -> [HostGroupList.Workspace] {
+        var seen: Set<String> = []
+        return workspaces.filter { $0.groupID == groupID && seen.insert($0.id).inserted }
     }
 }
