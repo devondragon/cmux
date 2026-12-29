@@ -185,4 +185,8 @@ import Testing
             _ = try await SystemResolver().addresses(for: "")
         }
     }
+
+    @Test func resolverFindsTheNameOfAnAddress() async {
+        #expect(await SystemResolver().name(for: .loopback) == "localhost")
+    }
 }
