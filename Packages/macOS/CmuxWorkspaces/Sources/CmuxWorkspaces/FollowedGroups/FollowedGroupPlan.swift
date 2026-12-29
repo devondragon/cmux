@@ -11,7 +11,11 @@
 /// }
 /// ```
 public struct FollowedGroupPlan: Equatable, Sendable {
-    /// The record to store once the plan was carried out.
+    /// The record to store, but only after the plan was carried out.
+    ///
+    /// Workspaces in ``leaves`` and ``closes`` are already out of its `opened`.
+    /// If it were stored before they left or closed, the next plan would take
+    /// them for workspaces that the user put into the group, and keep them.
     ///
     /// Workspaces in ``opens`` and ``joins`` are not in its `opened` yet. They
     /// belong there once they are in the group.
@@ -60,27 +64,33 @@ public struct FollowedGroupPlan: Equatable, Sendable {
         joins = []
         leaves = []
         closes = []
-        order = view.members
+        let members = Self.firstOfEach(view.members) { $0 }
+        order = members
 
         let listed = Set(list.workspaces.map(\.id))
         let known = record.opened.union(record.dismissed).union(record.order)
         guard hasSeenGroup || list.group != nil || !known.isDisjoint(with: listed) else { return }
 
         // Without the group, a workspace that names it changes nothing.
-        let hostMembers = list.group == nil ? [] : Self.firstOfEach(list.workspaces, groupID: record.groupID)
-        settleMembers(view.members, hostMembers: Set(hostMembers.map(\.id)), listed: listed, groupIsListed: list.group != nil)
+        let hostMembers = list.group == nil
+            ? [] : Self.firstOfEach(list.workspaces.filter { $0.groupID == record.groupID }, by: \.id)
+        settleMembers(
+            members, hostMembers: Set(hostMembers.map(\.id)), listed: listed,
+            releasing: view.releasing, groupIsListed: list.group != nil
+        )
         // The last order stays in the record while the group is missing. The next
         // list with the group is compared with it.
         guard let group = list.group else { return }
 
         addWorkspaces(from: hostMembers, view: view)
-        takeDetails(of: group, members: view.members, hostMembers: hostMembers.map(\.id))
+        takeDetails(of: group, members: members, hostMembers: hostMembers.map(\.id))
         arrange(hostOrder: hostMembers.map(\.id))
     }
 
     /// Sorts out the workspaces that are in the local group or were opened in it.
     private mutating func settleMembers(
-        _ members: [String], hostMembers: Set<String>, listed: Set<String>, groupIsListed: Bool
+        _ members: [String], hostMembers: Set<String>, listed: Set<String>,
+        releasing: Set<String>, groupIsListed: Bool
     ) {
         for id in members {
             // A workspace that was closed here and is a member again was brought back.
@@ -102,7 +112,7 @@ public struct FollowedGroupPlan: Equatable, Sendable {
         for id in record.opened.subtracting(members) {
             record.opened.remove(id)
             // If the host has closed it too, its view may have closed by itself.
-            if listed.contains(id) { record.dismissed.insert(id) }
+            if listed.contains(id), !releasing.contains(id) { record.dismissed.insert(id) }
         }
         let removed = Set(leaves + closes)
         order = members.filter { !removed.contains($0) }
@@ -110,9 +120,13 @@ public struct FollowedGroupPlan: Equatable, Sendable {
 
     /// Finds the host's workspaces that are missing from the local group.
     private mutating func addWorkspaces(from hostMembers: [HostGroupList.Workspace], view: FollowedGroupView) {
-        let unavailable = record.dismissed.union(view.members).union(view.elsewhere)
-        for workspace in hostMembers where !unavailable.contains(workspace.id) {
-            if view.joinable.contains(workspace.id) {
+        let settled = record.dismissed.union(view.members).union(view.releasing)
+        for workspace in hostMembers where !settled.contains(workspace.id) {
+            if view.elsewhere.contains(workspace.id) {
+                // The user has it in another place. Without this it would open
+                // here by itself after the user closed it there.
+                record.dismissed.insert(workspace.id)
+            } else if view.joinable.contains(workspace.id) {
                 joins.append(workspace.id)
             } else if workspace.hasTerminals {
                 opens.append(workspace.id)
@@ -168,11 +182,9 @@ public struct FollowedGroupPlan: Equatable, Sendable {
         }
     }
 
-    /// The workspaces that name this group. An ID that is listed twice counts once.
-    private static func firstOfEach(
-        _ workspaces: [HostGroupList.Workspace], groupID: String
-    ) -> [HostGroupList.Workspace] {
+    /// The items without the ones whose ID came before.
+    private static func firstOfEach<Item>(_ items: [Item], by id: (Item) -> String) -> [Item] {
         var seen: Set<String> = []
-        return workspaces.filter { $0.groupID == groupID && seen.insert($0.id).inserted }
+        return items.filter { seen.insert(id($0)).inserted }
     }
 }
