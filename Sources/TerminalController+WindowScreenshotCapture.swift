@@ -1,4 +1,5 @@
 import AppKit
+import CmuxFoundation // Fork
 import Foundation
 import ScreenCaptureKit
 import WebKit
@@ -52,6 +53,8 @@ extension TerminalController {
         guard let captureTarget else {
             return "ERROR: No window available"
         }
+        // Fork: a pairing code stays out of this capture too.
+        if let refusal = screenshotRefusal(captureTarget) { return refusal }
 
         // Prefer the system compositor when policy permits it, and avoid the
         // heavier main-actor fallback on the normal path. Independent backend
@@ -77,6 +80,9 @@ extension TerminalController {
             pngData = captured.pngData
         }
 
+        // Fork: the code may have come up during the capture.
+        if let refusal = screenshotRefusal(captureTarget) { return refusal }
+
         do {
             try pngData.write(to: outputPath)
         } catch {
@@ -85,6 +91,13 @@ extension TerminalController {
 
         // Return OK with screenshot ID and path for easy reference
         return "OK \(screenshotId) \(outputPath.path)"
+    }
+
+    /// Fork: the error for a window that shows a pairing code or hosts a sheet that does, or nil.
+    private nonisolated func screenshotRefusal(_ windowID: CGWindowID) -> String? {
+        let failure = v2MainSync { OwnWindowFrameCapture(windowID: windowID).refusal(windowID) }
+        guard failure == .windowIsProtected else { return nil }
+        return "ERROR: \(OwnWindowFrameCapture.Failure.windowIsProtected.localizedDescription)"
     }
 
     private nonisolated func captureScreenCaptureKitWindowPNGData(
