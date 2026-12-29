@@ -580,7 +580,7 @@ extension MobileHostAuthorizationTests.RemoteMacGroupTests {
         let group = try await follow(opened, in: window)
         var docs = try view(of: opened.members[1], on: opened.host)
         let mirrored = try #require(docs.focusedPanelId)
-        var local: UUID?
+        var local: UUID
         if isInDock {
             let dock = docs.requiredDockSplitForTesting
             let pane = try #require(dock.bonsplitController.allPaneIds.first)
@@ -601,15 +601,15 @@ extension MobileHostAuthorizationTests.RemoteMacGroupTests {
             docs = try #require(window.manager.tabs.first { $0.groupId == group && $0.customTitle == "docs" })
             // The tabs came back under new IDs.
             let waiting = Set(laptop.catalog.pendingRestoredProjections.projections.map(\.panelID))
-            local = isInDock ? docs.requiredDockSplitForTesting.panels.keys.first : docs.panels.keys.first { !waiting.contains($0) }
+            let panels = isInDock ? Array(docs.requiredDockSplitForTesting.panels.keys) : Array(docs.panels.keys)
+            local = try #require(panels.first { !waiting.contains($0) })
             #expect(docs.panels.count == (isInDock ? 1 : 2))
             await laptop.wait { laptop.entry(opened.id)?.phase == .connected }
             await catchUp(opened)
         }
-        let kept = try #require(local)
         #expect(Workspace.liveWorkspace(id: docs.id) === docs)
         #expect(docs.panels[mirrored] == nil)
-        #expect((isInDock ? docs.requiredDockSplitForTesting.panels[kept] : docs.panels[kept]) != nil)
+        #expect((isInDock ? docs.requiredDockSplitForTesting.panels[local] : docs.panels[local]) != nil)
         #expect(docs.panels.count == 1)
         #expect(titles(in: group, of: window).count == 3)
         #expect(!window.manager.hostViews(of: laptop.machine(opened.host), in: laptop.catalog).contains { $0.workspace === docs })
