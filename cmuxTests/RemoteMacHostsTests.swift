@@ -721,6 +721,77 @@ extension MobileHostAuthorizationTests {
             await tearDown(host)
         }
 
+        /// The dial of the first attempt ends just as the user cancels it. Its host may have saved the pairing
+        /// by then, and undoing that would end the pairing of a second attempt.
+        @Test func aSecondAttemptWaitsForACanceledOneThatHasDialed() async throws {
+            let host = PairedHost(
+                id: MobileHostAuthorizationTests.newMacID(), profile: RemoteMacProfile(name: "Studio", instanceTag: "tag"),
+                address: RemoteMacAddress(host: "studio.local", port: 5000), pairedAt: Date()
+            )
+            let dialer = RemoteMacTestDialer(host: host, answersAtOnce: true, canUnpair: true)
+            let laptop = RemoteMacTestLaptop(dialer: dialer)
+            await laptop.hosts.start()
+            await dialer.dialGate.hold()
+            let first = Task { try await laptop.hosts.pair(address: "studio.local:5000", code: PairingCode().display) }
+            await dialer.dialGate.waitUntilReached()
+            first.cancel()
+            // Only the first dial is held up.
+            await dialer.letLaterDialsThrough()
+
+            await #expect(throws: RemoteMacHosts.Failure.removalInProgress) {
+                try await laptop.hosts.pair(address: "studio.local:5000", code: PairingCode().display)
+            }
+            await dialer.dialGate.release()
+            await #expect(throws: CancellationError.self) { try await first.value }
+            await dialer.waitForUnpairing()
+            await dialer.answerUnpairing()
+            await laptop.wait { laptop.hosts.unsettledPairings == 0 }
+            #expect(await dialer.unpaired == [host.id])
+            #expect(try await laptop.store.pairings().hosts.isEmpty)
+
+            let next = try await laptop.hosts.pair(address: "studio.local:5000", code: PairingCode().display)
+            #expect(try await laptop.store.pairings().hosts.map(\.id) == [next.id])
+            #expect(laptop.hosts.unsettledPairings == 0)
+            laptop.tearDown()
+            await tearDown()
+        }
+
+        /// The first attempt waits for as long as the prompt is open, and hasn't reached a host.
+        @Test func anAttemptCanceledDuringAKeychainPromptDoesNotBlockTheNext() async throws {
+            let host = PairedHost(
+                id: MobileHostAuthorizationTests.newMacID(), profile: RemoteMacProfile(name: "Studio", instanceTag: "tag"),
+                address: RemoteMacAddress(host: "studio.local", port: 5000), pairedAt: Date()
+            )
+            let dialer = RemoteMacTestDialer(host: host, answersAtOnce: true, canUnpair: true)
+            let laptop = RemoteMacTestLaptop(showsKeychainPrompt: true, dialer: dialer)
+            await laptop.hosts.start()
+            let first = Task { try await laptop.hosts.pair(address: "studio.local:5000", code: PairingCode().display) }
+            for await _ in laptop.keychain.asked { break }
+            first.cancel()
+            let second = Task { try await laptop.hosts.pair(address: "studio.local:5000", code: PairingCode().display) }
+            for _ in 0..<20 { _ = try await laptop.store.pairings() }
+            laptop.keychain.answerPrompt()
+            #expect(try await second.value.id == host.id)
+            await #expect(throws: CancellationError.self) { try await first.value }
+            #expect(await dialer.unpaired.isEmpty)
+            #expect(laptop.hosts.unsettledPairings == 0)
+            laptop.tearDown()
+            await tearDown()
+        }
+
+        /// A dial that fails leaves nothing to settle.
+        @Test func aFailedDialDoesNotBlockTheNextAttempt() async throws {
+            let host = makeHost()
+            await start(host)
+            await #expect(throws: RemoteMacConnectionError.unreachable) {
+                try await laptop.hosts.pair(address: "studio.local:1", code: PairingCode().display)
+            }
+            #expect(laptop.hosts.unsettledPairings == 0)
+            let code = try await host.host.startPairing().display
+            _ = try await laptop.hosts.pair(address: "studio.local:\(host.preferences.port)", code: code)
+            await tearDown(host)
+        }
+
         /// The connection ends after the message was sent, so the host may have saved this Mac.
         @Test(arguments: [true, false], [true, false])
         func aLostAnswerIsUndone(isCanceled: Bool, canUnpair: Bool) async throws {

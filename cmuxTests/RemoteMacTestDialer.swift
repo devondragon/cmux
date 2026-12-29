@@ -11,6 +11,10 @@ import CmuxRemoteMac
 actor RemoteMacTestDialer: RemoteMacDialing {
     private let host: PairedHost
     private let answersPairing: Bool
+    private let answersAtOnce: Bool
+    /// Between proving the host's key and telling the caller. From here on the host may save the pairing.
+    let dialGate = RemoteMacTestGate()
+    private var holdsDials = true
     private let canUnpair: Bool
     /// The hosts that were asked to forget this Mac.
     private(set) var unpaired: [RemoteMacID] = []
@@ -18,9 +22,10 @@ actor RemoteMacTestDialer: RemoteMacDialing {
     private var unpairing: CheckedContinuation<Void, Never>?
     private var observers: [CheckedContinuation<Void, Never>] = []
 
-    init(host: PairedHost, answersPairing: Bool = true, canUnpair: Bool) {
+    init(host: PairedHost, answersPairing: Bool = true, answersAtOnce: Bool = false, canUnpair: Bool) {
         self.host = host
         self.answersPairing = answersPairing
+        self.answersAtOnce = answersAtOnce
         self.canUnpair = canUnpair
     }
 
@@ -31,13 +36,20 @@ actor RemoteMacTestDialer: RemoteMacDialing {
     func startPairing(
         at address: RemoteMacAddress, code: PairingCode, name: String
     ) async throws -> RemoteMacPairingAttempt {
-        RemoteMacPairingAttempt(host: host.id, answer: Task { await answer() })
+        try Task.checkCancellation()
+        if holdsDials { await dialGate.pass() }
+        return RemoteMacPairingAttempt(host: host.id, answer: Task { await answer() })
     }
 
+    /// Leaves only the dials at the gate that are there already.
+    func letLaterDialsThrough() { holdsDials = false }
+
     private func answer() async -> RemoteMacPairingAttempt.Answer {
-        await withCheckedContinuation {
-            pairing = $0
-            notify()
+        if !answersAtOnce {
+            await withCheckedContinuation {
+                pairing = $0
+                notify()
+            }
         }
         return answersPairing ? .paired(host) : .unknown
     }
