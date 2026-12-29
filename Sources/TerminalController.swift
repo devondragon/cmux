@@ -15885,7 +15885,7 @@ class TerminalController {
         }
         return v2WorkspaceAction(params: sanitizedParams)
     }
-    private func mobileHostResult(_ result: V2CallResult) -> MobileHostRPCResult {
+    func mobileHostResult(_ result: V2CallResult) -> MobileHostRPCResult {
         switch result {
         case let .ok(payload):
             return .ok(payload)

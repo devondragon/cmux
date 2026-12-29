@@ -147,7 +147,9 @@ owns these risks, which remain even when every protection above works:
 
 - Whoever controls a paired laptop, or gets its private key from a copy of its
   keychain, controls the host user's account until the pairing is removed. The
-  request list does not limit what is typed into a terminal.
+  request list does not limit what is typed into a terminal. A paired Mac can
+  also choose the group of a workspace that it makes on the host, which gives it
+  nothing that it can't do in a terminal.
 - Agents and scripts that can use the laptop's automation socket can open host
   terminals and type into mirrored ones while the laptop is connected.
 - A host can send hostile terminal output to the laptop, as an SSH server can.
