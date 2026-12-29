@@ -5515,7 +5515,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     func ensureMobileWorkspaceListObserver(for tabManager: TabManager) {
         let id = ObjectIdentifier(tabManager)
         let configStore = mainWindowContext(for: tabManager)?.cmuxConfigStore
-        if let observer = mobileWorkspaceListObservers[id] {
+        // Fork: one that is left from an earlier manager at the same address watches nothing.
+        if let observer = mobileWorkspaceListObservers[id], observer.watches(tabManager) {
             observer.updateConfigStore(configStore)
         } else {
             mobileWorkspaceListObservers[id] = MobileWorkspaceListObserver(
