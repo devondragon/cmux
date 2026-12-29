@@ -6,6 +6,9 @@ import SwiftUI
 final class RemoteMacConnectWindowController: ReleasingWindowController {
     private let hosts: any RemoteMacHostList
     private(set) var model: RemoteMacConnectModel?
+    /// The model of a closed window that was still opening a workspace or a group. The next window takes it
+    /// over, shows how far it is or what failed, and doesn't let anything else open meanwhile.
+    private var busyModel: RemoteMacConnectModel?
 
     init(hosts: any RemoteMacHostList) {
         self.hosts = hosts
@@ -23,7 +26,8 @@ final class RemoteMacConnectWindowController: ReleasingWindowController {
     }
 
     override func makeWindow() -> NSWindow {
-        let model = RemoteMacConnectModel(hosts: hosts)
+        let model = busyModel ?? RemoteMacConnectModel(hosts: hosts)
+        busyModel = nil
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 760, height: 340),
             styleMask: [.titled, .closable, .resizable],
@@ -47,7 +51,8 @@ final class RemoteMacConnectWindowController: ReleasingWindowController {
 
     override func managedWindowWillClose(_ window: NSWindow) {
         // Without this, an attempt to pair would go on with the code.
-        model?.endPairing()
+        model?.windowWillClose()
+        if let model, model.isOpening { busyModel = model }
         model = nil
         hosts.notices.endShowing()
     }

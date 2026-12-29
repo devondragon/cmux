@@ -19,10 +19,15 @@ extension RemoteMacHosts {
                     localized: "remoteMac.error.invalidAddress",
                     defaultValue: "Enter a host name or an IP address, such as studio.local."
                 )
-            case .workspaceNotFound, .groupNotFound:
+            case .workspaceNotFound:
                 String(
                     localized: "remoteMac.error.workspaceNotFound",
                     defaultValue: "This workspace is no longer open on the other Mac."
+                )
+            case .groupNotFound:
+                String(
+                    localized: "remoteMac.error.groupNotFound",
+                    defaultValue: "This group is no longer open on the other Mac."
                 )
             case .removalInProgress:
                 String(

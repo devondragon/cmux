@@ -759,6 +759,27 @@ extension MobileHostAuthorizationTests {
             await tearDown()
         }
 
+        /// VoiceOver finds the button, or in its place how far it is.
+        @Test func aHeadingIsReadAloud() async {
+            // SwiftUI makes no elements before an assistive client asks for them, and there is none in a test.
+            let client = NSAccessibility.Attribute(rawValue: "AXEnhancedUserInterface")
+            let hadClient = (NSApp.accessibilityAttributeValue(client) as? NSNumber)?.boolValue ?? false
+            NSApp.accessibilitySetValue(true, forAttribute: client)
+            defer { NSApp.accessibilitySetValue(hadClient, forAttribute: client) }
+            func texts(progress: String?) async -> [String] {
+                let content = NSHostingView(rootView: RemoteMacConnectGroupView(
+                    name: "Website", workspaceCount: "3 workspaces", canOpen: progress == nil, progress: progress, onOpen: {}
+                ))
+                window.contentView = content
+                content.layoutSubtreeIfNeeded()
+                _ = await eventually { accessibleTexts(in: content).count == 3 }
+                return accessibleTexts(in: content)
+            }
+            #expect(await texts(progress: nil) == ["Website", "3 workspaces", "Open the group Website"])
+            #expect(await texts(progress: "2 of 5") == ["Website", "3 workspaces", "Opening the group Website: 2 of 5"])
+            await tearDown()
+        }
+
         @Test func openingTheWindowConnectsToNothing() async throws {
             let list = RemoteMacTestHostList([entry("Studio"), entry("Mini")])
             let controller = RemoteMacConnectWindowController(hosts: list)
@@ -817,6 +838,18 @@ extension MobileHostAuthorizationTests {
                 if let found = item.submenu.flatMap({ self.item(titled: title, in: $0) }) { return found }
             }
             return nil
+        }
+
+        /// The label and the value of each element that isn't only a container.
+        private func accessibleTexts(in element: NSObject) -> [String] {
+            func read(_ attribute: NSAccessibility.Attribute, _ getter: String) -> Any? {
+                CloudTreeHeaderActionsTests.accessibilityAttribute(attribute, getter: getter, of: element)
+            }
+            let children = NSAccessibility.unignoredChildren(from: read(.children, "accessibilityChildren") as? [Any] ?? [])
+                .compactMap { $0 as? NSObject }
+            guard children.isEmpty else { return children.flatMap(accessibleTexts) }
+            let texts = [read(.description, "accessibilityLabel"), read(.value, "accessibilityValue")]
+            return [texts.compactMap { $0 as? String }.filter { !$0.isEmpty }.joined(separator: ": ")]
         }
 
         private func table(in view: NSView) -> NSTableView? {

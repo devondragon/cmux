@@ -10,10 +10,15 @@ struct RemoteMacConnectView: View {
     let hasLoaded: Bool
     let pairingsProblem: String?
     let notices: [RemoteMacNotice]
+    /// Whether a workspace or a group is being opened. Then no other one can be.
     let isOpening: Bool
+    /// The group that is being opened, and how far it is.
+    let openingGroup: RemoteMacGroupProgress?
     @Binding var selection: RemoteMacID?
     /// Takes the workspace's ID and its host.
     let onOpen: (String, RemoteMacID) -> Void
+    /// Takes the group's ID and its host.
+    let onOpenGroup: (String, RemoteMacID) -> Void
     let onConnect: () -> Void
     let onDisconnect: () -> Void
     let onEditAddress: () -> Void
@@ -26,7 +31,7 @@ struct RemoteMacConnectView: View {
     /// What one line of the list shows. Only hosts can be selected.
     private enum Line: Identifiable {
         case host(RemoteMacConnectRow)
-        case group(RemoteMacWorkspaceGroup, host: RemoteMacID)
+        case group(RemoteMacWorkspaceGroup, workspaceCount: String, host: RemoteMacID)
         case workspace(RemoteMacConnectRow.WorkspaceLine, isInGroup: Bool, host: RemoteMacID)
         case noWorkspaces(host: RemoteMacID)
 
@@ -40,7 +45,7 @@ struct RemoteMacConnectView: View {
         var id: ID {
             switch self {
             case .host(let row): .host(row.id)
-            case .group(let group, let host): .group(group.id, host: host)
+            case .group(let group, _, let host): .group(group.id, host: host)
             case .workspace(let workspace, _, let host): .workspace(workspace.id, host: host)
             case .noWorkspaces(let host): .noWorkspaces(host: host)
             }
@@ -56,7 +61,9 @@ struct RemoteMacConnectView: View {
             guard row.state == .connected else { return [.host(row)] }
             guard !row.sections.isEmpty else { return [.host(row), .noWorkspaces(host: row.id)] }
             return [.host(row)] + row.sections.flatMap { section -> [Line] in
-                let heading = section.group.map { [Line.group($0, host: row.id)] } ?? []
+                let heading = section.group.map {
+                    [Line.group($0, workspaceCount: section.workspaceCount, host: row.id)]
+                } ?? []
                 return heading + section.workspaces.map {
                     .workspace($0, isInGroup: section.group != nil, host: row.id)
                 }
@@ -131,14 +138,21 @@ struct RemoteMacConnectView: View {
                         switch line {
                         case .host(let row):
                             RemoteMacConnectRowView(row: row)
-                        case .group(let group, _):
-                            RemoteMacConnectGroupView(name: group.name)
+                        case .group(let group, let workspaceCount, let host):
+                            RemoteMacConnectGroupView(
+                                name: group.name, workspaceCount: workspaceCount, canOpen: !isOpening,
+                                progress: progress(of: group.id, on: host)
+                            ) {
+                                onOpenGroup(group.id, host)
+                            }
+                            .equatable()
                         case .workspace(let workspace, let isInGroup, let host):
                             RemoteMacConnectWorkspaceView(
                                 workspace: workspace, isInGroup: isInGroup, canOpen: !isOpening
                             ) {
                                 onOpen(workspace.id, host)
                             }
+                            .equatable()
                         case .noWorkspaces:
                             Text(String(
                                 localized: "remoteMac.connect.noWorkspaces", defaultValue: "No open workspaces"
@@ -168,6 +182,11 @@ struct RemoteMacConnectView: View {
         } else {
             Color.clear
         }
+    }
+
+    private func progress(of groupID: String, on host: RemoteMacID) -> String? {
+        guard let openingGroup, openingGroup.id == groupID, openingGroup.host == host else { return nil }
+        return openingGroup.text
     }
 
     private var selectedLine: Binding<Line.ID?> {

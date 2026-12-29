@@ -9,7 +9,7 @@ final class RemoteMacConnectModel {
     private(set) var hasLoaded = false
     /// The host that the buttons are for.
     private(set) var selection: RemoteMacID?
-    /// Why the last workspace didn't open.
+    /// Why the last workspace or group, or a part of it, didn't open.
     private var openingProblem: RemoteMacNotice?
     /// The workspace that is being opened.
     private(set) var openingWorkspace: String?
@@ -22,7 +22,7 @@ final class RemoteMacConnectModel {
     /// The host that the user is asked about before it is removed.
     var removalCandidate: RemoteMacConnectRow?
 
-    /// Runs once a workspace has opened.
+    /// Runs once a workspace, or a group with all of its workspaces, has opened.
     @ObservationIgnored var onOpened: () -> Void = {}
 
     @ObservationIgnored private let hosts: any RemoteMacHostList
@@ -66,6 +66,13 @@ final class RemoteMacConnectModel {
         selection = (rows.first { $0.state == .connected } ?? rows.first)?.id
     }
 
+    /// Ends what belongs to a window that closes. The next window may take over this model.
+    func windowWillClose() {
+        endPairing()
+        // The next window has to become key before it shows the list.
+        hasLoaded = false
+    }
+
     // MARK: Connecting
 
     /// Selects a host without connecting to it.
@@ -86,20 +93,45 @@ final class RemoteMacConnectModel {
 
     /// Opens one of a host's workspaces as a workspace here.
     func open(workspaceID: String, on host: RemoteMacID) async {
-        guard let row = rows.first(where: { $0.id == host }), openingWorkspace == nil else { return }
+        guard let row = rows.first(where: { $0.id == host }), !isOpening else { return }
         openingProblem = nil
         openingWorkspace = workspaceID
         defer { openingWorkspace = nil }
         do {
             try await hosts.open(workspaceID: workspaceID, on: row.id, focus: true)
+            openingWorkspace = nil
             onOpened()
         } catch {
             openingProblem = RemoteMacNotice(about: .host(row.id), text: message(for: error, hostName: row.name))
         }
     }
 
-    /// Opens one of a host's groups with all of its workspaces.
-    func openGroup(_ groupID: String, on host: RemoteMacID) async {}
+    /// Opens one of a host's groups as a group here.
+    ///
+    /// It goes on when the window closes. Workspaces that didn't open are named in ``notices``.
+    func openGroup(_ groupID: String, on host: RemoteMacID) async {
+        guard let row = rows.first(where: { $0.id == host }), !isOpening,
+              let group = row.sections.compactMap(\.group).first(where: { $0.id == groupID }) else { return }
+        openingProblem = nil
+        openingGroup = RemoteMacGroupProgress(id: groupID, host: host)
+        let problem: String?
+        do {
+            let opening = try await hosts.openGroup(groupID, on: host) { [weak self] done, total in
+                self?.openingGroup = RemoteMacGroupProgress(id: groupID, host: host, done: done, total: total)
+            }
+            problem = opening.failed.isEmpty
+                ? nil : RemoteMacGroupProblem(failed: opening.failed, of: group.name).text
+        } catch {
+            problem = RemoteMacGroupProblem(error, group: group.name)?.text ?? message(for: error, hostName: row.name)
+        }
+        // Before the window closes, because it takes over only what is still being opened.
+        openingGroup = nil
+        if let problem {
+            openingProblem = RemoteMacNotice(about: .host(host), text: problem)
+        } else {
+            onOpened()
+        }
+    }
 
     func dismissNotice(_ id: UUID) {
         if openingProblem?.id == id { openingProblem = nil }

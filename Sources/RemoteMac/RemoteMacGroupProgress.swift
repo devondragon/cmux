@@ -12,5 +12,8 @@ struct RemoteMacGroupProgress: Equatable {
     var total = 0
 
     /// For example "2 of 5", or nil until there is something to count.
-    var text: String? { nil }
+    var text: String? {
+        guard total > 0 else { return nil }
+        return String(localized: "remoteMac.connect.openGroup.progress", defaultValue: "\(done) of \(total)")
+    }
 }

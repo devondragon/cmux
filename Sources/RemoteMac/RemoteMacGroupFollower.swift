@@ -65,7 +65,7 @@ final class RemoteMacGroupFollower {
             guard var work = await work(on: groupID, of: host.id, provider: provider, in: manager) else {
                 throw DeviceLinkError.notConnected
             }
-            guard let group = work.list.group else { throw RemoteMacHosts.Failure.workspaceNotFound }
+            guard let group = work.list.group else { throw RemoteMacHosts.Failure.groupNotFound }
             bringBackMissing(&work)
             var hasSelected = false
             await fill(&work) { work, waiting in

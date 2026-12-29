@@ -35,7 +35,9 @@ struct RemoteMacConnectRow: Identifiable, Equatable {
         var workspaces: [WorkspaceLine]
 
         /// For example "3 workspaces".
-        var workspaceCount: String { "" }
+        var workspaceCount: String {
+            String(localized: "savedWorkspaceGroups.picker.workspaceCount", defaultValue: "\(workspaces.count) workspaces")
+        }
     }
 
     let id: RemoteMacID
