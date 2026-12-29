@@ -381,6 +381,26 @@ extension MobileHostAuthorizationTests {
             await tearDown()
         }
 
+        /// Only the user's own closing needs no words. A canceled request means that the connection ended.
+        @Test func onlyWhatTheUserClosedNeedsNoMessage() async {
+            let host = entryWithAGroup("Studio")
+            let list = RemoteMacTestHostList([host])
+            let model = RemoteMacConnectModel(hosts: list)
+            await model.reload()
+            var opened = 0
+            model.onOpened = { opened += 1 }
+            list.openWorkspace = { throw CancellationError() }
+            await model.open(workspaceID: "docs", on: host.id)
+            #expect(model.notices.count == 1)
+            #expect(opened == 0)
+
+            list.openWorkspace = { throw RemoteMacGroupError.closedHere }
+            await model.open(workspaceID: "docs", on: host.id)
+            #expect(model.notices.isEmpty)
+            #expect(opened == 1)
+            await tearDown()
+        }
+
         enum Form: CaseIterable, Sendable { case pairing, address, removal }
         enum Way: CaseIterable, Sendable { case open, openGroup }
 

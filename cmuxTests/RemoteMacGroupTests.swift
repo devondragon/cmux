@@ -619,6 +619,26 @@ extension MobileHostAuthorizationTests {
             await tearDown(shared.host)
         }
 
+        /// The Connect window stays and says so. Before, it closed as if the user had closed the workspace.
+        @Test(arguments: Way.allCases)
+        func withoutAWindowItSaysSo(_ way: Way) async throws {
+            let shared = try await shareThree()
+            laptop.windows.isEmpty = true
+            laptop.windows.cannotMake = true
+            let model = RemoteMacConnectModel(hosts: laptop.hosts)
+            var opened = 0
+            model.onOpened = { opened += 1 }
+            switch way {
+            case .open: await model.open(workspaceID: shared.members[1].id.uuidString, on: shared.id)
+            case .openGroup: await model.openGroup(shared.group.uuidString, on: shared.id)
+            }
+            #expect(model.notices.map(\.text) == [
+                "dmux couldn't open a window. Open one with File > New Window, then try again.",
+            ])
+            #expect(opened == 0)
+            await tearDown(shared.host)
+        }
+
         /// AppKit doesn't publish it.
         private func waitForSheet(of window: NSWindow, isOpen: Bool) async {
             let deadline = ContinuousClock.now + .seconds(10)
@@ -947,6 +967,53 @@ extension MobileHostAuthorizationTests {
             hook.whileOpening(shared.members[1]) { manager.selectWorkspace(shared.members[2]) }
             await #expect(throws: SurfaceCatalogError.self) { try await open(shared.members[1], of: shared, focus: true) }
             #expect(manager.tabs.map(\.id) == before)
+            #expect(manager.selectedTabId == shared.members[2].id)
+            await tearDown(shared.host)
+        }
+
+        /// The request for the layout is canceled when the connection ends, and nobody closed anything here.
+        @Test func aConnectionThatEndsDuringOpenIsSaid() async throws {
+            let shared = try await shareThree()
+            let before = manager.tabs.map(\.id)
+            hook.whileOpening(shared.members[1]) { laptop.hosts.disconnect(shared.id) }
+            let model = RemoteMacConnectModel(hosts: laptop.hosts)
+            var opened = 0
+            model.onOpened = { opened += 1 }
+            bringToFront(window)
+            await model.open(workspaceID: shared.members[1].id.uuidString, on: shared.id)
+            #expect(model.notices.map(\.text) == ["This Mac is not connected right now."])
+            #expect(opened == 0)
+            #expect(manager.tabs.map(\.id) == before)
+            await tearDown(shared.host)
+        }
+
+        @Test func aSelectionMadeDuringOpenStays() async throws {
+            let shared = try await shareThree()
+            let other = try addWorkspace("Other")
+            hook.whileOpening(shared.members[1]) { manager.selectWorkspace(other) }
+            try await open(shared.members[1], of: shared, focus: true)
+            #expect(try view(of: shared.members[1], on: shared.host).customTitle == "docs")
+            #expect(manager.selectedTabId == other.id)
+            await tearDown(shared.host)
+        }
+
+        /// Open can wait for earlier work of the same host. What the user selects meanwhile stays, also when the
+        /// workspace is open already.
+        @Test(arguments: [true, false])
+        func aSelectionMadeWhileOpenWaitsStays(isOpenAlready: Bool) async throws {
+            let shared = try await shareThree()
+            if isOpenAlready { try await open(shared.members[1], of: shared) }
+            let gate = RemoteMacTestGate()
+            await gate.hold()
+            laptop.hosts.follower.turns.add(for: shared.id) { await gate.pass() }
+            await gate.waitUntilReached()
+            async let opening: Void = open(shared.members[1], of: shared, focus: true)
+            // Everything up to the wait runs in one go.
+            await withCheckedContinuation { continuation in DispatchQueue.main.async { continuation.resume() } }
+            manager.selectWorkspace(shared.members[2])
+            await gate.release()
+            try await opening
+            #expect(views(of: shared.members[1], on: shared.host).count == 1)
             #expect(manager.selectedTabId == shared.members[2].id)
             await tearDown(shared.host)
         }

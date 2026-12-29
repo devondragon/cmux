@@ -11,6 +11,8 @@ import AppKit
 final class RemoteMacTestWindows: RemoteMacWindows {
     /// Whether only windows that were made here count.
     var isEmpty = false
+    /// Whether the app fails to make one.
+    var cannotMake = false
     private(set) var made: [TabManager] = []
     /// The last window that was made.
     private(set) weak var window: NSWindow?
@@ -22,7 +24,7 @@ final class RemoteMacTestWindows: RemoteMacWindows {
     }
 
     func make() -> (manager: TabManager, window: NSWindow?)? {
-        guard let new = app.make() else { return nil }
+        guard !cannotMake, let new = app.make() else { return nil }
         made.append(new.manager)
         window = new.window
         return new
