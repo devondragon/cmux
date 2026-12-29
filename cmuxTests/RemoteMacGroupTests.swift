@@ -36,6 +36,7 @@ extension MobileHostAuthorizationTests {
         )
         private let laptop = RemoteMacTestLaptop()
         private let hook = RemoteMacTestLayoutHook()
+        private let fault = RemoteMacTestListFault()
         private let previousManager = TerminalController.shared.activeTabManagerForCallerNotification()
         private let manager: TabManager
 
@@ -50,7 +51,8 @@ extension MobileHostAuthorizationTests {
             RemoteMacTestHost(
                 registry: .shared,
                 profile: RemoteMacProfile(name: name, instanceTag: MobileHostIdentity.instanceTag()),
-                handleLayout: { [hook] in
+                handleLayout: { [hook, fault] in
+                    if let answer = fault.answer($0) { return answer }
                     await hook.run(for: $0)
                     return await MobileHostIrxRuntime.shared.deviceWorkspaceLayouts.handle($0)
                 }
@@ -348,6 +350,19 @@ extension MobileHostAuthorizationTests {
             await tearDown(shared.host)
         }
 
+        /// The laptop loses the host's list while the group opens, so it can't look up the last ones.
+        @Test func whatCannotBeLookedUpIsNamed() async throws {
+            let names = ["Website", "docs", "blog", "shop"]
+            let shared = try await share(names.map { try addWorkspace($0) })
+            hook.whileOpening(shared.members[1]) { fault.makesForget.turnOn() }
+            let opening = try await openGroup(shared)
+            #expect(laptop.provider(shared.host)?.link.isConnected == true)
+            #expect(laptop.provider(shared.host)?.info.remoteWorkspaces == nil)
+            #expect(opening.failed.contains("shop"))
+            #expect(titles(in: opening.groupID).compactMap { $0 } + opening.failed == names)
+            await tearDown(shared.host)
+        }
+
         @Test func aFullWindowTakesWhatFits() async throws {
             let shared = try await shareThree()
             let provider = try #require(laptop.provider(shared.host))
@@ -553,6 +568,45 @@ extension MobileHostAuthorizationTests {
             await tearDown(shared.host)
         }
 
+        enum Return: CaseIterable, Sendable { case openGroup, open }
+
+        /// The next member became the header when it was closed.
+        @Test(arguments: Return.allCases)
+        func aHeaderThatComesBackIsTheHeaderAgain(_ way: Return) async throws {
+            let shared = try await shareThree()
+            let opening = try await openGroup(shared)
+            close(try view(of: shared.members[0], on: shared.host))
+            #expect(try localGroup(opening.groupID).liveAnchorWorkspaceId == (try view(of: shared.members[1], on: shared.host).id))
+            manager.selectWorkspace(self.shared.workspace)
+
+            switch way {
+            case .openGroup: #expect(try await openGroup(shared) == opening)
+            case .open: try await open(shared.members[0], of: shared)
+            }
+            let header = try view(of: shared.members[0], on: shared.host)
+            let group = try localGroup(opening.groupID)
+            #expect(group.liveAnchorWorkspaceId == header.id)
+            #expect(group.follows?.header == shared.members[0].id.uuidString)
+            #expect(titles(in: group.id) == ["Website", "docs", "blog"])
+            #expect(manager.selectedTabId == (way == .openGroup ? header.id : self.shared.id))
+            await tearDown(shared.host)
+        }
+
+        @Test func aHeaderThatTheUserChoseStays() async throws {
+            let shared = try await shareThree()
+            let opening = try await openGroup(shared)
+            let docs = try view(of: shared.members[1], on: shared.host)
+            manager.setWorkspaceGroupAnchor(groupId: try #require(opening.groupID), workspaceId: docs.id)
+            close(try view(of: shared.members[2], on: shared.host))
+            manager.selectWorkspace(self.shared.workspace)
+
+            #expect(try await openGroup(shared) == opening)
+            #expect(try localGroup(opening.groupID).liveAnchorWorkspaceId == docs.id)
+            #expect(manager.selectedTabId == docs.id)
+            #expect(Set(titles(in: opening.groupID)) == ["Website", "docs", "blog"])
+            await tearDown(shared.host)
+        }
+
         @Test func aWorkspaceInAnotherWindowStaysThere() async throws {
             let shared = try await shareThree()
             let opening = try await openGroup(shared)
@@ -632,9 +686,33 @@ extension MobileHostAuthorizationTests {
             await tearDown(shared.host)
         }
 
+        /// Outside its group, it would be taken for one that the user put there.
+        @Test func openWithoutACurrentListOpensNothing() async throws {
+            let shared = try await shareThree()
+            let opening = try await openGroup(shared)
+            close(try view(of: shared.members[1], on: shared.host))
+            laptop.hosts.disconnect(shared.id)
+            fault.refuses.turnOn()
+            await laptop.connect(shared.id)
+            await laptop.wait { laptop.provider(shared.host)?.link.terminalList == .failed }
+            let before = manager.tabs.map(\.id)
+            await #expect(throws: DeviceLinkError.notConnected) { try await open(shared.members[1], of: shared) }
+            #expect(manager.tabs.map(\.id) == before)
+
+            fault.refuses.turnOff()
+            try await open(shared.members[1], of: shared)
+            #expect(titles(in: opening.groupID) == ["Website", "docs", "blog"])
+            await tearDown(shared.host)
+        }
+
         /// As before groups: a single workspace opens in no group, and an empty one gets a terminal.
         @Test func openWorksAsBeforeWithoutAFollowedGroup() async throws {
-            let shared = try await share([try addWorkspace("Website"), try addWorkspace("preview", .browser)])
+            let shared = try await share([try addWorkspace("Website"), try addWorkspace("empty", .cloudVMLoading)])
+            let empty = shared.members[1]
+            #expect(empty.panels.values.allSatisfy { !($0 is TerminalPanel) })
+            try await open(empty, of: shared)
+            #expect(empty.panels.values.filter { $0 is TerminalPanel }.count == 1)
+            #expect(try view(of: empty, on: shared.host).groupId == nil)
             try await open(shared.members[0], of: shared, focus: true)
             let view = try view(of: shared.members[0], on: shared.host)
             #expect(view.groupId == nil)
