@@ -1,3 +1,5 @@
+import Foundation
+
 /// The rule for names that another Mac sends, before they are shown.
 ///
 /// A name can hold characters that can't be seen, that change the direction of the text around it, or
@@ -35,6 +37,20 @@ public struct RemoteMacNameCleaner: Sendable {
     /// - Parameter name: The name as received.
     /// - Returns: The name to show, or an empty text when there is nothing to see.
     public func clean(_ name: String) -> String {
-        name
+        let kept = name.unicodeScalars.filter { scalar in
+            // Emoji and some scripts need the two zero-width joiners. Any other hidden
+            // character could make two different names look the same.
+            if scalar == "\u{200C}" || scalar == "\u{200D}" { return true }
+            switch scalar.properties.generalCategory {
+            case .control, .format, .lineSeparator, .paragraphSeparator: return false
+            default: return !scalar.properties.isDefaultIgnorableCodePoint
+            }
+        }
+        // Counts Unicode scalars, because one Character can hold any number of accents.
+        let cut = String(String.UnicodeScalarView(kept.prefix(limit))).trimmingCharacters(in: .whitespaces)
+        let isVisible = cut.unicodeScalars.contains {
+            !$0.properties.isWhitespace && !$0.properties.isDefaultIgnorableCodePoint
+        }
+        return isVisible ? cut : ""
     }
 }

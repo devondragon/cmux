@@ -20,7 +20,9 @@ struct RemoteMacConnectRow: Identifiable, Equatable {
 
     /// One of the host's workspaces, listed while the host is connected.
     struct WorkspaceLine: Identifiable, Equatable {
+        /// As the host sent it.
         let id: String
+        /// The name to show.
         let name: String
         /// How many terminals it has, for example "3 terminals".
         let terminals: String

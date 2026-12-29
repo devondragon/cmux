@@ -1,9 +1,10 @@
 import CMUXMobileCore
-import Foundation
+import CmuxRemoteMac
 
 /// Fork: a workspace group on a paired host.
 struct RemoteMacWorkspaceGroup: Identifiable, Equatable {
     let id: String
+    /// The name to show.
     let name: String
 
     init(id: String, name: String) {
@@ -13,10 +14,8 @@ struct RemoteMacWorkspaceGroup: Identifiable, Equatable {
 
     /// Nil when the name has nothing to see, because it would make an empty heading.
     private init?(_ record: GroupSyncRecord) {
-        let name = record.name.trimmingCharacters(in: .whitespacesAndNewlines)
-        // Also counts the invisible formatting characters.
-        guard name.rangeOfCharacter(from: CharacterSet.controlCharacters.union(.whitespacesAndNewlines).inverted) != nil
-        else { return nil }
+        let name = RemoteMacNameCleaner.workspaces.clean(record.name)
+        guard !name.isEmpty else { return nil }
         self.init(id: record.id, name: name)
     }
 

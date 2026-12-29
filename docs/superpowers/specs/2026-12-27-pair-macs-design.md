@@ -357,8 +357,11 @@ bypasses the terminal the host's user can see.
   otherwise read the code from an image.
 - Logs contain no code, no HMAC and no full key. Names and addresses are
   marked private.
-- Names received from the other Mac are cut to a fixed length and stripped of
-  control characters before they are shown.
+- The other Mac's own name, and the names of a host's groups and workspaces in
+  the Connect window, are stripped of control, text direction and invisible
+  characters before they are shown. A Mac's name is cut to 64 characters, and
+  the others to 256. Only what is shown changes: IDs are used as received.
+  Titles inside an opened workspace get the app's ordinary handling.
 
 ### Agents and scripts on the laptop
 

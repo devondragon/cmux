@@ -1,4 +1,5 @@
 import CmuxRemoteMac
+import CmuxSurfaceCatalogModel
 import Foundation
 
 extension RemoteMacConnectRow {
@@ -41,7 +42,7 @@ extension RemoteMacConnectRow {
         var places: [String: Int] = [:]
         for workspace in entry.workspaces {
             let line = WorkspaceLine(
-                id: workspace.id, name: workspace.name,
+                id: workspace.id, name: shownName(of: workspace),
                 terminals: CloudTreeRowContentView.count(entry.terminalCounts[workspace.id] ?? 0)
             )
             let group = entry.groups[workspace.id]
@@ -55,5 +56,12 @@ extension RemoteMacConnectRow {
             }
         }
         return sections
+    }
+
+    /// A workspace is listed even when its name has nothing to see, because it can be opened.
+    private static func shownName(of workspace: SurfaceRemoteWorkspace) -> String {
+        let name = RemoteMacNameCleaner.workspaces.clean(workspace.name)
+        guard name.isEmpty else { return name }
+        return String(localized: "menu.history.untitledWorkspace", defaultValue: "Untitled Workspace")
     }
 }

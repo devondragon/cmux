@@ -23,7 +23,7 @@ public struct RemoteMacProfile: Codable, Equatable, Sendable {
     ///     cleaned and cut like the name.
     public init(name: String, instanceTag: String) {
         self.name = Self.cleanedName(name)
-        self.instanceTag = Self.cleaned(instanceTag)
+        self.instanceTag = RemoteMacNameCleaner.macs.clean(instanceTag)
     }
 
     /// Reads a profile and cleans its texts.
@@ -44,28 +44,9 @@ public struct RemoteMacProfile: Codable, Equatable, Sendable {
         }
     }
 
-    /// The rule for every name that another Mac sends. Cleaning a clean name changes nothing.
+    /// The rule for the name of a Mac, which is never empty. Cleaning a clean name changes nothing.
     static func cleanedName(_ name: String) -> String {
-        let cleaned = cleaned(name)
+        let cleaned = RemoteMacNameCleaner.macs.clean(name)
         return cleaned.isEmpty ? "Mac" : cleaned
-    }
-
-    /// Removes what can't be seen and cuts the rest. Empty when there is nothing to see.
-    private static func cleaned(_ text: String) -> String {
-        let kept = text.unicodeScalars.filter { scalar in
-            // Emoji and some scripts need the two zero-width joiners. Any other hidden
-            // character could make two different names look the same.
-            if scalar == "\u{200C}" || scalar == "\u{200D}" { return true }
-            switch scalar.properties.generalCategory {
-            case .control, .format, .lineSeparator, .paragraphSeparator: return false
-            default: return !scalar.properties.isDefaultIgnorableCodePoint
-            }
-        }
-        // Counts Unicode scalars, because one Character can hold any number of accents.
-        let cut = String(String.UnicodeScalarView(kept.prefix(64))).trimmingCharacters(in: .whitespaces)
-        let isVisible = cut.unicodeScalars.contains {
-            !$0.properties.isWhitespace && !$0.properties.isDefaultIgnorableCodePoint
-        }
-        return isVisible ? cut : ""
     }
 }
