@@ -81,10 +81,15 @@ final class RemoteMacController {
         )
     }
 
-    func start() async {
+    /// Starts this Mac's connections to its hosts, and then lets other Macs connect here.
+    ///
+    /// - Parameter whenHostIsReady: Returns once this Mac's windows are restored. Until then a laptop
+    ///   would get a list with only some of the workspaces, and close its views of the others.
+    func start(whenHostIsReady: @escaping @MainActor () async -> Void) async {
         // The host's side can wait for a keychain prompt, and the list doesn't depend on it.
         await hosts.start()
         await host.start()
+        await whenHostIsReady()
     }
 
     func stop() async {

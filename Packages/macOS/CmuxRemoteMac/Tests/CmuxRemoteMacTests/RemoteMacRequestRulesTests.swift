@@ -46,7 +46,7 @@ import Testing
             method: "mobile.terminal.participant.disconnect",
             json: "{\(surface), \"participant_id\": \"p\", \"client_id\": \"c\"}"
         ),
-        Request(method: "workspace.create", json: #"{"title": "t", "focus": false}"#),
+        Request(method: "workspace.create", json: #"{"title": "t", "focus": false, "group_id": "g"}"#),
         Request(method: "workspace.close", json: #"{"workspace_id": "w"}"#),
         Request(method: "workspace.action", json: #"{"workspace_id": "w", "action": "rename", "title": "t"}"#),
         Request(method: "device.workspace.layout", json: #"{"workspace_id": "w"}"#),
@@ -87,7 +87,7 @@ import Testing
             "mobile.terminal.reattach": viewer + ["as_viewer"],
             "mobile.terminal.size_policy.set": ["workspace_id", "surface_id", "policy"],
             "mobile.terminal.participant.disconnect": ["workspace_id", "surface_id", "participant_id", "client_id"],
-            "workspace.create": ["title", "focus"],
+            "workspace.create": ["title", "focus", "group_id"],
             "workspace.close": ["workspace_id"],
             "workspace.action": ["workspace_id", "action", "title"],
             "device.workspace.layout": ["workspace_id"],
@@ -124,6 +124,16 @@ import Testing
     ])
     func refusesAParameterOfAnotherRequest(method: String, parameter: String) {
         #expect(!rules.allows(method: method, params: [parameter: "x"]))
+    }
+
+    /// Where a new workspace goes and what runs in it is up to the host.
+    @Test(arguments: [
+        "cwd", "working_directory", "command", "initial_command", "placement", "group_placement", "group_reference",
+        "group_reference_workspace_id", "window_id"
+    ])
+    func refusesOtherOptionsForANewWorkspace(_ parameter: String) {
+        #expect(rules.allows(method: "workspace.create", params: ["title": "t", "focus": true, "group_id": "g"]))
+        #expect(!rules.allows(method: "workspace.create", params: ["group_id": "g", parameter: "x"]))
     }
 
     @Test(arguments: [

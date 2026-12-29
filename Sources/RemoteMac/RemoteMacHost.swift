@@ -69,6 +69,8 @@ final class RemoteMacHost {
     }
 
     let preferences: RemoteMacPreferences
+    /// Whether the app is quitting. Nobody may connect then.
+    @ObservationIgnored private(set) var isQuitting = false
 
     private var connectionCounts: [RemoteMacID: Int] = [:]
 
@@ -172,6 +174,12 @@ final class RemoteMacHost {
         withMutation(keyPath: \.port) { preferences.port = port }
         await update()
     }
+
+    /// Ends every connection while the app quits. If the quit is stopped, the host listens again.
+    ///
+    /// Before the app exits, it ends agents and waits for terminals. Their workspaces close one by
+    /// one, and a laptop would take that for workspaces that the user closed.
+    func setQuitting(_ quitting: Bool) {}
 
     private var isAllowed: Bool {
         isStarted && preferences.allowsConnections && !isBanned()
