@@ -97,26 +97,22 @@ struct MobileWorkspaceListFidelityTests {
         #expect(!observer.pipelinesAttachedForTesting)
     }
 
-    /// The app finds observers by address, and a new manager can get the address of one that is gone.
-    @Test func aManagerAtAReusedAddressGetsItsOwnObserver() throws {
+    /// Fork: The app finds observers by address, and a new manager can get the address of one that is gone.
+    @Test(.exclusiveAppContext) func aManagerAtAReusedAddressGetsItsOwnObserver() throws {
         let previousOverride = MobileWorkspaceListObserver.subscriberPresenceOverrideForTesting
+        defer { MobileWorkspaceListObserver.subscriberPresenceOverrideForTesting = previousOverride }
         MobileWorkspaceListObserver.subscriberPresenceOverrideForTesting = false
-        let previousApp = AppDelegate.shared
         let app = AppDelegate()
-        defer {
-            AppDelegate.shared = previousApp
-            MobileWorkspaceListObserver.subscriberPresenceOverrideForTesting = previousOverride
-        }
 
         var reused: TabManager?
         for _ in 0..<200 where reused == nil {
-            let gone = autoreleasepool {
-                let manager = TabManager(autoWelcomeIfNeeded: false, createInitialWorkspace: false)
-                app.ensureMobileWorkspaceListObserver(for: manager)
-                return ObjectIdentifier(manager)
+            autoreleasepool {
+                app.ensureMobileWorkspaceListObserver(
+                    for: TabManager(autoWelcomeIfNeeded: false, createInitialWorkspace: false)
+                )
             }
             let next = TabManager(autoWelcomeIfNeeded: false, createInitialWorkspace: false)
-            if ObjectIdentifier(next) == gone { reused = next }
+            if app.mobileWorkspaceListObservers[ObjectIdentifier(next)] != nil { reused = next }
         }
         let manager = try #require(reused)
         app.ensureMobileWorkspaceListObserver(for: manager)
