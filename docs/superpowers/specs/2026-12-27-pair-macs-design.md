@@ -390,8 +390,10 @@ a check.
   long as it goes on.
 - Anyone who can answer at the host's address with another key stops the
   laptop's automatic reconnecting. It stays stopped until the user clicks
-  Connect. They get no access, because the laptop still accepts only the key
-  it stored.
+  Connect. A requested refresh of the surface catalog, with
+  `cmux surface ls --refresh` or the Cloud tab's Refresh, also dials once, with
+  the same key check. They get no access, because the laptop still accepts only
+  the key it stored.
 - Pairing sends the laptop's name to whoever answers at the typed address,
   before that Mac has proved that it knows the code.
 
