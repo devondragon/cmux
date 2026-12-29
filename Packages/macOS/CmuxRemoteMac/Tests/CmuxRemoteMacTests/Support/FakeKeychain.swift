@@ -13,6 +13,8 @@ final class FakeKeychain: RemoteMacKeychain {
     nonisolated(unsafe) var addFailure: RemoteMacKeyError?
     nonisolated(unsafe) private(set) var reads = 0
     nonisolated(unsafe) private(set) var adds = 0
+    /// The name of the Dispatch queue that the last `read` ran on.
+    nonisolated(unsafe) private(set) var queue: String?
 
     init(stored: Data? = nil) {
         self.stored = stored
@@ -20,6 +22,7 @@ final class FakeKeychain: RemoteMacKeychain {
 
     func read() throws -> Data? {
         reads += 1
+        queue = String(cString: __dispatch_queue_get_label(nil))
         if let readFailure { throw readFailure }
         return stored
     }

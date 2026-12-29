@@ -22,6 +22,27 @@ import CmuxRemoteMac
         #expect(RemoteMacIdentity(privateKey: saved).id == first)
     }
 
+    /// A prompt can block the call for hours. Swift's shared threads are few, and none is replaced
+    /// while it is blocked.
+    @Test func theKeychainIsReadOnAThreadOfItsOwn() async throws {
+        let keychain = FakeKeychain()
+        _ = try await RemoteMacKeyStore(keychain: keychain).identity()
+        let queue = try #require(keychain.queue)
+        #expect(!queue.hasSuffix(".cooperative"), "\(queue)")
+    }
+
+    @Test func manyCallersAtOnceMakeOneAttempt() async throws {
+        let keychain = FakeKeychain()
+        let store = RemoteMacKeyStore(keychain: keychain)
+        let ids = try await withThrowingTaskGroup(of: RemoteMacID.self) { group in
+            for _ in 0..<20 { group.addTask { try await store.identity().id } }
+            return try await group.reduce(into: Set()) { $0.insert($1) }
+        }
+        #expect(ids.count == 1)
+        #expect(keychain.reads == 1)
+        #expect(keychain.adds == 1)
+    }
+
     @Test func lockedKeychainMakesNoKey() async {
         let keychain = FakeKeychain()
         keychain.readFailure = locked
