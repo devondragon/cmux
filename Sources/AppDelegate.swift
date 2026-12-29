@@ -8720,6 +8720,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             debugSource: debugSource,
             skipConfiguredAction: true,
             forceLocal: true,
+            makesOnHost: false, // Fork
             inheritWorkingDirectoryOverride: manager.map { shouldInheritWorkingDirectoryForLocalWorkspace(in: $0) }
         )
     }
@@ -8970,6 +8971,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         skipConfiguredAction: Bool = false,
         runsCustomConfiguredAction: Bool = false,
         forceLocal: Bool = false,
+        makesOnHost: Bool = true, // Fork: only New Local Workspace stays here in a followed group
         inheritWorkingDirectoryOverride: Bool? = nil
     ) -> Bool {
         // `runsCustomConfiguredAction` narrows `skipConfiguredAction`: the
@@ -9097,6 +9099,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
            let context,
            !hasCustomConfiguredNewWorkspaceAction,
            remoteTmuxController.handleNewWorkspaceRequested(in: context.tabManager) {
+            return true
+        }
+
+        // Fork: in a followed group, the host makes the workspace.
+        if initialSurface == .terminal, makesOnHost, let context, let workspaceGroupTarget,
+           startWorkspaceOnHost(inFollowedGroup: workspaceGroupTarget.groupId, of: context.tabManager) {
             return true
         }
 
@@ -18269,6 +18277,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         // the bare `+` button. The generic executor below uses addWorkspace()
         // which skips both behaviors.
         if case .builtIn(.newWorkspace) = action.action {
+            if startWorkspaceOnHost(inFollowedGroup: groupId, of: tabManager) { return true } // Fork
             return tabManager.createWorkspaceInGroup(
                 groupId: groupId,
                 placement: groupPlacement,
@@ -18402,6 +18411,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
                 ) {
                     return true
                 }
+                // Fork: with `onExecuted`, the caller places a local workspace outside the group.
+                if onExecuted == nil, startWorkspaceOnHost(inSelectedGroupOf: context.tabManager) { return true }
                 guard context.tabManager.addWorkspaceIfActive() != nil else { return false }
                 onExecuted?()
                 return true

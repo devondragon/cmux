@@ -81,6 +81,7 @@ final class RemoteMacController {
             name: { await profile().name },
             windows: RemoteMacAppWindows(),
             whenWindowsAreRestored: whenWindowsAreRestored,
+            clock: clock,
             makeDialer: { RemoteMacDialer(identity: $0, rules: rules, isAllowed: allowsConnecting) }
         )
     }

@@ -3361,6 +3361,8 @@ class TerminalController {
                 return v2Result(id: id, workspaceParamError)
             }
 
+            if let response = hostWorkspaceResponseBlocking(request) { return response } // Fork
+
             // `browser.open_split` remains one main-actor UI action, but custom
             // diff-viewer registration performs its bounded manifest/file/lease
             // work here on the socket worker before the single main hop.

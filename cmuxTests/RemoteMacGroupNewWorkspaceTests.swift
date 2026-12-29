@@ -510,9 +510,13 @@ extension MobileHostAuthorizationTests.RemoteMacGroupTests {
                 await gate.pass()
                 return result
             }
-        case .queue, .restore:
-            // Every turn also waits for the windows of a start. Both hold the turn back in the same way.
-            laptop.hosts.follower.turns.add(for: opened.id) { await gate.pass() }
+        case .queue: laptop.hosts.follower.turns.add(for: opened.id) { await gate.pass() }
+        case .restore:
+            // The laptop has just started, and some windows aren't back yet.
+            laptop.restoreGate = StartupRestoreGate()
+            await laptop.restart()
+            await laptop.connect(opened.id)
+            await waitForGroup(opened.group, of: opened.members, on: opened.host)
         }
         async let answer = send(.create, ["group_id": group.uuidString, "focus": true])
         await laptop.wait { added(to: opened).count == 1 && laptop.clock.pendingSleeperCount > 0 }
@@ -525,6 +529,7 @@ extension MobileHostAuthorizationTests.RemoteMacGroupTests {
         #expect(result.message.contains("may have made it"))
 
         await gate.release()
+        laptop.restoreGate.open()
         await waitForNew(1, opened)
         #expect(try newView(opened).groupId == group)
         #expect(manager.selectedTabId == shared.id)

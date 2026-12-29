@@ -219,6 +219,8 @@ extension TerminalController {
                     }
                     return try await self.socketWorkerV2ResponseAsync(authorizedRequest)
                 }
+                // Fork: the host makes the new workspaces of a followed group.
+                if let response = try await self.hostWorkspaceResponse(authorizedRequest) { return response }
                 return try await self.processParsedV2CommandAsync(authorizedRequest)
             }
         }

@@ -4,6 +4,7 @@ import CmuxSettings
 import CmuxSettingsUI
 import CmuxSurfaceCatalogModel
 import CmuxTerminalSizing
+import CmuxWorkspaces
 import Foundation
 import Observation
 
@@ -460,6 +461,29 @@ final class RemoteMacHosts: PairedMacPaneOwner, RemoteMacHostList {
         guard let new = RemoteMacNewWindow(in: windows) else { throw Failure.noWindow }
         defer { new.finish() }
         return try await work(new.manager, new)
+    }
+
+    // MARK: New workspaces in a followed group
+
+    var groupWorkspaces: RemoteMacGroupWorkspaceStarter { RemoteMacGroupWorkspaceStarter(hosts: self, clock: clock) }
+
+    /// The link to a group's host, also while it isn't connected. It has the host's last list.
+    func provider(for follows: FollowedGroup) -> DeviceSurfaceProvider? {
+        RemoteMacID(hex: follows.hostID).flatMap { links[$0]?.provider }
+    }
+
+    /// The host of a followed group, if it can be asked for something now.
+    ///
+    /// - Throws: ``RemoteMacGroupWorkspaceError``.
+    func connection(for follows: FollowedGroup) async throws -> (host: PairedHost, provider: DeviceSurfaceProvider) {
+        if !hasReadHosts { await readHosts() }
+        guard let id = RemoteMacID(hex: follows.hostID), let host = hosts.first(where: { $0.id == id }) else {
+            throw RemoteMacGroupWorkspaceError.notPaired
+        }
+        guard let provider = links[id]?.provider, provider.link.isConnected else {
+            throw RemoteMacGroupWorkspaceError.away(host: host.profile.name)
+        }
+        return (host, provider)
     }
 
     private func connectedHost(_ id: RemoteMacID) throws -> (host: PairedHost, provider: DeviceSurfaceProvider) {

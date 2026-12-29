@@ -157,7 +157,7 @@ extension TerminalController {
         return result
     }
 
-    private func workspaceCreateResult(
+    func workspaceCreateResult( // Fork: not private
         workspace: Workspace,
         windowID: UUID?
     ) -> V2CallResult {
