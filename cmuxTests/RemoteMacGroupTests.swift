@@ -296,7 +296,7 @@ extension MobileHostAuthorizationTests {
 
         @Test func openingNeedsAConnectionAndAGroup() async throws {
             let shared = try await shareThree()
-            await #expect(throws: RemoteMacHosts.Failure.workspaceNotFound) {
+            await #expect(throws: RemoteMacHosts.Failure.groupNotFound) {
                 _ = try await laptop.hosts.openGroup(UUID().uuidString, on: shared.id) { _, _ in }
             }
             laptop.hosts.disconnect(shared.id)
@@ -332,6 +332,33 @@ extension MobileHostAuthorizationTests {
             let shared = try await share([try addWorkspace("Website", .browser)])
             await #expect(throws: SurfaceCatalogError.nothingToOpen("Website")) { try await openGroup(shared) }
             #expect(manager.workspaceGroups.map(\.id) == [shared.group])
+            await tearDown(shared.host)
+        }
+
+        /// The Connect window gets its words from the errors and names of real hosts.
+        @Test func theConnectWindowSaysWhatDidNotOpen() async throws {
+            let shared = try await shareThree()
+            try breakTerminals(of: [shared.members[1]], on: shared.host)
+            let model = RemoteMacConnectModel(hosts: laptop.hosts)
+            var opened = 0
+            model.onOpened = { opened += 1 }
+            bringToFront(window)
+            await model.openGroup(shared.group.uuidString, on: shared.id)
+            #expect(model.notices.map(\.text) == ["docs of Website couldn't be opened."])
+            #expect(opened == 0)
+            let group = try #require(manager.workspaceGroups.first { $0.follows != nil })
+            #expect(titles(in: group.id) == ["Website", "blog"])
+            await tearDown(shared.host)
+        }
+
+        @Test func theConnectWindowSaysThatAGroupHasNoTerminals() async throws {
+            let shared = try await share([try addWorkspace("Website", .browser)])
+            let model = RemoteMacConnectModel(hosts: laptop.hosts)
+            bringToFront(window)
+            await model.openGroup(shared.group.uuidString, on: shared.id)
+            #expect(model.notices.map(\.text) == [
+                "No workspace of Website has a terminal, so there is nothing to open.",
+            ])
             await tearDown(shared.host)
         }
 

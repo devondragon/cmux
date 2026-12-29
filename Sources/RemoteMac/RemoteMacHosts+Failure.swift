@@ -7,6 +7,8 @@ extension RemoteMacHosts {
         case invalidAddress
         /// The host closed the workspace in the meantime.
         case workspaceNotFound
+        /// The host closed or ungrouped the group in the meantime.
+        case groupNotFound
         /// This Mac is still telling a host that it was removed.
         case removalInProgress
 
@@ -17,7 +19,7 @@ extension RemoteMacHosts {
                     localized: "remoteMac.error.invalidAddress",
                     defaultValue: "Enter a host name or an IP address, such as studio.local."
                 )
-            case .workspaceNotFound:
+            case .workspaceNotFound, .groupNotFound:
                 String(
                     localized: "remoteMac.error.workspaceNotFound",
                     defaultValue: "This workspace is no longer open on the other Mac."

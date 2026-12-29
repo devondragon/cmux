@@ -13,6 +13,8 @@ final class RemoteMacConnectModel {
     private var openingProblem: RemoteMacNotice?
     /// The workspace that is being opened.
     private(set) var openingWorkspace: String?
+    /// The group that is being opened.
+    private(set) var openingGroup: RemoteMacGroupProgress?
     /// The pairing form, while it is open.
     var pairing: RemoteMacPairingDraft?
     /// The address form, while it is open.
@@ -29,6 +31,9 @@ final class RemoteMacConnectModel {
     init(hosts: any RemoteMacHostList) {
         self.hosts = hosts
     }
+
+    /// Whether a workspace or a group is being opened. No other one can be opened then.
+    var isOpening: Bool { openingWorkspace != nil || openingGroup != nil }
 
     /// The paired hosts in the order in which they were paired.
     var rows: [RemoteMacConnectRow] {
@@ -92,6 +97,9 @@ final class RemoteMacConnectModel {
             openingProblem = RemoteMacNotice(about: .host(row.id), text: message(for: error, hostName: row.name))
         }
     }
+
+    /// Opens one of a host's groups with all of its workspaces.
+    func openGroup(_ groupID: String, on host: RemoteMacID) async {}
 
     func dismissNotice(_ id: UUID) {
         if openingProblem?.id == id { openingProblem = nil }
