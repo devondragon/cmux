@@ -48,7 +48,11 @@ struct RemoteMacPaneCloser {
             SurfacePaneFactory.close(panelID: pane.panelID, in: pane.workspaceID)
         }
         for pane in byPlace[false] ?? [] {
-            guard let workspace = Workspace.liveWorkspace(id: pane.workspaceID) else { continue }
+            guard let workspace = Workspace.liveWorkspace(id: pane.workspaceID) else {
+                // The catalog can be behind about where the pane is. This looks for the pane itself.
+                SurfacePaneFactory.closeExited(panelID: pane.panelID, in: pane.workspaceID)
+                continue
+            }
             let isLast = workspace.panels.count <= 1, staysForDock = isLast && hasDockTabs(thatCloseWith: workspace)
             if isLast, !staysForDock, hostClosedThem, workspace.owningTabManager?
                 .closeWorkspaceNonInteractively(workspace, recordHistory: false, allowPinned: true) == true { continue }

@@ -956,6 +956,29 @@ extension MobileHostAuthorizationTests.RemoteMacGroupTests {
         await tearDown(opened.host)
     }
 
+    /// What the follower uses to close a view, on a workspace that the host still has. The host is connected, and
+    /// a tab that the user closes would close there too.
+    @Test func closingAViewForTheHostAsksTheHostForNothing() async throws {
+        let opened = try await shareThree()
+        let docs = opened.members[1], source = try #require(docs.focusedPanelId)
+        _ = try #require(docs.newTerminalSplit(from: source, orientation: .vertical, focus: false))
+        await catchUp(opened)
+        _ = try await follow(opened)
+        let view = try view(of: docs, on: opened.host), provider = try #require(laptop.provider(opened.host))
+        await laptop.wait { view.panels.values.allSatisfy { ($0 as? TerminalPanel)?.deviceAttachment?.isConnected == true } }
+        await provider.layoutSync.waitForIdle()
+        #expect(view.panels.count == 2)
+        let before = tabs(of: opened), requests = opened.host.requests.all.count
+
+        RemoteMacPaneCloser(catalog: laptop.catalog, machine: provider.machine).close(docs.id.uuidString, in: view)
+        #expect(Workspace.liveWorkspace(id: view.id) == nil)
+        await provider.layoutSync.waitForIdle()
+        await catchUp(opened)
+        #expect(tabs(of: opened) == before)
+        #expect(Set(opened.host.requests.all.dropFirst(requests).map(\.method)).isDisjoint(with: Self.changingRequests))
+        await tearDown(opened.host)
+    }
+
     @Test func removingThePairingHereEndsFollowing() async throws {
         let opened = try await shareThree()
         let group = try await follow(opened)
