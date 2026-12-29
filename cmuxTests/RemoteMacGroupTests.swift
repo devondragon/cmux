@@ -1,0 +1,711 @@
+import AppKit
+import CMUXMobileCore
+import CmuxCloud
+import CmuxMobileRPC
+import CmuxRemoteMac
+import CmuxSurfaceCatalogModel
+import CmuxWorkspaces
+import Foundation
+import Testing
+
+#if canImport(cmux_DEV)
+@testable import cmux_DEV
+#elseif canImport(cmux)
+@testable import cmux
+#endif
+
+extension MobileHostAuthorizationTests {
+    /// Fork: a laptop opens a host's workspace group, over loopback, with real terminals.
+    /// Both are in one app and one window, so the window has the host's group and the laptop's.
+    @MainActor
+    @Suite(.serialized, .exclusiveAppContext, .timeLimit(.minutes(2)))
+    struct RemoteMacGroupTests {
+        /// A host's group in the shared window, with a paired laptop that sees it.
+        struct Opened {
+            let host: RemoteMacTestHost
+            let id: RemoteMacID
+            let group: UUID
+            let members: [Workspace]
+        }
+
+        /// The workspace that is selected before anything opens. It is in no group.
+        private let shared = TerminalPortalTestWorkspace()
+        private let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 800, height: 600), styleMask: [.titled], backing: .buffered,
+            defer: false
+        )
+        private let laptop = RemoteMacTestLaptop()
+        private let hook = RemoteMacTestLayoutHook()
+        private let previousManager = TerminalController.shared.activeTabManagerForCallerNotification()
+        private let manager: TabManager
+
+        init() throws {
+            window.isReleasedWhenClosed = false
+            shared.bind(to: window)
+            manager = try #require(shared.workspace.owningTabManager)
+            TerminalController.shared.setActiveTabManager(manager)
+        }
+
+        private func makeHost(name: String = "Studio") -> RemoteMacTestHost {
+            RemoteMacTestHost(
+                registry: .shared,
+                profile: RemoteMacProfile(name: name, instanceTag: MobileHostIdentity.instanceTag()),
+                handleLayout: { [hook] in
+                    await hook.run(for: $0)
+                    return await MobileHostIrxRuntime.shared.deviceWorkspaceLayouts.handle($0)
+                }
+            )
+        }
+
+        private func tearDown(_ hosts: RemoteMacTestHost...) async {
+            laptop.tearDown()
+            for host in hosts { await host.tearDown() }
+            TerminalController.shared.setActiveTabManager(previousManager)
+            shared.tearDown()
+            window.close()
+        }
+
+        // MARK: The host
+
+        private func addWorkspace(_ title: String, _ surface: NewWorkspaceInitialSurface = .terminal) throws -> Workspace {
+            try #require(manager.addWorkspaceIfActive(
+                title: title, initialSurface: surface, select: false, placementOverride: .end, autoWelcomeIfNeeded: false
+            ))
+        }
+
+        /// Makes the group "Website" of these workspaces, whose first one is the header, and connects a laptop.
+        private func share(_ members: [Workspace], from host: RemoteMacTestHost? = nil) async throws -> Opened {
+            let host = host ?? makeHost()
+            let group = try #require(manager.createWorkspaceGroup(
+                name: "Website", childWorkspaceIds: members.map(\.id), selectAnchor: false
+            ))
+            await laptop.hosts.start()
+            await host.listen()
+            let id = try await laptop.addPairing(with: host)
+            await laptop.connect(id)
+            await waitForGroup(group, of: members, on: host)
+            return Opened(host: host, id: id, group: group, members: members)
+        }
+
+        private func shareThree() async throws -> Opened {
+            try await share(["Website", "docs", "blog"].map { try addWorkspace($0) })
+        }
+
+        /// Waits until the laptop has the group, and knows which workspaces are in it.
+        private func waitForGroup(_ group: UUID, of members: [Workspace], on host: RemoteMacTestHost) async {
+            let expected = members.map(\.id.uuidString)
+            await laptop.wait {
+                guard let mirror = laptop.provider(host)?.link.mirror else { return false }
+                return mirror.groups.orderedRecords.contains { $0.id == group.uuidString } && expected
+                    == mirror.workspaces.orderedRecords.filter { $0.groupID == group.uuidString }.map(\.id)
+            }
+        }
+
+        /// The tabs of the host's workspaces, which nothing on the laptop may change.
+        private func tabs(of shared: Opened) -> [Set<UUID>] {
+            shared.members.map { Set($0.panels.keys) }
+        }
+
+        /// Gives the laptop other records than the host's. The host's own ones don't replace them any more.
+        private func pretend<Record: MobileSyncRecord>(
+            _ records: [Record], in collection: MobileSyncCollectionID, after cursor: MobileSyncCursor?,
+            on host: RemoteMacTestHost
+        ) throws {
+            let cursor = try #require(cursor)
+            try #require(laptop.provider(host)).link.handle(MobileEventEnvelope(
+                topic: "mobile.sync.delta",
+                payloadJSON: try JSONEncoder().encode(MobileSyncDeltaEvent(
+                    epoch: cursor.epoch, collection: collection, fromRev: cursor.rev, toRev: cursor.rev + 1_000_000,
+                    records: records, removedIDs: []
+                )),
+                streamID: nil
+            ))
+        }
+
+        /// Makes the laptop fail to open these workspaces: their only terminal has an ID that none can have.
+        private func breakTerminals(of workspaces: [Workspace], on host: RemoteMacTestHost) throws {
+            let mirror = try #require(laptop.provider(host)).link.mirror.workspaces
+            let records = mirror.orderedRecords.filter { record in workspaces.contains { $0.id.uuidString == record.id } }
+            #expect(records.count == workspaces.count)
+            try pretend(records.map { record in
+                WorkspaceSyncRecord(
+                    id: record.id, windowID: record.windowID, title: record.title, currentDirectory: nil,
+                    isSelected: false, isPinned: false, groupID: record.groupID, preview: nil, previewAt: nil,
+                    lastActivityAt: 0, hasUnread: false, sortIndex: record.sortIndex,
+                    terminals: [WorkspaceSyncRecord.Terminal(
+                        id: "not-a-terminal-\(record.id)", title: "zsh", currentDirectory: nil, isReady: true,
+                        isFocused: true
+                    )]
+                )
+            }, in: .workspaces, after: mirror.cursor, on: host)
+        }
+
+        // MARK: The laptop
+
+        @discardableResult
+        private func openGroup(
+            _ shared: Opened, on id: RemoteMacID? = nil, progress: @escaping @MainActor (Int, Int) -> Void = { _, _ in }
+        ) async throws -> RemoteMacGroupOpening {
+            // It opens in the front window, and the test app has a window of its own.
+            window.makeKeyAndOrderFront(nil)
+            return try await laptop.hosts.openGroup(shared.group.uuidString, on: id ?? shared.id, progress: progress)
+        }
+
+        private func open(_ member: Workspace, of shared: Opened, focus: Bool = false) async throws {
+            window.makeKeyAndOrderFront(nil)
+            try await laptop.hosts.open(workspaceID: member.id.uuidString, on: shared.id, focus: focus)
+        }
+
+        /// The workspaces here that show this workspace of the host.
+        private func views(of workspace: Workspace, on host: RemoteMacTestHost) -> [Workspace] {
+            let ids = Set(laptop.panes(of: host).filter { $0.remoteWorkspaceID == workspace.id.uuidString }.map(\.workspaceID))
+            return ids.compactMap(Workspace.liveWorkspace(id:))
+        }
+
+        private func view(of workspace: Workspace, on host: RemoteMacTestHost) throws -> Workspace {
+            let views = views(of: workspace, on: host)
+            #expect(views.count == 1)
+            return try #require(views.first)
+        }
+
+        private func localGroup(_ id: UUID?) throws -> WorkspaceGroup {
+            try #require(manager.workspaceGroups.first { $0.id == id })
+        }
+
+        private func titles(in group: UUID?) -> [String?] {
+            manager.tabs.filter { $0.groupId == group && group != nil }.map(\.customTitle)
+        }
+
+        private func close(_ workspace: Workspace) {
+            workspace.owningTabManager?.closeWorkspace(workspace, recordHistory: false)
+        }
+
+        // MARK: Opening
+
+        @Test func aGroupOpensAsItIsOnTheHost() async throws {
+            let members = try ["Website", "docs", "blog"].map { try addWorkspace($0) }
+            let source = try #require(members[1].focusedPanelId)
+            _ = try #require(members[1].newTerminalSplit(from: source, orientation: .vertical, focus: false))
+            let shared = try await share(members)
+            manager.setWorkspaceGroupIcon(groupId: shared.group, symbol: "star.fill")
+            await laptop.wait {
+                laptop.provider(shared.host)?.link.mirror.groups.orderedRecords
+                    .contains { $0.iconSymbol == "star.fill" } == true
+            }
+            let before = tabs(of: shared), requests = shared.host.requests.all.count
+
+            var steps: [[Int]] = []
+            let opening = try await openGroup(shared) { steps.append([$0, $1]) }
+
+            #expect(opening.failed.isEmpty)
+            #expect(steps == [[0, 3], [1, 3], [2, 3], [3, 3]])
+            let group = try localGroup(opening.groupID)
+            #expect(group.id != shared.group)
+            #expect(group.name == "Website")
+            #expect(group.iconSymbol == "star.fill")
+            #expect(titles(in: group.id) == ["Website", "docs", "blog"])
+            let header = try view(of: members[0], on: shared.host)
+            #expect(group.liveAnchorWorkspaceId == header.id)
+            #expect(manager.selectedTabId == header.id)
+            guard case .split(.vertical, _, _, _) = try view(of: members[1], on: shared.host).deviceWorkspaceLayoutSnapshot() else {
+                Issue.record("The split is missing")
+                return await tearDown(shared.host)
+            }
+            let ids = members.map(\.id.uuidString)
+            #expect(group.follows == FollowedGroup(
+                hostID: shared.id.hex, groupID: shared.group.uuidString, name: "Website", icon: "star.fill",
+                header: ids[0], order: ids, opened: Set(ids)
+            ))
+
+            // The host has what it had, and wasn't asked for more.
+            #expect(tabs(of: shared) == before)
+            let methods = Set(shared.host.requests.all.dropFirst(requests).map(\.method))
+            #expect(methods.isDisjoint(with: [
+                "workspace.create", "mobile.terminal.create", "device.workspace.terminal.create", "mobile.terminal.close",
+                "workspace.close",
+            ]))
+            await tearDown(shared.host)
+        }
+
+        @Test func anUnknownIconIsTheDefaultOne() async throws {
+            let shared = try await share([try addWorkspace("Website")])
+            let mirror = try #require(laptop.provider(shared.host)).link.mirror.groups
+            try pretend([GroupSyncRecord(
+                id: shared.group.uuidString, name: "\u{202E}Shop\n", isCollapsed: false, isPinned: false,
+                iconSymbol: "no.such.symbol", anchorWorkspaceID: shared.members[0].id.uuidString, sortIndex: 0
+            )], in: .groups, after: mirror.cursor, on: shared.host)
+            let group = try localGroup(await openGroup(shared).groupID)
+            #expect(group.iconSymbol == nil)
+            #expect(group.name == "Shop")
+            #expect(group.follows?.icon == nil)
+            await tearDown(shared.host)
+        }
+
+        /// The next workspace is the header and is selected.
+        @Test func aHeaderThatFailsIsReplaced() async throws {
+            let shared = try await shareThree()
+            try breakTerminals(of: [shared.members[0]], on: shared.host)
+            let opening = try await openGroup(shared)
+            #expect(opening.failed == ["Website"])
+            let group = try localGroup(opening.groupID)
+            #expect(titles(in: group.id) == ["docs", "blog"])
+            #expect(group.liveAnchorWorkspaceId == (try view(of: shared.members[1], on: shared.host).id))
+            #expect(manager.selectedTabId == group.liveAnchorWorkspaceId)
+            #expect(group.follows?.header == nil)
+            await tearDown(shared.host)
+        }
+
+        @Test func oneThatFailsIsNamedAndTheOthersOpen() async throws {
+            let shared = try await share([
+                try addWorkspace("Website"), try addWorkspace("\u{202E}do\ncs"), try addWorkspace("blog"),
+            ])
+            try breakTerminals(of: [shared.members[1]], on: shared.host)
+            let count = manager.tabs.count
+            let opening = try await openGroup(shared)
+            #expect(opening.failed == ["docs"])
+            #expect(titles(in: opening.groupID) == ["Website", "blog"])
+            // It left nothing behind, and isn't taken for one that the user closed.
+            #expect(manager.tabs.count == count + 2)
+            let follows = try #require(try localGroup(opening.groupID).follows)
+            #expect(follows.opened == [shared.members[0].id.uuidString, shared.members[2].id.uuidString])
+            #expect(follows.dismissed.isEmpty)
+            await tearDown(shared.host)
+        }
+
+        @Test func withoutAnyWorkspaceThereIsNoGroup() async throws {
+            let shared = try await shareThree()
+            try breakTerminals(of: shared.members, on: shared.host)
+            let before = manager.tabs.map(\.id)
+            await #expect(throws: SurfaceCatalogError.self) { try await openGroup(shared) }
+            #expect(manager.workspaceGroups.map(\.id) == [shared.group])
+            #expect(manager.tabs.map(\.id) == before)
+            #expect(manager.selectedTabId == self.shared.id)
+            await tearDown(shared.host)
+        }
+
+        @Test func openingNeedsAConnectionAndAGroup() async throws {
+            let shared = try await shareThree()
+            await #expect(throws: RemoteMacHosts.Failure.workspaceNotFound) {
+                _ = try await laptop.hosts.openGroup(UUID().uuidString, on: shared.id) { _, _ in }
+            }
+            laptop.hosts.disconnect(shared.id)
+            await #expect(throws: DeviceLinkError.notConnected) { try await openGroup(shared) }
+            #expect(manager.workspaceGroups.map(\.id) == [shared.group])
+            await tearDown(shared.host)
+        }
+
+        @Test func aWorkspaceWithoutATerminalIsLeftOut() async throws {
+            let shared = try await share([
+                try addWorkspace("Website"), try addWorkspace("preview", .browser), try addWorkspace("blog"),
+            ])
+            let before = tabs(of: shared)
+            let opening = try await openGroup(shared)
+            #expect(opening.failed.isEmpty)
+            #expect(titles(in: opening.groupID) == ["Website", "blog"])
+            #expect(tabs(of: shared) == before)
+
+            // Whoever opens it anyway gets no terminal on the host.
+            let provider = try #require(laptop.provider(shared.host))
+            let empty = SurfaceRemoteWorkspace(id: UUID().uuidString, name: "empty", index: 0, focused: false)
+            await #expect(throws: SurfaceCatalogError.nothingToOpen("empty")) {
+                _ = try await TerminalController.openExistingRemoteWorkspace(
+                    empty, machine: provider.machine, provider: provider, catalog: laptop.catalog, focus: false,
+                    makesTerminal: false
+                )
+            }
+            #expect(shared.host.requests.methods.isDisjoint(with: ["mobile.terminal.create", "workspace.create"]))
+            await tearDown(shared.host)
+        }
+
+        @Test func aGroupWithoutTerminalsHasNothingToOpen() async throws {
+            let shared = try await share([try addWorkspace("Website", .browser)])
+            await #expect(throws: SurfaceCatalogError.nothingToOpen("Website")) { try await openGroup(shared) }
+            #expect(manager.workspaceGroups.map(\.id) == [shared.group])
+            await tearDown(shared.host)
+        }
+
+        /// The laptop has decided to open it when its last terminal ends.
+        @Test func aTerminalThatEndsMeanwhileIsNoFailure() async throws {
+            let shared = try await shareThree()
+            let docs = shared.members[1]
+            let terminal = try #require(docs.focusedPanelId)
+            hook.whileOpening(docs) {
+                let pane = docs.bonsplitController.allPaneIds.first
+                #expect(pane.flatMap { docs.newBrowserSurface(inPane: $0, focus: false) } != nil)
+                #expect(docs.closePanel(terminal, force: true))
+                await laptop.wait {
+                    laptop.provider(shared.host)?.link.mirror.workspaces.orderedRecords
+                        .first { $0.id == docs.id.uuidString }?.terminals.isEmpty == true
+                }
+            }
+            let count = manager.tabs.count
+            let opening = try await openGroup(shared)
+            #expect(opening.failed.isEmpty)
+            #expect(titles(in: opening.groupID) == ["Website", "blog"])
+            #expect(manager.tabs.count == count + 2)
+            #expect(docs.panels.count == 1)
+            #expect(try localGroup(opening.groupID).follows?.dismissed.isEmpty == true)
+            await tearDown(shared.host)
+        }
+
+        @Test func aFullWindowTakesWhatFits() async throws {
+            let shared = try await shareThree()
+            let provider = try #require(laptop.provider(shared.host))
+            let paired = try #require(laptop.entry(shared.id)).host
+            func follower(room: Int) -> RemoteMacGroupFollower {
+                RemoteMacGroupFollower(
+                    catalog: laptop.catalog, managers: { [manager] in [manager] }, windowLimit: manager.tabs.count + room
+                )
+            }
+            await #expect(throws: SavedWorkspaceGroupError.self) {
+                _ = try await follower(room: 0).open(
+                    groupID: shared.group.uuidString, on: paired, provider: provider, in: manager
+                ) { _, _ in }
+            }
+            #expect(manager.workspaceGroups.map(\.id) == [shared.group])
+
+            let opening = try await follower(room: 1).open(
+                groupID: shared.group.uuidString, on: paired, provider: provider, in: manager
+            ) { _, _ in }
+            #expect(opening.failed == ["docs", "blog"])
+            #expect(titles(in: opening.groupID) == ["Website"])
+            await tearDown(shared.host)
+        }
+
+        @Test func whatIsOpenAlreadyIsUsedAsItIs() async throws {
+            let shared = try await share(["Website", "docs", "blog", "shop"].map { try addWorkspace($0) })
+            for member in [shared.members[1], shared.members[3]] {
+                try await open(member, of: shared)
+            }
+            let docs = try view(of: shared.members[1], on: shared.host)
+            // The user has this one in a group of their own.
+            let shop = try view(of: shared.members[3], on: shared.host)
+            let own = try #require(manager.createWorkspaceGroup(name: "Mine", childWorkspaceIds: [shop.id], selectAnchor: false))
+
+            let opening = try await openGroup(shared)
+            #expect(opening.failed.isEmpty)
+            #expect(titles(in: opening.groupID) == ["Website", "docs", "blog"])
+            #expect(try view(of: shared.members[1], on: shared.host) === docs)
+            #expect(try view(of: shared.members[3], on: shared.host) === shop)
+            #expect(shop.groupId == own)
+            #expect(try localGroup(opening.groupID).follows?.dismissed == [shared.members[3].id.uuidString])
+            await tearDown(shared.host)
+        }
+
+        // MARK: While it opens
+
+        @Test func oneClosedHereMeanwhileStaysClosed() async throws {
+            let shared = try await shareThree()
+            hook.whileOpening(shared.members[2]) {
+                for view in views(of: shared.members[1], on: shared.host) { close(view) }
+            }
+            let before = tabs(of: shared)
+            let opening = try await openGroup(shared)
+            #expect(opening.failed.isEmpty)
+            #expect(titles(in: opening.groupID) == ["Website", "blog"])
+            #expect(try localGroup(opening.groupID).follows?.dismissed == [shared.members[1].id.uuidString])
+            #expect(tabs(of: shared) == before)
+            await tearDown(shared.host)
+        }
+
+        @Test func theUsersSelectionAndFocusStay() async throws {
+            let shared = try await shareThree()
+            let field = NSTextView(frame: NSRect(x: 0, y: 0, width: 100, height: 20))
+            window.contentView?.addSubview(field)
+            hook.whileOpening(shared.members[1]) {
+                // The header was selected as soon as it was there.
+                #expect(manager.selectedTabId == views(of: shared.members[0], on: shared.host).first?.id)
+                manager.selectWorkspace(self.shared.workspace)
+                #expect(window.makeFirstResponder(field))
+            }
+            #expect(titles(in: try await openGroup(shared).groupID) == ["Website", "docs", "blog"])
+            #expect(manager.selectedTabId == self.shared.id)
+            #expect(window.firstResponder === field)
+            await tearDown(shared.host)
+        }
+
+        /// The user is somewhere else before the header is there.
+        @Test func aHeaderThatComesLaterDoesNotTakeTheSelection() async throws {
+            let shared = try await shareThree()
+            let other = try addWorkspace("Other")
+            hook.whileOpening(shared.members[0]) { manager.selectWorkspace(other) }
+            #expect(titles(in: try await openGroup(shared).groupID) == ["Website", "docs", "blog"])
+            #expect(manager.selectedTabId == other.id)
+            await tearDown(shared.host)
+        }
+
+        /// The group is selected in its own window, which doesn't come to the front.
+        @Test func aWindowThatTheUserWentToStaysInFront() async throws {
+            let shared = try await shareThree()
+            let other = NSWindow(
+                contentRect: NSRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.titled], backing: .buffered,
+                defer: false
+            )
+            other.isReleasedWhenClosed = false
+            let terminals = TerminalPortalTestWorkspace()
+            terminals.bind(to: other)
+            hook.whileOpening(shared.members[1]) { other.makeKeyAndOrderFront(nil) }
+            let opening = try await openGroup(shared)
+            #expect(opening.failed.isEmpty)
+            #expect(NSApp.orderedWindows.first { $0 === other || $0 === window } === other)
+            #expect(manager.selectedTabId == (try localGroup(opening.groupID).liveAnchorWorkspaceId))
+            terminals.tearDown()
+            other.close()
+            await tearDown(shared.host)
+        }
+
+        @Test func aLostConnectionKeepsWhatIsOpen() async throws {
+            let shared = try await shareThree()
+            hook.whileOpening(shared.members[1]) {
+                laptop.hosts.disconnect(shared.id)
+            }
+            let opening = try await openGroup(shared)
+            #expect(opening.failed == ["docs", "blog"])
+            #expect(titles(in: opening.groupID) == ["Website"])
+            let follows = try #require(try localGroup(opening.groupID).follows)
+            #expect(follows.opened == [shared.members[0].id.uuidString])
+            #expect(follows.dismissed.isEmpty)
+            #expect(follows.order == shared.members.map(\.id.uuidString))
+
+            // Once more, and the rest is there.
+            await laptop.connect(shared.id)
+            await waitForGroup(shared.group, of: shared.members, on: shared.host)
+            let again = try await openGroup(shared)
+            #expect(again == RemoteMacGroupOpening(groupID: opening.groupID, failed: []))
+            #expect(titles(in: opening.groupID) == ["Website", "docs", "blog"])
+            await tearDown(shared.host)
+        }
+
+        @Test func anUngroupedGroupGetsNothingMore() async throws {
+            let shared = try await shareThree()
+            hook.whileOpening(shared.members[1]) {
+                guard let group = views(of: shared.members[0], on: shared.host).first?.groupId else {
+                    Issue.record("The first workspace isn't in a group")
+                    return
+                }
+                manager.ungroupWorkspaceGroup(groupId: group)
+            }
+            #expect(try await openGroup(shared) == RemoteMacGroupOpening(groupID: nil, failed: []))
+            #expect(manager.workspaceGroups.map(\.id) == [shared.group])
+            #expect(try view(of: shared.members[0], on: shared.host).groupId == nil)
+            #expect(views(of: shared.members[1], on: shared.host).isEmpty)
+            #expect(views(of: shared.members[2], on: shared.host).isEmpty)
+            await tearDown(shared.host)
+        }
+
+        @Test func aSecondClickMakesNoSecondCopy() async throws {
+            let shared = try await shareThree()
+            async let first = openGroup(shared)
+            async let second = openGroup(shared)
+            async let single: Void = open(shared.members[2], of: shared)
+            let openings = try await [first, second]
+            try await single
+            #expect(openings[0].groupID != nil)
+            #expect(openings[0] == openings[1])
+            for member in shared.members { #expect(views(of: member, on: shared.host).count == 1) }
+            #expect(manager.workspaceGroups.count == 2)
+            await tearDown(shared.host)
+        }
+
+        @Test func twoHostsGiveTwoGroups() async throws {
+            let shared = try await shareThree()
+            let host = makeHost(name: "Mini")
+            await host.listen()
+            let id = try await laptop.addPairing(with: host, at: "mini.local")
+            await laptop.connect(id)
+            await waitForGroup(shared.group, of: shared.members, on: host)
+
+            let first = try await openGroup(shared)
+            let second = try await openGroup(shared, on: id)
+            #expect(first.groupID != second.groupID)
+            for (opening, hostID) in [(first, shared.id), (second, id)] {
+                let group = try localGroup(opening.groupID)
+                #expect(group.name == "Website")
+                #expect(group.follows?.hostID == hostID.hex)
+                #expect(titles(in: group.id) == ["Website", "docs", "blog"])
+            }
+            await tearDown(shared.host, host)
+        }
+
+        // MARK: Opening again
+
+        @Test func openGroupBringsBackWhatIsMissing() async throws {
+            let shared = try await shareThree()
+            let opening = try await openGroup(shared)
+            let blog = try view(of: shared.members[2], on: shared.host)
+            close(try view(of: shared.members[1], on: shared.host))
+            manager.removeWorkspaceFromGroup(workspaceId: blog.id)
+            manager.selectWorkspace(self.shared.workspace)
+            // The user's own name stays, because the host's is still the same.
+            manager.renameWorkspaceGroup(groupId: try #require(opening.groupID), name: "Mine")
+
+            #expect(try await openGroup(shared) == opening)
+            #expect(titles(in: opening.groupID) == ["Website", "docs", "blog"])
+            #expect(try view(of: shared.members[2], on: shared.host) === blog)
+            #expect(manager.selectedTabId == (try view(of: shared.members[0], on: shared.host).id))
+            #expect(manager.workspaceGroups.count == 2)
+            let group = try localGroup(opening.groupID)
+            #expect(group.name == "Mine")
+            #expect(group.follows?.dismissed.isEmpty == true)
+            #expect(group.follows?.opened == Set(shared.members.map(\.id.uuidString)))
+            await tearDown(shared.host)
+        }
+
+        @Test func aWorkspaceInAnotherWindowStaysThere() async throws {
+            let shared = try await shareThree()
+            let opening = try await openGroup(shared)
+            let docs = try view(of: shared.members[1], on: shared.host)
+            let (other, otherWindow) = try moveToAnotherWindow(docs)
+
+            #expect(try await openGroup(shared) == opening)
+            #expect(try view(of: shared.members[1], on: shared.host) === docs)
+            #expect(docs.owningTabManager === other.workspace.owningTabManager)
+            #expect(titles(in: opening.groupID) == ["Website", "blog"])
+            #expect(try localGroup(opening.groupID).follows?.dismissed == [shared.members[1].id.uuidString])
+
+            // Open shows it where it is.
+            #expect(docs.owningTabManager?.selectedTabId != docs.id)
+            try await open(shared.members[1], of: shared, focus: true)
+            #expect(docs.owningTabManager?.selectedTabId == docs.id)
+            #expect(views(of: shared.members[1], on: shared.host).count == 1)
+            close(docs)
+            other.tearDown()
+            otherWindow.close()
+            await tearDown(shared.host)
+        }
+
+        private func moveToAnotherWindow(_ workspace: Workspace) throws -> (TerminalPortalTestWorkspace, NSWindow) {
+            let other = TerminalPortalTestWorkspace()
+            let window = NSWindow(
+                contentRect: NSRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.titled, .closable],
+                backing: .buffered, defer: false
+            )
+            window.isReleasedWhenClosed = false
+            other.bind(to: window)
+            let app = try #require(AppDelegate.shared)
+            let manager = try #require(other.workspace.owningTabManager)
+            let id = try #require(app.windowId(for: manager))
+            #expect(app.moveWorkspaceToWindow(workspaceId: workspace.id, windowId: id, focus: false))
+            return (other, window)
+        }
+
+        // MARK: A single workspace
+
+        @Test func openSelectsWhatIsOpen() async throws {
+            let shared = try await shareThree()
+            let opening = try await openGroup(shared)
+            let docs = try view(of: shared.members[1], on: shared.host)
+            manager.selectWorkspace(self.shared.workspace)
+            try await open(shared.members[1], of: shared)
+            #expect(manager.selectedTabId == self.shared.id)
+            try await open(shared.members[1], of: shared, focus: true)
+            #expect(manager.selectedTabId == docs.id)
+
+            // Moved out of the group, it stays out.
+            manager.removeWorkspaceFromGroup(workspaceId: docs.id)
+            manager.selectWorkspace(self.shared.workspace)
+            try await open(shared.members[1], of: shared, focus: true)
+            #expect(manager.selectedTabId == docs.id)
+            #expect(try view(of: shared.members[1], on: shared.host) === docs)
+            #expect(titles(in: opening.groupID) == ["Website", "blog"])
+            await tearDown(shared.host)
+        }
+
+        @Test(arguments: [true, false])
+        func openPutsAClosedOneBackIntoItsGroup(focus: Bool) async throws {
+            let shared = try await shareThree()
+            let opening = try await openGroup(shared)
+            close(try view(of: shared.members[1], on: shared.host))
+            close(try view(of: shared.members[2], on: shared.host))
+            manager.selectWorkspace(self.shared.workspace)
+
+            try await open(shared.members[1], of: shared, focus: focus)
+            let docs = try view(of: shared.members[1], on: shared.host)
+            #expect(titles(in: opening.groupID) == ["Website", "docs"])
+            #expect(manager.selectedTabId == (focus ? docs.id : self.shared.id))
+            // The other one stays closed.
+            let follows = try #require(try localGroup(opening.groupID).follows)
+            #expect(follows.opened == Set(shared.members.prefix(2).map(\.id.uuidString)))
+            #expect(follows.dismissed == [shared.members[2].id.uuidString])
+            await tearDown(shared.host)
+        }
+
+        /// As before groups: a single workspace opens in no group, and an empty one gets a terminal.
+        @Test func openWorksAsBeforeWithoutAFollowedGroup() async throws {
+            let shared = try await share([try addWorkspace("Website"), try addWorkspace("preview", .browser)])
+            try await open(shared.members[0], of: shared, focus: true)
+            let view = try view(of: shared.members[0], on: shared.host)
+            #expect(view.groupId == nil)
+            #expect(view.customTitle == "Website")
+            #expect(manager.selectedTabId == view.id)
+            #expect(manager.workspaceGroups.map(\.id) == [shared.group])
+            await tearDown(shared.host)
+        }
+
+        // MARK: Where workspaces are open
+
+        @Test func aWorkspaceIsWhereItsTabsAre() async throws {
+            let shared = try await shareThree()
+            for member in shared.members {
+                try await open(member, of: shared)
+            }
+            let views = try shared.members.map { try view(of: $0, on: shared.host) }
+            let ids = shared.members.map(\.id.uuidString)
+            let machine = laptop.machine(shared.host)
+            func record(_ group: String, opened: Set<String>) -> FollowedGroup {
+                FollowedGroup(hostID: shared.id.hex, groupID: group, name: group, opened: opened)
+            }
+            func look(from group: UUID?, _ record: FollowedGroup) -> FollowedGroupView {
+                let managers = AppDelegate.shared?.liveWorkspaceIdentityTabManagers() ?? []
+                return FollowedGroupView(
+                    of: group, following: record, in: manager, among: managers, machine: machine,
+                    // The host has moved "docs" from group A to group B.
+                    list: HostGroupList(group: HostGroupList.Group(name: "B"), workspaces: ids.map {
+                        HostGroupList.Workspace(id: $0, groupID: $0 == ids[1] ? "B" : "A", hasTerminals: true)
+                    }),
+                    catalog: laptop.catalog
+                )
+            }
+            let b = record("B", opened: [])
+            #expect(look(from: nil, b) == FollowedGroupView(members: [], joinable: Set(ids)))
+
+            // In another group that follows the host and is about to let it go.
+            let groupA = try #require(manager.createWorkspaceGroup(
+                name: "A", childWorkspaceIds: [views[0].id, views[1].id], selectAnchor: false
+            ))
+            #expect(look(from: nil, b) == FollowedGroupView(members: [], joinable: [ids[2]], elsewhere: [ids[0], ids[1]]))
+            manager.setFollowedGroup(groupId: groupA, record("A", opened: [ids[0], ids[1]]))
+            #expect(look(from: nil, b) == FollowedGroupView(
+                members: [], joinable: [ids[2]], elsewhere: [ids[0]], releasing: [ids[1]]
+            ))
+            // The user put it there, or that group follows another Mac.
+            manager.setFollowedGroup(groupId: groupA, record("A", opened: [ids[0]]))
+            #expect(look(from: nil, b).releasing.isEmpty)
+            manager.setFollowedGroup(groupId: groupA, FollowedGroup(
+                hostID: String(repeating: "ab", count: 32), groupID: "A", name: "A", opened: Set(ids)
+            ))
+            #expect(look(from: nil, b).releasing.isEmpty)
+            #expect(look(from: groupA, record("A", opened: [])).members == [ids[0], ids[1]])
+
+            // In another window, also when that group is about to let it go.
+            manager.setFollowedGroup(groupId: groupA, record("A", opened: [ids[0], ids[1]]))
+            let (other, otherWindow) = try moveToAnotherWindow(views[2])
+            #expect(look(from: nil, b).elsewhere == [ids[0], ids[2]])
+
+            // A workspace with tabs of two of the host's workspaces stands for neither.
+            _ = try await laptop.catalog.project(
+                try #require(laptop.panes(of: shared.host).first { $0.remoteWorkspaceID == ids[2] }).resource,
+                into: .workspace(id: views[1].id, placement: .tab), focus: false, reuseExisting: false
+            )
+            #expect(look(from: groupA, record("A", opened: [])) == FollowedGroupView(
+                members: [ids[0]], elsewhere: [ids[1], ids[2]]
+            ))
+            // The host's own workspaces have the same terminals, but show nothing of the host.
+            #expect(manager.hostViews(of: machine, in: laptop.catalog).map(\.workspace.id) == [views[0].id, views[1].id])
+            close(views[2])
+            other.tearDown()
+            otherWindow.close()
+            await tearDown(shared.host)
+        }
+    }
+}

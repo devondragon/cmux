@@ -34,6 +34,9 @@ final class RemoteMacTestHostList: RemoteMacHostList {
     func connect(_ id: RemoteMacID) { calls.append(.connect(id)) }
     func disconnect(_ id: RemoteMacID) { calls.append(.disconnect(id)) }
     func open(workspaceID: String, on id: RemoteMacID, focus: Bool) async throws { throw DeviceLinkError.notConnected }
+    func openGroup(
+        _ groupID: String, on id: RemoteMacID, progress: @escaping @MainActor (Int, Int) -> Void
+    ) async throws -> RemoteMacGroupOpening { throw DeviceLinkError.notConnected }
     func setAddress(_ typed: String, for id: RemoteMacID) async throws {}
     func remove(_ id: RemoteMacID) async throws -> RemoteMacHosts.Removal { throw PairedMacStoreError.notSaved }
 

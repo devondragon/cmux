@@ -59,7 +59,7 @@ extension RemoteMacConnectRow {
     }
 
     /// A workspace is listed even when its name has nothing to see, because it can be opened.
-    private static func shownName(of workspace: SurfaceRemoteWorkspace) -> String {
+    static func shownName(of workspace: SurfaceRemoteWorkspace) -> String {
         let name = RemoteMacNameCleaner.workspaces.clean(workspace.name)
         guard name.isEmpty else { return name }
         return String(localized: "menu.history.untitledWorkspace", defaultValue: "Untitled Workspace")

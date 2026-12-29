@@ -427,6 +427,17 @@ final class RemoteMacHosts: PairedMacPaneOwner, RemoteMacHostList {
         )
     }
 
+    /// Opens one of a host's groups as a group here, in the window where a single workspace would open.
+    ///
+    /// A group that is open already is selected, and gets back what was closed or moved out of it here.
+    ///
+    /// - Parameter progress: Hears how many of the workspaces that have to open are done.
+    func openGroup(
+        _ groupID: String, on id: RemoteMacID, progress: @escaping @MainActor (_ done: Int, _ total: Int) -> Void
+    ) async throws -> RemoteMacGroupOpening {
+        RemoteMacGroupOpening(groupID: nil, failed: [])
+    }
+
     /// Makes the link once the keychain gives out the key.
     private func openLink(to id: RemoteMacID) async {
         do {

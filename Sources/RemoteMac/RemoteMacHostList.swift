@@ -12,6 +12,9 @@ protocol RemoteMacHostList: AnyObject {
     func connect(_ id: RemoteMacID)
     func disconnect(_ id: RemoteMacID)
     func open(workspaceID: String, on id: RemoteMacID, focus: Bool) async throws
+    func openGroup(
+        _ groupID: String, on id: RemoteMacID, progress: @escaping @MainActor (_ done: Int, _ total: Int) -> Void
+    ) async throws -> RemoteMacGroupOpening
     func pair(address: String, code: String) async throws -> PairedHost
     func setAddress(_ typed: String, for id: RemoteMacID) async throws
     func remove(_ id: RemoteMacID) async throws -> RemoteMacHosts.Removal

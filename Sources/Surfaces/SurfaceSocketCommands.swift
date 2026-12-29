@@ -449,7 +449,9 @@ extension TerminalController {
         machine: SurfaceMachineID,
         provider: any SurfaceProvider,
         catalog: SurfaceCatalog,
-        focus: Bool
+        focus: Bool,
+        host: SurfaceCatalog.NewWorkspaceHost = .app, // Fork: the window of a followed group
+        makesTerminal: Bool = true // Fork: without it, an empty workspace throws `nothingToOpen`
     ) async throws -> (workspaceID: UUID, projections: [SurfaceProjection], starterTerminalID: String?) {
         var starterTerminalID: String?
         let group: SurfaceResourceGroup
