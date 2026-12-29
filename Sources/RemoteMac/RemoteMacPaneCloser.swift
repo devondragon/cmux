@@ -11,15 +11,18 @@ struct RemoteMacPaneCloser {
 
     /// Closes all panes of the host, and the workspaces that this leaves empty. A pinned one stays, with a shell.
     func closeAll(in workspaces: [Workspace]) {
-        close(shownPanes + workspaces.flatMap { reservedPanes(in: $0) }, evenIfPinned: false)
+        close(shownPanes + workspaces.flatMap { reservedPanes(in: $0) }, hostClosedThem: false)
     }
 
-    /// Closes the panes of one of the host's workspaces here, and the workspace here if that leaves it empty.
+    /// Closes the panes of a workspace that the host closed, and the workspace here if that leaves it empty.
+    ///
+    /// Nothing goes to Recently Closed, because the user closed nothing. Reopened, it would only wait for
+    /// terminals that are gone.
     func close(_ remoteWorkspaceID: String, in workspace: Workspace) {
         close(
             shownPanes.filter { $0.workspaceID == workspace.id && $0.remoteID == remoteWorkspaceID }
                 + reservedPanes(in: workspace).filter { $0.remoteID == remoteWorkspaceID || $0.remoteID == nil },
-            evenIfPinned: true
+            hostClosedThem: true
         )
     }
 
@@ -38,25 +41,25 @@ struct RemoteMacPaneCloser {
             .map { ($0.panelID, workspace.id, $0.remoteWorkspaceID) }
     }
 
-    private func close(_ panes: [Pane], evenIfPinned: Bool) {
+    private func close(_ panes: [Pane], hostClosedThem: Bool) {
         // The ones in a Dock first. What is in the Dock then is not the host's.
         let byPlace = Dictionary(grouping: panes) { DockSplitStore.liveStore(containingPanel: $0.panelID) != nil }
         for pane in byPlace[true] ?? [] {
             SurfacePaneFactory.close(panelID: pane.panelID, in: pane.workspaceID)
         }
         for pane in byPlace[false] ?? [] {
-            if let workspace = Workspace.liveWorkspace(id: pane.workspaceID), workspace.panels.count <= 1 {
-                if hasDockTabs(thatCloseWith: workspace) {
-                    // The workspace stays because of them, with a shell in place of the pane.
-                    catalog.withProjectionEndReason(for: [pane.panelID], reason: .replaced) {
-                        _ = workspace.closePanel(pane.panelID, force: true)
-                    }
-                    continue
+            guard let workspace = Workspace.liveWorkspace(id: pane.workspaceID) else { continue }
+            let isLast = workspace.panels.count <= 1, staysForDock = isLast && hasDockTabs(thatCloseWith: workspace)
+            if isLast, !staysForDock, hostClosedThem, workspace.owningTabManager?
+                .closeWorkspaceNonInteractively(workspace, recordHistory: false, allowPinned: true) == true { continue }
+            if staysForDock || hostClosedThem {
+                // If it was the last one, the workspace gets a shell in its place.
+                catalog.withProjectionEndReason(for: [pane.panelID], reason: .replaced) {
+                    _ = workspace.closePanel(pane.panelID, force: true)
                 }
-                if evenIfPinned, workspace.owningTabManager?
-                    .closeWorkspaceNonInteractively(workspace, allowPinned: true) == true { continue }
+            } else {
+                SurfacePaneFactory.closeExited(panelID: pane.panelID, in: pane.workspaceID)
             }
-            SurfacePaneFactory.closeExited(panelID: pane.panelID, in: pane.workspaceID)
         }
     }
 

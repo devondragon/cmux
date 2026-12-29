@@ -339,6 +339,50 @@ extension MobileHostAuthorizationTests.RemoteMacGroupTests {
         await tearDown(opened.host)
     }
 
+    /// The host reopens it from Recently Closed, so it has the same ID. The user didn't close it here.
+    @Test func whatComesBackOnTheHostOpensAgain() async throws {
+        let opened = try await shareThree()
+        let group = try await follow(opened)
+        let docs = opened.members[1].id
+        try await change(opened) { manager.closeWorkspace(opened.members[1]) }
+        #expect(titles(in: group) == ["Website", "blog"])
+        try reopenLastClosed(docs)
+        await laptop.wait {
+            laptop.provider(opened.host)?.link.mirror.workspaces.orderedRecords
+                .first { $0.id == docs.uuidString }?.groupID == opened.group.uuidString
+        }
+        await finishPasses(opened.id)
+        #expect(Set(titles(in: group)) == ["Website", "docs", "blog"])
+        #expect(titles(in: group) == titles(in: opened.group))
+        await tearDown(opened.host)
+    }
+
+    /// A local workspace kept the group while the host's one was gone, and gives the header back.
+    @Test func aGroupThatComesBackHasItsHeaderAgain() async throws {
+        let opened = try await share([try addWorkspace("Website")])
+        let group = try await follow(opened)
+        let hostGroup = try localGroup(opened.group), website = opened.members[0].id
+        let local = try addWorkspace("local")
+        manager.addWorkspaceToGroup(workspaceId: local.id, groupId: group)
+        try await change(opened) { manager.closeWorkspace(opened.members[0]) }
+        #expect(titles(in: group) == ["local"])
+        try reopenLastClosed(website)
+        manager.workspaceGroups.append(hostGroup)
+        try #require(Workspace.liveWorkspace(id: website)).groupId = opened.group
+        await laptop.wait {
+            laptop.provider(opened.host)?.link.mirror.groups.orderedRecords.contains { $0.id == opened.group.uuidString } == true
+        }
+        await finishPasses(opened.id)
+        #expect(titles(in: group) == ["Website", "local"])
+        #expect(try localGroup(group).liveAnchorWorkspaceId != local.id)
+        await tearDown(opened.host)
+    }
+
+    private func reopenLastClosed(_ id: UUID) throws {
+        #expect(AppDelegate.shared?.reopenMostRecentlyClosedItem(preferredTabManager: manager, shouldActivate: false) == true)
+        #expect(Workspace.liveWorkspace(id: id) != nil)
+    }
+
     // MARK: Closed or moved out here
 
     /// It stays out after a change on the host, a reconnect and a restart, until the user opens it again.
