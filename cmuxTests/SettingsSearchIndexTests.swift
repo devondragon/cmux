@@ -1,3 +1,4 @@
+import CmuxSettingsUI
 import Testing
 
 #if canImport(cmux_DEV)
@@ -62,6 +63,14 @@ struct SettingsSearchIndexTests {
             SettingsSearchIndex.entries(matching: "copy on select").first?.id
                 == SettingsSearchIndex.settingID(for: .terminal, idSuffix: "copy-on-select")
         )
+    }
+
+    /// Fork: `settings open remoteMacs` sends the raw value, and the window looks up the page with it.
+    @Test func remoteMacsPageCanBeOpenedAndFound() throws {
+        let target = try #require(SettingsNavigationTarget(rawValue: "remoteMacs"))
+        #expect(SettingsSectionID(rawValue: target.rawValue) == .remoteMacs)
+        #expect(SettingsSectionID.remoteMacs.title == target.title)
+        assertSearch("pair laptop", contains: SettingsSearchIndex.sectionID(for: target))
     }
 
     @Test func settingsPathAnchorIncludesBrowserEnabled() {

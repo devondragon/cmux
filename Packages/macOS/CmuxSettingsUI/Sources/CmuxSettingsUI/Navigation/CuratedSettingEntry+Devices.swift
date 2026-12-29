@@ -1,11 +1,11 @@
 import Foundation
 
 extension Array where Element == CuratedSettingEntry {
-    /// `entries` followed by ``devicesEntries``. A call rather than `+` at the
+    /// `entries` followed by ``devicesEntries`` and ``remoteMacsEntries``. A call rather than `+` at the
     /// end of ``cmuxDefault(catalog:)`` keeps that large literal's contextual
     /// type concrete, so it type-checks without operator overload search.
     static func appendingDevicesEntries(to entries: [CuratedSettingEntry]) -> [CuratedSettingEntry] {
-        entries + devicesEntries
+        entries + devicesEntries + remoteMacsEntries // Fork: DMX-11 adds remoteMacsEntries
     }
 
     /// Search entries for the two Devices switches, so a query such as

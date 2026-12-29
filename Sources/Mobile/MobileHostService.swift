@@ -6,6 +6,7 @@ import CmuxIrohTransport
 import CmuxIrxTransport
 import CmuxMobileHost
 import CmuxMobileTransport
+import CmuxRemoteMac // Fork
 import CmuxSettings
 import CmuxTerminalCore
 import CryptoKit
@@ -266,7 +267,7 @@ final class MobileHostService {
     /// Process-lifetime owner for the repository-root summary TTL cache.
     let workspaceChangesService = WorkspaceChangesService()
 
-    nonisolated private static let terminalThemeRevisionEpoch = UUID().uuidString
+    nonisolated static let terminalThemeRevisionEpoch = UUID().uuidString // Fork: also in pairedMacStatusResult
     /// The single shape every public `mobile.host.status` reply uses (the
     /// public-status cache, the network status gate, and
     /// `TerminalController`'s no-private-metadata branch), so the fields
@@ -885,7 +886,7 @@ final class MobileHostService {
             configuredPort: desiredPort,
             usesEphemeralFallback: state.usesEphemeralFallback,
             routes: state.isRunning ? routes : [],
-            activeConnectionCount: MobileHostConnectionRegistry.shared.count,
+            activeConnectionCount: MobileHostConnectionRegistry.shared.countWithoutPairedMacs, // Fork
             lastErrorDescription: state.failureDescription,
             pendingPortChange: state.isRunning && state.preferredPort != desiredPort,
             localSocketAddresses: state.localSocketAddresses,
@@ -899,12 +900,12 @@ final class MobileHostService {
         let runtime = pairingRuntime
         if !runtime.isNetworkingAllowed { runtime.prepareForStop() }
         Task { @MainActor in await runtime.applyManagedNetworkingPolicy() }
-        #if DEBUG
         // Fork: iPhone networking can stay allowed while policy bans incoming Macs.
-        for connection in MobileHostConnectionRegistry.shared.removePairedMacsBannedByPolicy() {
-            Task { await connection.close(reason: "remote control disabled by managed policy") }
+        if MobileRemoteControlPolicy.isDisabled {
+            for connection in MobileHostConnectionRegistry.shared.removePairedMacs(nil) {
+                Task { await connection.close(reason: "remote control disabled by managed policy") }
+            }
         }
-        #endif
         if runtime.isNetworkingAllowed {
             startNetworkPathMonitorIfNeeded()
         } else {
@@ -961,14 +962,13 @@ final class MobileHostService {
             0
         case .stackBearer:
             MobileHostConnection.defaultFirstFrameTimeoutNanoseconds
-        #if DEBUG
         case .pairedMac: // Fork
             MobileHostConnection.defaultFirstFrameTimeoutNanoseconds
-        #endif
         }
         let session = MobileHostConnection(
             id: id,
             transport: transport,
+            authorization: authorization, // Fork
             firstFrameTimeoutNanoseconds: firstFrameTimeoutNanoseconds
                 ?? defaultFirstFrameTimeout,
             independentEventWriter: independentEventWriter,
@@ -998,10 +998,12 @@ final class MobileHostService {
                 if case .irohAdmission = authorization {
                     return await irohAdmissionIsAuthorized()
                 }
-                #if DEBUG
-                // Fork: a policy that arrives mid-session ends a paired Mac's access.
-                if authorization == .pairedMac { return !remoteControlDisabledByPolicy() }
-                #endif
+                // Fork: a removal, the setting or a policy can end a paired Mac's access at any time.
+                if case .pairedMac = authorization {
+                    // Asked first, because the host disconnects every paired Mac when it says no.
+                    let isAllowed = await isCurrent()
+                    return isAllowed && !remoteControlDisabledByPolicy()
+                }
                 return true
             },
             handleRequest: { request in
@@ -1065,6 +1067,14 @@ final class MobileHostService {
             MobileHostRequestActivity.endConnection()
             return expectedExit
         }
+        // Fork: whoever ended a paired Mac's access before the insert didn't find this connection.
+        if case .pairedMac = authorization {
+            let isAllowed = remoteControlDisabledByPolicy() ? false : await isCurrent()
+            guard isAllowed else {
+                await session.close(reason: "access ended while connecting")
+                return expectedExit
+            }
+        }
         return await session.run()
     }
 
@@ -1079,10 +1089,15 @@ final class MobileHostService {
             return await stackAuthorization(request)
         case .irohAdmission:
             return nil
-        #if DEBUG
-        case .pairedMac: // Fork: the handshake already proved the key.
+        case .pairedMac: // Fork: the handshake proved the key, and the list limits what it may ask for.
+            guard RemoteMacRequestRules(eventTopics: DeviceLink.eventTopics)
+                .allows(method: request.method, params: request.params) else {
+                return .failure(MobileHostRPCError(
+                    code: "method_not_allowed",
+                    message: "A paired Mac can't send this request."
+                ))
+            }
             return nil
-        #endif
         }
     }
 
@@ -1112,10 +1127,8 @@ final class MobileHostService {
                 phonePushAdmission: phonePushStatus.0,
                 phonePushQueuePersistenceStatus: phonePushStatus.1
             )
-        #if DEBUG
         case .pairedMac: // Fork
-            return MobileHostPublicStatusCache.result(includeIdentity: true, deviceID: hostDeviceID)
-        #endif
+            return pairedMacStatusResult(deviceID: hostDeviceID)
         }
     }
 
@@ -1540,6 +1553,8 @@ actor MobileHostConnection {
     /// Stable identity for cross-registry lookups (anchor preferences).
     nonisolated var connectionID: UUID { id }
     private let transport: any CmxByteTransport
+    /// Fork: decides what of a request anything here gets to see.
+    private let authorization: MobileHostConnectionAuthorizationContext
     private let writer: MobileHostSerializedTransportWriter
     private let independentEventWriter: (any MobileHostIndependentEventWriting)?
     private let firstFrameTimeoutNanoseconds: UInt64
@@ -1614,6 +1629,7 @@ actor MobileHostConnection {
         let transport = CmxNetworkByteTransport(acceptedConnection: connection)
         self.id = id
         self.transport = transport
+        self.authorization = .stackBearer // Fork
         self.writer = MobileHostSerializedTransportWriter(transport: transport)
         self.independentEventWriter = independentEventWriter
         self.firstFrameTimeoutNanoseconds = firstFrameTimeoutNanoseconds
@@ -1630,6 +1646,7 @@ actor MobileHostConnection {
     init(
         id: UUID,
         transport: any CmxByteTransport,
+        authorization: MobileHostConnectionAuthorizationContext = .stackBearer, // Fork
         eventQueue: MobileHostConnectionEventQueue = MobileHostConnectionEventQueue(),
         firstFrameTimeoutNanoseconds: UInt64 = MobileHostConnection.defaultFirstFrameTimeoutNanoseconds,
         independentEventWriter: (any MobileHostIndependentEventWriting)? = nil,
@@ -1643,6 +1660,7 @@ actor MobileHostConnection {
     ) {
         self.id = id
         self.transport = transport
+        self.authorization = authorization // Fork
         self.writer = MobileHostSerializedTransportWriter(transport: transport)
         self.independentEventWriter = independentEventWriter
         self.firstFrameTimeoutNanoseconds = firstFrameTimeoutNanoseconds
@@ -1821,6 +1839,7 @@ actor MobileHostConnection {
             return false
         }
         let decodedRequest = MobileHostRPCEnvelope.decodeRequest(frame)
+            .map { $0.readable(by: authorization) } // Fork
         var activeFrameByteCounts = responseTasks.values.map(\.frameByteCount)
         for (_, queue) in orderedRequestQueuesBySurfaceKey {
             activeFrameByteCounts.append(contentsOf: queue.frameByteCounts)

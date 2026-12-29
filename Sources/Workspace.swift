@@ -1010,7 +1010,8 @@ extension Workspace {
             snapshotWorkspaceId: nil,
             shouldRestoreSingleDefaultCloudTerminal: false,
             restorableAgentIndex: restoreAgentIndex(for: [entry.snapshot]),
-            cloudProjectionRecord: entry.projection
+            cloudProjectionRecord: entry.projection,
+            restoresDeviceProjection: entry.projection?.resource.machine.isDevice == true // Fork: not a shell of this Mac
         ) else { return nil }
         let maxIndex = max(0, bonsplitController.tabs(inPane: pane).count - 1)
         _ = reorderSurface(panelId: panelId, toIndex: min(max(entry.tabIndex, 0), maxIndex))
@@ -1049,7 +1050,8 @@ extension Workspace {
             snapshotWorkspaceId: nil,
             shouldRestoreSingleDefaultCloudTerminal: false,
             restorableAgentIndex: restoreAgentIndex(for: [entry.snapshot]),
-            cloudProjectionRecord: entry.projection
+            cloudProjectionRecord: entry.projection,
+            restoresDeviceProjection: entry.projection?.resource.machine.isDevice == true // Fork: not a shell of this Mac
         ) else {
             _ = bonsplitController.closeTab(scaffold.tabId)
             return nil

@@ -126,12 +126,13 @@ run /usr/bin/defaults import "$DST_ID" "$PREFS_TMP"
 
 # Keys that must not carry over: upstream's cached remote flags would override
 # dmux's local flag choices forever, and the update state belongs to the official app.
+# Letting other Macs connect (remoteMac.) may only be turned on in dmux's own settings.
 DROP_KEYS="$(/usr/bin/python3 - "$PREFS_TMP" <<'PY'
 import plistlib, sys
 with open(sys.argv[1], "rb") as f:
     keys = plistlib.load(f).keys()
 drop = [k for k in keys
-        if k.startswith(("cmux.flags.remote.", "SU"))
+        if k.startswith(("cmux.flags.remote.", "SU", "remoteMac."))
         or k in ("cmux.flags.releaseControlDistinctID", "browserDisabledOverride")]
 print("\n".join(sorted(drop)))
 PY

@@ -20,7 +20,7 @@ extension SettingsWindowRoot {
     func sectionStack(proxy: ScrollViewProxy) -> some View {
         // Top to bottom in ``SettingsSectionMountModel/displayOrder``, the
         // order sections mount in: Account, App, Themes, Terminal, TextBox, Sleepy Mode, then Mobile,
-        // Cloud, Devices, Networking, the sidebar sections, Beta Features,
+        // Cloud, Devices, Remote Macs, Networking, the sidebar sections, Beta Features,
         // Automation, Computer Use, Browser (with embedded Import), Global
         // Hotkey, Keyboard Shortcuts, Workspace Colors, cmux.json, Reset.
         slot(.account, proxy: proxy) {
@@ -82,6 +82,11 @@ extension SettingsWindowRoot {
 
         slot(.computers, proxy: proxy) {
             ComputersSection(hostActions: hostActions, defaultsStore: defaultsStore, catalog: catalog)
+        }
+
+        // Fork: DMX-11
+        slot(.remoteMacs, proxy: proxy) {
+            RemoteMacsSection(actions: hostActions.remoteMacsSettingsActions())
         }
 
         slot(.networking, proxy: proxy) {

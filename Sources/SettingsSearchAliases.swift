@@ -5,6 +5,8 @@ enum SettingsSearchAliasIndex {
         switch target {
         case .computers:
             return localized("settings.devices.keywords", defaultValue: "devices my devices computers macs mac discovery discover discoverable incoming access tailscale pairing remote workspaces")
+        case .remoteMacs: // Fork
+            return localized("settings.search.alias.section.remoteMacs", defaultValue: "pair pairing code remote mac laptop host connect share terminals tailscale local network")
         case .account:
             return localized("settings.search.alias.section.account", defaultValue: "auth authentication login logout sign in sign out email user profile team")
         case .app:

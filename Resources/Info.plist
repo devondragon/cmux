@@ -171,7 +171,7 @@
 	<key>NSSystemAdministrationUsageDescription</key>
 	<string>A program running within cmux would like to perform system administration tasks.</string>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>A program running within cmux would like to discover devices on your local network.</string>
+	<string>This app connects to your other Macs on your local network. Programs running in it may also look for devices there.</string>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>

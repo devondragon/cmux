@@ -83,6 +83,8 @@ final class SurfaceCatalog {
     private let materializationClock: any Clock<Duration>
     private var projectionEndReasons: [UUID: SurfaceProjectionEndReason] = [:]
     var pendingRestoredProjections = SurfaceProjectionRestoreStore() { didSet { cloudProjectionIndex = nil } }
+    /// Fork: connects to paired Macs when one of their panes needs it.
+    @ObservationIgnored weak var pairedMacs: (any PairedMacPaneOwner)?
     /// Focus/select behavior the app uses to bring an existing projection forward.
     var focusProjection: ((SurfaceProjection) -> Void)?
     init(
@@ -1360,6 +1362,11 @@ final class SurfaceCatalog {
             notifyChange(for: record.resource.machine)
         }
         for machine in wokenMachines { providers[machine]?.projectionsRestored() }
+        // Fork: a pane that was only staged can't be filled yet, but it can say why it waits.
+        for machine in Set(records.map(\.resource.machine)).subtracting(wokenMachines) {
+            (providers[machine] as? DeviceSurfaceProvider)?.showLinkInPanes()
+        }
+        if records.contains(where: { $0.resource.machine.isDevice }) { pairedMacs?.panesWereRestored() } // Fork
     }
 
     func projectionRecords(forWorkspace workspaceID: UUID) -> [SurfaceProjectionRecord] {

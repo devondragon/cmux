@@ -277,8 +277,6 @@ public enum ControlCommandExecutionPolicy: Sendable, Equatable {
         // Keep that wait off the main actor.
         "debug.mobile.transport.disconnect",
         "debug.mobile.transport.reconnect_loop",
-        // Fork: DMX-11 prototype; opening a workspace waits on the other Mac.
-        "debug.remote_mac",
         // Presents the Cloud tree style gallery window: one v2MainSync hop for
         // the presentation, like debug.window.screenshot's capture wait.
         "debug.cloudtree.gallery",

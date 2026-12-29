@@ -130,8 +130,7 @@ extension MobileCoreRPCSession {
         }
         let laneScope = pendingLaneScope
         pendingLaneScope = nil
-        let parsed = try? JSONSerialization.jsonObject(with: frame) as? [String: Any]
-        guard let envelope = parsed else { return }
+        guard let envelope = Self.envelope(from: frame) else { return } // Fork
         if let laneScope,
            (envelope["kind"] as? String) == "event",
            !MobileEventLaneScope().eventBelongs(payload: envelope["payload"], toScope: laneScope) {
@@ -144,9 +143,18 @@ extension MobileCoreRPCSession {
     }
 
     func dispatch(frame: Data) {
-        let parsed = try? JSONSerialization.jsonObject(with: frame) as? [String: Any]
-        guard let envelope = parsed else { return }
+        guard let envelope = Self.envelope(from: frame) else { return } // Fork
         dispatch(envelope: envelope)
+    }
+
+    /// Fork: the frame's JSON, or nil when it can't be used.
+    ///
+    /// Reading gives infinity for a number such as `-1e999`, and writing that again ends the app with
+    /// an exception. What passes here can be written anywhere behind this.
+    private static func envelope(from frame: Data) -> [String: Any]? {
+        guard let parsed = try? JSONSerialization.jsonObject(with: frame) as? [String: Any],
+              JSONSerialization.isValidJSONObject(parsed) else { return nil }
+        return parsed
     }
 
     private func dispatch(envelope: [String: Any]) {
@@ -154,7 +162,8 @@ extension MobileCoreRPCSession {
             guard let topic = envelope["topic"] as? String else { return }
             let payloadData: Data?
             if let payload = envelope["payload"] {
-                payloadData = try? JSONSerialization.data(withJSONObject: payload)
+                // Fork: without the option, a value that isn't an object or array ends the app.
+                payloadData = try? JSONSerialization.data(withJSONObject: payload, options: .fragmentsAllowed)
             } else {
                 payloadData = nil
             }
@@ -172,7 +181,7 @@ extension MobileCoreRPCSession {
               pending[id] != nil || pipelinedPending[id] != nil else { return }
         if (envelope["ok"] as? Bool) == true {
             let result = envelope["result"] ?? [:]
-            if let data = try? JSONSerialization.data(withJSONObject: result) {
+            if let data = try? JSONSerialization.data(withJSONObject: result, options: .fragmentsAllowed) { // Fork
                 settlePendingRequest(
                     requestID: id,
                     settlement: .response(.success(data))

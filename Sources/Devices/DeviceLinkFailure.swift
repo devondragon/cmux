@@ -47,7 +47,9 @@ struct DeviceLinkFailure: Equatable, Sendable {
 
     /// Maps a dial or session error to its failure class. `hostName` names the
     /// other Mac in refusals that are about that Mac's decision.
-    static func classify(_ error: any Error, hostName: String) -> DeviceLinkFailure {
+    static func classify(_ error: any Error, hostName: String, isPairedMac: Bool = false) -> DeviceLinkFailure {
+        // Fork
+        if let failure = remoteMac(error, hostName: hostName, isPairedMac: isPairedMac) { return failure }
         if let denial = error as? IrxAdmissionDenied {
             return admission(denial.code, hostName: hostName)
         }

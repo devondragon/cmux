@@ -8198,6 +8198,7 @@ struct ContentView: View {
         appendSavedLayoutCommandContributions(to: &contributions, workspaceSubtitle: workspaceSubtitle)
         appendKeymapPresetCommandContributions(to: &contributions)
         contributions += Self.commandPaletteSavedWorkspaceGroupContributions() // Fork
+        contributions += Self.commandPaletteRemoteMacContributions() // Fork
 
         contributions.append(
             CommandPaletteCommandContribution(
@@ -9174,6 +9175,7 @@ struct ContentView: View {
         registerSavedLayoutCommandHandlers(&registry)
         registerKeymapPresetCommandHandlers(&registry)
         registerSavedWorkspaceGroupCommandHandlers(&registry) // Fork
+        Self.registerRemoteMacCommandHandlers(&registry) // Fork
         registry.register(commandId: "palette.showNotifications") {
             AppDelegate.shared?.toggleNotificationsPopover(animated: false)
         }

@@ -42,6 +42,10 @@ enum MobileHostRPCEnvelope {
         } catch {
             return .failure(MobileHostRPCError(code: "parse_error", message: "Invalid JSON"))
         }
+        // Fork: it reads `-1e999` as infinity, and a handler that writes the parameters again would end the app.
+        if object is [String: Any], !JSONSerialization.isValidJSONObject(object) {
+            return .failure(MobileHostRPCError(code: "parse_error", message: "Invalid JSON"))
+        }
 
         guard let dict = object as? [String: Any] else {
             return .failure(MobileHostRPCError(code: "invalid_request", message: "Expected JSON object"))

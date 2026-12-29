@@ -54,6 +54,8 @@ struct DeviceDirectoryRecord: Equatable, Sendable, Identifiable {
     /// briefly stale directory does not split the Mac back into two rows.
     var directoryEndpoint: CmxIrohPeerIdentity? = nil
     var controlPlaneSupport: ControlPlaneSupport = .notApplicable
+    /// Fork: the user disconnected this Mac, so a refresh of all machines must not connect to it.
+    var isPaused = false
 
     var isOnline: Bool { presenceState == .online }
 
@@ -81,7 +83,7 @@ struct DeviceDirectoryRecord: Equatable, Sendable, Identifiable {
     /// Directory permission to attempt a connection, independent of transport choice.
     /// The route selector and authenticated transport still enforce their own grants.
     var isDialable: Bool {
-        !routes.isEmpty
+        !isPaused && !routes.isEmpty // Fork: isPaused
             && accountTrust == .sameAccount && (isPaired || isOnline || routes.contains { $0.kind == .iroh })
     }
 }

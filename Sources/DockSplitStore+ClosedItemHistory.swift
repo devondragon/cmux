@@ -145,6 +145,9 @@ extension DockSplitStore {
         restorableAgentIndex: RestorableAgentSessionIndex?
     ) -> ClosedPanelHistoryEntry? {
         guard let panelId = surfaceIdToPanelId[tabId],
+              // Fork: a Dock can't fill in a terminal of another Mac again. It would come back as a
+              // shell of this Mac under the old title.
+              machineOwningSurface(panelId)?.isDevice != true,
               let snapshot = closedPanelSessionSnapshot(
                   panelId: panelId,
                   restorableAgentIndex: restorableAgentIndex

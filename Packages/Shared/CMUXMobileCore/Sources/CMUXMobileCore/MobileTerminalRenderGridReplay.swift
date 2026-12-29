@@ -361,10 +361,10 @@ public struct MobileTerminalRenderGridReplay: Sendable {
                     bytes.append(sgrBytes(for: defaultStyle))
                 }
                 appendCursor(row: nil, column: paintedEnd, to: &bytes)
-                appendVTPrintable(
-                    String(repeating: " ", count: frame.columns - paintedEnd),
-                    to: &bytes
-                )
+                // Fork: erase the rest instead of printing spaces. Those are
+                // content: they were copied with the line, and a narrower grid
+                // wrapped them into a second row that later output stayed joined to.
+                bytes.append(Data("\u{1B}[K".utf8))
             }
         }
         if terminateLast {

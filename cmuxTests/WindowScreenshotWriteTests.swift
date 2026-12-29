@@ -380,6 +380,11 @@ private actor NonCooperativeCaptureOperation {
         )
         #expect(
             TerminalController.screenshotErrorCode(
+                for: OwnWindowFrameCapture.Failure.windowIsProtected
+            ) == "not_found"
+        )
+        #expect(
+            TerminalController.screenshotErrorCode(
                 for: OwnWindowFrameCapture.Failure.captureFailed("no window server")
             ) == "internal_error"
         )

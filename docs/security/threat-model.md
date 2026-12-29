@@ -8,11 +8,11 @@ defines vulnerability reporting and supported versions.
 ## Scope and assumptions
 
 The scope is the macOS terminal and embedded browser, CLI and local automation,
-SSH and remote daemons, iOS access to Macs, cmux Cloud and its dashboard,
-published previews, and build/update distribution. TUI clients and alternate
-transports share these review goals but need their own implementation evidence.
-Unreleased architectures and historical audits do not establish guarantees for
-the version a user has installed.
+SSH and remote daemons, iOS access to Macs, access between paired Macs, cmux
+Cloud and its dashboard, published previews, and build/update distribution. TUI
+clients and alternate transports share these review goals but need their own
+implementation evidence. Unreleased architectures and historical audits do not
+establish guarantees for the version a user has installed.
 
 cmux runs shells and agents with the authority available to those processes.
 The desktop app is not a sandbox for untrusted commands, repositories, shell
@@ -50,6 +50,8 @@ flowchart LR
     Control -->|Discovery and access decisions| Host[Host admission checks]
     Clients <-->|Direct or relayed encrypted peer traffic| Host
     Control -->|Tenant and resource authorization| VM[Cloud VM and publications]
+    Laptop[Paired Mac] <-->|Direct TLS with a key on each Mac| Paired[Paired Mac listener and request checks]
+    Paired -->|Listed requests only| App
     Build[Source, dependencies, build and signing] -->|Software and updates| App
 ```
 
@@ -59,7 +61,9 @@ authorization. Transport encryption protects a connection; it does not decide
 which commands or resources the peer may use. The control service is trusted
 to make access decisions: encrypted peer traffic does not remove that trust.
 Relay infrastructure can observe connection metadata and affect availability
-even when it cannot read encrypted peer payloads.
+even when it cannot read encrypted peer payloads. A paired Mac connects without
+the control service or a cmux relay, so the pairings file on the host decides
+which keys may connect.
 
 ## Threats and review requirements
 
@@ -73,6 +77,7 @@ and places to collect evidence.
 | Local client to automation socket | Another process reads terminals or controls shells beyond the configured access. | Enforce the selected socket mode, file permissions and connection authorization, including mode changes and reconnects. Automation access is powerful; test denied callers as well as intended clients. |
 | Remote host to local app | An authenticated remote caller invokes local commands or accesses another workspace. | Deny unlisted relay methods, reject command-bearing parameters, and scope object IDs to the remote session. Test aliases, new parameters and lifecycle transitions. |
 | Device discovery to host admission | Stolen/replayed credentials, stale permissions or a revoked peer gain terminal access. | Bind identity proof and authorization to their intended scope; recheck admission and revocation, including offline caches and legacy paths. Possession of a public endpoint ID alone must grant no access. |
+| Paired Mac to host | An unpaired or removed Mac connects, someone on the network completes a pairing, or a paired Mac gets access that mirroring doesn't need. Terminal access lets a paired Mac run any command as the host's user. | Listen only while the setting is on and policy allows it. Prove both keys on every connection, make pairing codes random, short-lived and single-use, and refuse unlisted requests and parameters. Recheck the pairing, setting and policy on every request, and close live connections when access ends. Test wrong, expired and used codes, a relay between the Macs, a different key at a known address, and removal during and after connecting. |
 | Account/team to Cloud resource | A caller changes an ID or reuses stale membership to reach another tenant's VM, files or terminal. | Authorize the actor and target server-side for each operation; test cross-user/team requests, deletion, revocation, caches and reconnects. |
 | Browser or preview to privileged service | Script injection, forged requests, unsafe redirects, proxy abuse or exposed previews leak credentials or bridge into local/network authority. | Enforce origin and session boundaries, explicit publication access, scoped capabilities, safe redirects and destination validation. Test unauthenticated and wrong-team access. |
 | Secrets and private state to storage or diagnostics | Tokens, keys, terminal contents or personal data escape through logs, caches, backups or uploaded evidence. | Minimize collection, protect secrets in platform storage, redact before upload, and test sign-out, migration, restore and deletion paths. Do not assume all application data is encrypted. |
@@ -95,6 +100,36 @@ and places to collect evidence.
   proof, host admission and protected persistence, with explicit limits around
   legacy peers, signed-device verification and deployed revisions. Its historical
   test results must not be treated as current deployment evidence.
+- The [paired Mac listener](../../Packages/macOS/CmuxRemoteMac/Sources/CmuxRemoteMac/Network/RemoteMacListener.swift)
+  checks both addresses, the number of unfinished handshakes, the setting and
+  policy before TLS starts. TLS then proves the laptop's key, and the listener
+  looks that key up before it accepts a connection. See also the
+  [address rules](../../Packages/macOS/CmuxRemoteMac/Sources/CmuxRemoteMac/Network/RemoteMacAddressRules.swift)
+  and [TLS settings](../../Packages/macOS/CmuxRemoteMac/Sources/CmuxRemoteMac/Identity/RemoteMacTLS.swift).
+- [Pairing codes](../../Packages/macOS/CmuxRemoteMac/Sources/CmuxRemoteMac/Pairing/PairingCode.swift)
+  hold 80 random bits, and each proof covers both Macs' keys.
+  [Pairing offers](../../Packages/macOS/CmuxRemoteMac/Sources/CmuxRemoteMac/Pairing/PairingOffers.swift)
+  keep the code in memory, for one use within 10 minutes. Views that show or take
+  a code carry [a mark](../../Packages/macOS/CmuxFoundation/Sources/CmuxFoundation/WindowCapture/WindowCaptureProtection.swift)
+  that keeps their windows out of the app's own screenshots and recordings.
+- The [pairings file](../../Packages/macOS/CmuxRemoteMac/Sources/CmuxRemoteMac/Pairings/PairedMacStore.swift)
+  is read again for each decision. A missing file means no pairings, and a file
+  that can't be read or trusted refuses every Mac.
+- The [paired Mac request list](../../Packages/macOS/CmuxRemoteMac/Sources/CmuxRemoteMac/Requests/RemoteMacRequestRules.swift)
+  names each allowed method and its parameters. It checks values only for event
+  topics and workspace actions, so review the handlers for the others.
+  `connectionAuthorizationError` in
+  [MobileHostService](../../Sources/Mobile/MobileHostService.swift) applies it to
+  each request before subscriptions and handlers.
+  [RemoteMacHost](../../Sources/RemoteMac/RemoteMacHost.swift) rechecks the
+  setting, policy and pairing for each request, and closes connections when
+  access ends.
+- Start a review of paired Mac tests with
+  [admission](../../Packages/macOS/CmuxRemoteMac/Tests/CmuxRemoteMacTests/RemoteMacAdmissionTests.swift),
+  [the request list](../../Packages/macOS/CmuxRemoteMac/Tests/CmuxRemoteMacTests/RemoteMacRequestRulesTests.swift)
+  and [ending access](../../cmuxTests/RemoteMacHostTests.swift). The admission
+  tests connect over loopback, so they are not evidence about two Macs on a real
+  network.
 - [VM authentication](../../web/services/vms/auth.ts),
   [team access](../../web/services/teams/access.ts), and
   [publication security helpers](../../web/services/vm-publications/security.ts)
@@ -104,6 +139,37 @@ and places to collect evidence.
   [update configuration](../../Resources/Info.plist), and the
   [release workflow](../../.github/workflows/release.yml) show relevant host and
   distribution authority. Configuration presence is not runtime verification.
+
+## Remaining risks of paired Mac access
+
+This access is newer than the revision named at the top. The fork maintainer
+owns these risks, which remain even when every protection above works:
+
+- Whoever controls a paired laptop, or gets its private key from a copy of its
+  keychain, controls the host user's account until the pairing is removed. The
+  request list does not limit what is typed into a terminal.
+- Agents and scripts that can use the laptop's automation socket can open host
+  terminals and type into mirrored ones while the laptop is connected.
+- A host can send hostile terminal output to the laptop, as an SSH server can.
+- Devices on the same local or Tailscale network can see the open port. They can
+  delay pairing or connecting by using up the unfinished handshakes: two for each
+  address and eight in total, for up to five seconds each. One device with
+  several addresses, which is easy with IPv6, can hold all eight and keep paired
+  Macs out for as long as it goes on.
+- Anyone who can answer at the host's address with another key stops the laptop's
+  automatic reconnecting until the user clicks Connect. Whatever makes the
+  app refresh the surface catalog also dials once, with the same key check, for
+  example `cmux surface ls --refresh`, a socket `surface.catalog` call with
+  `ensure_linked`, the Cloud tab's Refresh or a change to a cloud machine there.
+  The laptop accepts only the key it stored, so this gives no access.
+- Pairing sends the laptop's name to whoever answers at the typed address, before
+  that Mac has proved that it knows the code.
+- The allowed private address ranges include work VPNs, so other devices there
+  can reach the port. A Mac that gets a `100.64.0.0/10` address directly from its
+  internet provider, and not from Tailscale, also accepts others in that range at
+  the address check. The key check still applies to all of them.
+- Other software running as the same user can edit the pairings file and so let
+  another key connect while the host is listening.
 
 ## Maintenance and disclosure
 

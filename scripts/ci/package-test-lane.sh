@@ -116,6 +116,7 @@ PY
 }
 
 select_packages() {
+  # Fork: CmuxRemoteMac. The list itself takes no comments.
   PACKAGES=(
     CMUXAuthCore
     CmuxBrowser
@@ -126,6 +127,7 @@ select_packages() {
     CmuxComputerUse
     CmuxCore
     CmuxRemoteDaemon
+    CmuxRemoteMac
     CmuxRemoteWorkspace
     CmuxRemoteSession
     CmuxAgentChat

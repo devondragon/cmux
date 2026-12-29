@@ -56,8 +56,8 @@ final class DeviceLink {
     typealias Phase = DeviceLinkReconnectPolicy.Phase
 
     /// The host's notification history moved; `notification.feed.list` has the rows.
-    static let notificationFeedTopic = "notification.feed.changed"
-    static let eventTopics: Set<String> = [
+    nonisolated static let notificationFeedTopic = "notification.feed.changed" // Fork: nonisolated for eventTopics
+    nonisolated static let eventTopics: Set<String> = [ // Fork: the host checks paired Macs against it off the main actor
         "mobile.sync.delta", "workspace.updated", "terminal.bytes", "terminal.updated", notificationFeedTopic,
         DeviceTerminalGridPublisher.eventTopic, DeviceWorkspaceLayoutHost.eventTopic,
         // Shared sizing: this Mac is a participant of the host's terminals.
@@ -67,6 +67,10 @@ final class DeviceLink {
     let instance: SurfaceDeviceInstanceID
     private(set) var record: DeviceDirectoryRecord
     private(set) var phase: Phase = .idle
+    /// Fork: how far the mirror can be trusted about what is open on the host now.
+    enum TerminalList { case pending, current, failed }
+    /// Fork: `mirror` keeps the last connection's list until the first fetch of this one ends.
+    private(set) var terminalList = TerminalList.pending
     private(set) var lastFailure: DeviceLinkFailure?
     /// The device is online and this account's, but the pairing store holds no
     /// grant for any of its routes; the row says so instead of dialing.
@@ -182,7 +186,7 @@ final class DeviceLink {
     /// A session or mutation saw the transport fail; reconnect from a fresh dial.
     func reportTransportLost(_ error: any Error) {
         deviceLinkLog.error("device link lost \(self.instance.wireValue, privacy: .private(mask: .hash)): \(String(describing: error), privacy: .private)")
-        lastFailure = DeviceLinkFailure.classify(error, hostName: record.deviceName)
+        lastFailure = DeviceLinkFailure.classify(error, hostName: record.deviceName, isPairedMac: runtime.isPairedMac) // Fork
         transition(applyPolicy(.transportLost))
         onChange?()
     }
@@ -294,6 +298,7 @@ final class DeviceLink {
 
     private func tearDownClient(notify: Bool) {
         generation &+= 1
+        terminalList = .pending // Fork
         connectTask?.cancel()
         connectTask = nil
         waitTask?.cancel()
@@ -331,7 +336,9 @@ final class DeviceLink {
                 self.onNotificationFeedChange?()
             } catch {
                 guard !Task.isCancelled, generation == self.generation else { return }
-                let classified = DeviceLinkFailure.classify(error, hostName: record.deviceName)
+                let classified = DeviceLinkFailure.classify(
+                    error, hostName: record.deviceName, isPairedMac: self.runtime.isPairedMac // Fork
+                )
                 self.lastFailure = classified
                 deviceLinkLog.error("device link connect failed \(self.instance.wireValue, privacy: .private(mask: .hash)) attempt=\(attempt): \(classified.code, privacy: .public)")
                 let event: DeviceLinkReconnectPolicy.Event = error is CancellationError
@@ -432,15 +439,22 @@ final class DeviceLink {
             if mirror.apply(response: response) == .gap {
                 // The cursor fell behind the host's tombstone ring: cold start.
                 mirror.reset()
+                terminalList = .pending // Fork
                 let cold = try coder.jsonObject(from: mirror.fetchRequest)
                 let retry = try await request("mobile.sync.fetch", params: cold)
                 guard generation == self.generation else { return }
                 _ = mirror.apply(response: try coder.decode(MobileSyncFetchResponse.self, fromJSONObject: retry))
             }
+            terminalList = mirror.workspaces.hasState ? .current : .failed // Fork
             onChange?()
         } catch {
             guard generation == self.generation else { return }
             deviceLinkLog.error("device sync fetch failed \(self.instance.wireValue, privacy: .private(mask: .hash)): \(String(describing: error), privacy: .private)")
+            // Fork: a pane may be waiting for the list. A list from earlier on this connection still counts.
+            if terminalList == .pending {
+                terminalList = .failed
+                onChange?()
+            }
         }
     }
 

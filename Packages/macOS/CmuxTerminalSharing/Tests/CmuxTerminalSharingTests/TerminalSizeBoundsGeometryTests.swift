@@ -97,4 +97,16 @@ import Testing
         #expect(TerminalSizeBoundsEdges([.leading, .top]).polylines(around: rect)
             == [[CGPoint(x: 0, y: 50), CGPoint(x: 0, y: 0), CGPoint(x: 100, y: 0)]])
     }
+
+    /// Fork: the grid comes from the other Mac, so no number in it may end the app.
+    @Test(arguments: [Int.min, 0, Int.max])
+    func anyGridHidesOnlyWhatIsCutOff(cells: Int) {
+        let g = TerminalSizeBoundsGeometry(
+            paneSize: CGSize(width: 400, height: 300),
+            surfacePixelSize: CGSize(width: 120 * 16, height: 30 * 34),
+            cellPixelSize: cell, scale: 2, grid: TerminalGridSize(cols: cells, rows: cells)
+        )
+        #expect(g.hiddenColumns == (cells > 0 ? 70 : 0))
+        #expect(g.hiddenRows == (cells > 0 ? 13 : 0))
+    }
 }

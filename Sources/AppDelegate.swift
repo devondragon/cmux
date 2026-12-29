@@ -562,9 +562,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     nonisolated(unsafe) static var shared: AppDelegate?
     let cloudBannerDismissalStore: CloudBannerDismissalStore
     private(set) var devicesRegistry: DeviceSurfaceProviderRegistry?
-    #if DEBUG
-    private(set) var remoteMacPrototype: RemoteMacPrototype? // Fork: DMX-11
-    #endif
+    private(set) lazy var remoteMacController = makeRemoteMacController() // Fork
     /// Stateless control-socket syscall layer (CmuxControlSocket); composition-root owned.
     nonisolated let socketTransport = SocketTransport()
     nonisolated let processSnapshotService = CmuxTopProcessSnapshot.makeProcessSnapshotService()
@@ -860,7 +858,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     var newMachineSheetPresenter: (any NewMachineSheetPresenting)?
     /// Strongly-held observers for every active TabManager. Each observer owns
     /// Combine subscriptions that publish workspace.updated to mobile clients.
-    private var mobileWorkspaceListObservers: [ObjectIdentifier: MobileWorkspaceListObserver] = [:]
+    private(set) var mobileWorkspaceListObservers: [ObjectIdentifier: MobileWorkspaceListObserver] = [:] // Fork: read by a test
     private let agentChatTranscriptService = AgentChatTranscriptService()
     var settingsRuntime: SettingsRuntime?
     /// Injected before the coordinator is used; the managed-policy extension
@@ -1355,6 +1353,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     private(set) lazy var savedWorkspaceGroupPicker = SavedWorkspaceGroupPickerWindowController(
         controller: savedWorkspaceGroupController, prompts: SavedWorkspaceGroupDialogs()
     )
+    /// Fork: the window that connects to paired hosts.
+    private(set) lazy var remoteMacConnectWindow = RemoteMacConnectWindowController(hosts: remoteMacController.hosts)
     private(set) lazy var sessionAutosaveCoordinator = SessionAutosaveCoordinator( // Fork: tests run it.
         isTerminatingApp: { [weak self] in self?.isTerminatingApp ?? true },
         isStartupSessionRestorePending: { [weak self] in
@@ -2757,9 +2757,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             computersService.configure(auth: auth.coordinator)
             devicesRegistry.configure(auth: auth.coordinator, catalog: .shared, authorization: computersService)
         }
-        #if DEBUG // Fork: DMX-11
-        remoteMacPrototype = RemoteMacPrototype.launch(environment: ProcessInfo.processInfo.environment, catalog: .shared)
-        #endif
+        startRemoteMacController() // Fork
         configureWorkspacePresence(auth: auth.coordinator)
         PhoneReplyInboxClient.shared.configure(auth: auth.coordinator)
         PhoneReplyInboxCoordinator.shared.configure(client: PhoneReplyInboxClient.shared)
@@ -5517,7 +5515,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     func ensureMobileWorkspaceListObserver(for tabManager: TabManager) {
         let id = ObjectIdentifier(tabManager)
         let configStore = mainWindowContext(for: tabManager)?.cmuxConfigStore
-        if let observer = mobileWorkspaceListObservers[id] {
+        // Fork: one that is left from an earlier manager at the same address watches nothing.
+        if let observer = mobileWorkspaceListObservers[id], observer.watches(tabManager) {
             observer.updateConfigStore(configStore)
         } else {
             mobileWorkspaceListObservers[id] = MobileWorkspaceListObserver(

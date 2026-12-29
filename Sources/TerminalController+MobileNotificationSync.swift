@@ -359,6 +359,7 @@ extension TerminalController {
         guard let normalized = mobileWorkspaceActionKey(rawAction) else { return false }
         return [
             "pin", "unpin", "rename",
+            "clear_name", // Fork: `rename` needs a title, so this is how another Mac removes one.
             "set_description", "clear_description",
             "set_color", "clear_color",
             "mark_read", "mark_unread",

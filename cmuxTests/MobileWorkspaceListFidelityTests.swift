@@ -97,6 +97,28 @@ struct MobileWorkspaceListFidelityTests {
         #expect(!observer.pipelinesAttachedForTesting)
     }
 
+    /// Fork: The app finds observers by address, and a new manager can get the address of one that is gone.
+    @Test(.exclusiveAppContext) func aManagerAtAReusedAddressGetsItsOwnObserver() throws {
+        let previousOverride = MobileWorkspaceListObserver.subscriberPresenceOverrideForTesting
+        defer { MobileWorkspaceListObserver.subscriberPresenceOverrideForTesting = previousOverride }
+        MobileWorkspaceListObserver.subscriberPresenceOverrideForTesting = false
+        let app = AppDelegate()
+
+        var reused: TabManager?
+        for _ in 0..<200 where reused == nil {
+            autoreleasepool {
+                app.ensureMobileWorkspaceListObserver(
+                    for: TabManager(autoWelcomeIfNeeded: false, createInitialWorkspace: false)
+                )
+            }
+            let next = TabManager(autoWelcomeIfNeeded: false, createInitialWorkspace: false)
+            if app.mobileWorkspaceListObservers[ObjectIdentifier(next)] != nil { reused = next }
+        }
+        let manager = try #require(reused)
+        app.ensureMobileWorkspaceListObserver(for: manager)
+        #expect(app.mobileWorkspaceListObservers[ObjectIdentifier(manager)]?.watches(manager) == true)
+    }
+
     @Test func orderedPanelIdsMatchesBonsplitSpatialOrder() throws {
         let (workspace, createdOrder) = try makeWorkspaceWithSplitTerminals(count: 3)
 

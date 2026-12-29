@@ -943,6 +943,7 @@ extension MobileHostAuthorizationTests {
             "pin", "unpin", "rename",
             "set_description", "clear_description", "set_color", "clear_color",
             "mark_read", "mark_unread",
+            "clear_name", // Fork: a paired Mac sends it when a name is cleared.
             "PIN", "UnPin", "RENAME", "SET_DESCRIPTION", "CLEAR_COLOR", "MARK_READ", "Mark_Unread",
         ] {
             #expect(
@@ -953,7 +954,7 @@ extension MobileHostAuthorizationTests {
         for action in [
             "move_up", "move-down", "move_top",
             "close_others", "close_above", "close_below",
-            "clear_name", "close", "self_destruct", "",
+            "close", "self_destruct", "",
         ] {
             #expect(
                 !TerminalController.mobileAllowsWorkspaceAction(action),

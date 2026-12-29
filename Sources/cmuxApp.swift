@@ -194,6 +194,7 @@ struct cmuxApp: App {
             computerUseRuntimeService: computerUseRuntimeService,
             browserDataImportCoordinator: browserDataImportCoordinator,
             computersActions: devices.settingsActions,
+            remoteMacsActions: { AppDelegate.shared?.remoteMacsSettingsActions() ?? RemoteMacsSettingsActions() }, // Fork
             runComputerUseOnboardingAction: { startingPoint in
                 AppDelegate.shared?.computerUseUXCoordinator.presentOnboardingFromSettings(
                     startingAt: startingPoint
@@ -649,11 +650,6 @@ struct cmuxApp: App {
 
 #if DEBUG
             CommandMenu("Debug") {
-                // Fork: DMX-11
-                Button("Open Remote Mac Workspace…") { appDelegate.remoteMacPrototype?.showWorkspaceMenu() }
-                    .disabled(appDelegate.remoteMacPrototype == nil)
-                Divider()
-
                 Button("New Tab With Lorem Search Text") {
                     appDelegate.openDebugLoremTab(nil)
                 }
@@ -963,6 +959,11 @@ struct cmuxApp: App {
                     AppDelegate.shared?.showOpenSavedWorkspaceGroupPicker(
                         preferredWindow: NSApp.keyWindow ?? NSApp.mainWindow
                     )
+                }
+
+                // Fork: paired Macs.
+                Button(String(localized: "menu.file.connectToRemoteMac", defaultValue: "Connect to Remote dmux Host…")) {
+                    AppDelegate.shared?.showConnectToRemoteMac()
                 }
 
                 Button(
@@ -1779,6 +1780,7 @@ private struct MainWindowBootstrapView: View {
 private let cmuxAuxiliaryWindowIdentifiers: Set<String> = [
     "cmux.newMachine",
     "cmux.openSavedWorkspaceGroup", // Fork
+    "cmux.connectRemoteMac", // Fork
     "cmux.settings",
     "cmux.about",
     "cmux.cloud.welcome",

@@ -1,3 +1,5 @@
+import AppKit // Fork
+import CmuxFoundation // Fork
 import CoreGraphics
 import Foundation
 @preconcurrency import ScreenCaptureKit
@@ -24,6 +26,8 @@ struct OwnWindowFrameCapture {
     enum Failure: Error, Equatable {
         case unsupportedSystem
         case windowGone
+        /// Fork: the window shows a pairing code, or a field for one.
+        case windowIsProtected
         case timedOut
         case captureFailed(String)
     }
@@ -58,12 +62,33 @@ struct OwnWindowFrameCapture {
     private static let operationGate = OperationGate()
 
     let windowID: CGWindowID
+    /// Fork: why the window can't be captured right now, or nil when it can.
+    var refusal: @MainActor @Sendable (CGWindowID) -> Failure? = { windowID in
+        guard let window = NSApp.windows.first(where: { $0.windowNumber == Int(windowID) }) else { return .windowGone }
+        return WindowCaptureProtection().covers(window) ? .windowIsProtected : nil
+    }
+
+    /// Fork: takes the picture itself. A test has its own.
+    var takeFrame: @Sendable (SCContentFilter) async throws -> OwnWindowFrame = {
+        try await OwnWindowFrameCapture.frame(filter: $0)
+    }
+
+    /// Fork: runs one capture, and throws its result away if a pairing code came up meanwhile.
+    ///
+    /// A recording takes its next frame at any moment, so it isn't enough to check when it starts.
+    func whileAllowed<Frame>(_ capture: () async throws -> Frame) async throws -> Frame {
+        if let refusal = await refusal(windowID) { throw refusal }
+        let frame = try await capture()
+        if let refusal = await refusal(windowID) { throw refusal }
+        return frame
+    }
 
     /// Finds the window and returns a filter for it.
     ///
     /// A recording resolves this once and reuses it for every frame; a still
     /// resolves it and throws it away.
     func resolveFilter() async throws -> SCContentFilter {
+        if let refusal = await refusal(windowID) { throw refusal } // Fork
         if #available(macOS 14.4, *) {
             // The current-process query captures cmux's own windows without
             // Screen Recording permission, and cannot reach another app's
@@ -91,7 +116,11 @@ struct OwnWindowFrameCapture {
     /// Cropping and scaling happen afterwards, from
     /// `WindowRecordingFrameGeometry`, so a still and a clip of the same region
     /// come out of the same pixels.
-    static func sample(filter: SCContentFilter) async throws -> OwnWindowFrame {
+    func sample(filter: SCContentFilter) async throws -> OwnWindowFrame {
+        try await whileAllowed { try await takeFrame(filter) } // Fork
+    }
+
+    private static func frame(filter: SCContentFilter) async throws -> OwnWindowFrame {
         let info = SCShareableContent.info(for: filter)
         // A window that has closed reports an empty rectangle rather than an
         // error, and capturing that gives a one-pixel image.
@@ -124,7 +153,7 @@ struct OwnWindowFrameCapture {
     /// once and does not keep a filter around.
     func captureOnce() async throws -> OwnWindowFrame {
         let filter = try await resolveFilter()
-        return try await Self.sample(filter: filter)
+        return try await sample(filter: filter) // Fork: not static
     }
 
     /// Gives one ScreenCaptureKit operation its own hard deadline.

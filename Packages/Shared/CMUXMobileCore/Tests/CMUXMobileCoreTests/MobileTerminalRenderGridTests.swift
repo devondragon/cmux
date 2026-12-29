@@ -48,10 +48,10 @@ import Testing
         "\u{1B}[0m",
         "\u{1B}[H\u{1B}7\u{1B}[2J\u{1B}[?1049l\u{1B}[H",
         "\u{1B}[?7l\u{1B}[?25l\u{1B}[0m",
-        "\u{1B}[0m\u{1B}[1Galpha\u{1B}[6G   ",
-        "\r\n\u{1B}[0m\u{1B}[1G        ",
-        "\r\n\u{1B}[0m\u{1B}[1G beta\u{1B}[6G   ",
-        "\r\n\u{1B}[0m\u{1B}[1G        ",
+        "\u{1B}[0m\u{1B}[1Galpha\u{1B}[6G\u{1B}[K",
+        "\r\n\u{1B}[0m\u{1B}[1G\u{1B}[K",
+        "\r\n\u{1B}[0m\u{1B}[1G beta\u{1B}[6G\u{1B}[K",
+        "\r\n\u{1B}[0m\u{1B}[1G\u{1B}[K",
         modeBaseline,
         "\u{1B}[0m\u{1B}[2 q\u{1B}[?25h\u{1B}[3;6H",
         "\u{1B}[?2026l",
@@ -559,5 +559,26 @@ import Testing
         #expect(replay.patchBytes() == frame.vtPatchBytes())
         #expect(replay.replacementBytes() == frame.vtReplacementBytes())
         #expect(replay.patchBytes() == replay.replacementBytes())
+    }
+}
+
+/// Fork: a paired host sends these numbers, so none of them may end the app.
+@Test(arguments: [1, 7]) func renderGridRefusesASpanWidthThatOverflows(column: Int) throws {
+    let error = MobileTerminalRenderGridError.invalidSpanWidth(row: 0, column: column, width: .max, columns: 8)
+    let span = MobileTerminalRenderGridFrame.RowSpan(row: 0, column: column, text: "a", cellWidth: .max)
+    #expect(throws: error) {
+        try MobileTerminalRenderGridFrame(surfaceID: "a", stateSeq: 1, columns: 8, rows: 1, rowSpans: [span])
+    }
+    #expect(throws: error) {
+        try MobileTerminalRenderGridFrame(
+            surfaceID: "a", stateSeq: 1, columns: 8, rows: 1, rowSpans: [], scrollbackRows: 1, scrollbackSpans: [span]
+        )
+    }
+}
+
+/// Fork: `JSONSerialization` raises an exception that Swift can't catch for these.
+@Test func renderGridRefusesJSONThatIsNotAnObject() {
+    for value in ["text", 5, true, NSNull()] as [Any] {
+        #expect(throws: DecodingError.self) { try MobileTerminalRenderGridFrame.decodeJSONObject(value) }
     }
 }

@@ -85,7 +85,7 @@ enum SettingsTaxonomyGroup: String, CaseIterable, Identifiable, Sendable {
         case .browserAndFiles:
             return [.browser, .browserImport]
         case .remoteAndDevices:
-            return [.mobile, .cloudMachines, .computers, .networking]
+            return [.mobile, .cloudMachines, .computers, .remoteMacs, .networking] // Fork: DMX-11 adds remoteMacs
         case .keyboardAndAdvanced:
             return [.globalHotkey, .keyboardShortcuts, .betaFeatures, .settingsJSON, .reset]
         }

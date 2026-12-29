@@ -64,4 +64,35 @@ struct AssignedGridPinGeometryTests {
         #expect(pinned.width == 640)
         #expect(pinned.height == 480)
     }
+
+    /// Fork: a size that doesn't fit in the pixel arithmetic is ignored like a degenerate one, for
+    /// each step that can overflow: the cells, their pixels, and the padding. Ghostty counts
+    /// cells in 16 bits.
+    @Test(arguments: [
+        (Int.max, 16, 0), (Int(UInt32.max) + 1, 16, 0), (Int(UInt16.max) + 1, 1, 0),
+        (Int(UInt16.max), 65_538, 0), (Int(UInt16.max), 65_537, 1),
+    ] as [(Int, UInt32, UInt32)])
+    func pinIsInertForASizeThatOverflows(cells: Int, cellPx: UInt32, padPx: UInt32) {
+        let wide = TerminalSurface.assignedGridPinnedSize(
+            width: 640, height: 480, assignedColumns: cells, assignedRows: 22,
+            cellWidthPx: cellPx, cellHeightPx: 34, padWidthPx: padPx, padHeightPx: 14
+        )
+        #expect(wide.width == 640)
+        #expect(wide.height == 480)
+        let tall = TerminalSurface.assignedGridPinnedSize(
+            width: 640, height: 480, assignedColumns: 86, assignedRows: cells,
+            cellWidthPx: 16, cellHeightPx: cellPx, padWidthPx: 7, padHeightPx: padPx
+        )
+        #expect(tall.width == 640)
+        #expect(tall.height == 480)
+    }
+
+    @Test func pinReachesTheLastPixelThatFits() {
+        let pinned = TerminalSurface.assignedGridPinnedSize(
+            width: 640, height: 480, assignedColumns: 65_535, assignedRows: 1,
+            cellWidthPx: 65_537, cellHeightPx: 34, padWidthPx: 0, padHeightPx: 0
+        )
+        #expect(pinned.width == .max)
+        #expect(pinned.height == 34)
+    }
 }

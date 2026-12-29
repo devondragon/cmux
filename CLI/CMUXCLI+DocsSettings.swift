@@ -758,6 +758,7 @@ extension CMUXCLI {
     }
 
     func settingsUsage() -> String {
+        // Fork: the targets include remote-macs.
         return """
         Usage: cmux settings [open [target]|path|docs|<target>]
 
@@ -769,8 +770,8 @@ extension CMUXCLI {
           docs                Print the same output as `cmux docs settings`.
 
         Targets:
-          account, app, themes, terminal, networking, computers, devices, sidebar-appearance,
-          custom-sidebars, automation, browser, browser-import,
+          account, app, themes, terminal, networking, computers, devices, remote-macs,
+          sidebar-appearance, custom-sidebars, automation, browser, browser-import,
           global-hotkey, keyboard-shortcuts, shortcuts, workspace-colors,
           cmux-json, json, reset
 
@@ -817,6 +818,8 @@ extension CMUXCLI {
             return "networking"
         case "computers", "devices":
             return "computers"
+        case "remote-macs", "remotemacs": // Fork
+            return "remoteMacs"
         case "browser-import", "browserimport", "import-browser-data":
             return "browserImport"
         case "global-hotkey", "globalhotkey", "hotkey":

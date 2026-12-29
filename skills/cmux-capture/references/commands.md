@@ -81,6 +81,11 @@ accepts a window id, a ref such as `window:2`, or an index, the same handles
 `cmux list-windows` prints. A handle that names nothing fails with `not_found`
 rather than falling back to another window.
 
+Neither command captures a window that shows a pairing code or a field for one,
+which are the Pair sheet in Settings > Remote Macs and the pairing form in the
+connect window. Without `--window` they take another window, a named one fails
+with `not_found`, and a running recording ends as `failed`.
+
 ## Region
 
 `--region x,y,w,h` is in window points from the window's top left, the same
