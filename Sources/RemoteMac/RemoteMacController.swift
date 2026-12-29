@@ -88,8 +88,8 @@ final class RemoteMacController {
     func start(whenHostIsReady: @escaping @MainActor () async -> Void) async {
         // The host's side can wait for a keychain prompt, and the list doesn't depend on it.
         await hosts.start()
-        await host.start()
         await whenHostIsReady()
+        await host.start()
     }
 
     func stop() async {

@@ -36,7 +36,9 @@ extension AppDelegate {
     ///
     /// Call it wherever that can become true. It does nothing while windows are still being restored:
     /// the app makes all but the first one later, and each of them comes through here too.
-    func openStartupRestoreGateIfRestored() {}
+    func openStartupRestoreGateIfRestored() {
+        if didCompleteInitialSessionRestore { startupRestoreGate.open() }
+    }
 
     /// Shows the window that connects to a paired host. The menu, the command palette and the
     /// settings page all come here.

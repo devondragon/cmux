@@ -1413,7 +1413,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     private var didScheduleInitialMainWindowBootstrap = false
     var shouldDeferInitialMainWindowBootstrapForExternalConfirmation = false
     private var didBootstrapInitialMainWindow = false
-    var isTerminatingApp = false
+    var isTerminatingApp = false {
+        didSet { if isTerminatingApp != oldValue { remoteMacController.host.setQuitting(isTerminatingApp) } } // Fork
+    }
     private var closedWindowHistorySuppressedWindowIds: Set<UUID> = []
 #if DEBUG
     var closeMainWindowContainingTabIdObserverForTesting: ((UUID, Bool) -> Void)?
@@ -4115,6 +4117,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             // restored panel-identity aliases are recorded.
             AgentJournalLifecycleCenter.shared.noteStartupReplayReady()
             scheduleAgentSessionRecoveryAfterUncleanLaunchIfNeeded()
+            openStartupRestoreGateIfRestored() // Fork
         }
         if Self.shouldSaveSessionSnapshotAfterMainWindowRegistration(
             isTerminatingApp: isTerminatingApp,
@@ -4258,6 +4261,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             // restored process-detected bindings until a later live scan.
             _ = saveSessionSnapshot(includeScrollback: false)
         }
+        openStartupRestoreGateIfRestored() // Fork
     }
 
     private func consumeWindowlessRecoverableRouteForSessionReopen(windowId: UUID) {
@@ -10137,6 +10141,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             didAttemptStartupSessionRestore = true
             // Explicit open intent cancels restore; deferred links cannot gain targets.
             flushPendingStartupNavigationURLRequests()
+            openStartupRestoreGateIfRestored() // Fork
         }
     }
 

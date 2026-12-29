@@ -179,10 +179,16 @@ final class RemoteMacHost {
     ///
     /// Before the app exits, it ends agents and waits for terminals. Their workspaces close one by
     /// one, and a laptop would take that for workspaces that the user closed.
-    func setQuitting(_ quitting: Bool) {}
+    func setQuitting(_ quitting: Bool) {
+        isQuitting = quitting
+        guard isStarted else { return }
+        // At once, so nothing that closes from here on reaches a laptop.
+        if quitting { disconnect(nil) }
+        Task { await update() }
+    }
 
     private var isAllowed: Bool {
-        isStarted && preferences.allowsConnections && !isBanned()
+        isStarted && !isQuitting && preferences.allowsConnections && !isBanned()
     }
 
     private func policyMayHaveChanged() async {
