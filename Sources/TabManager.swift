@@ -6647,6 +6647,7 @@ extension TabManager {
             hasher.combine(group.anchorWorkspaceProvenance.rawValue)
             hasher.combine(group.keepsSortedByName) // Fork
             hasher.combine(group.ignoresSavedCopy) // Fork
+            hasher.combine(group.follows) // Fork
         }
         for workspace in tabs.prefix(SessionPersistencePolicy.maxWorkspacesPerWindow) {
             hasher.combine(workspace.id)
@@ -6972,7 +6973,8 @@ extension TabManager {
                         externalID: group.externalID,
                         anchorWorkspaceProvenance: group.anchorWorkspaceProvenance.rawValue,
                         keepsSortedByName: group.keepsSortedByName ? true : nil, // Fork
-                        ignoresSavedCopy: group.ignoresSavedCopy ? true : nil // Fork
+                        ignoresSavedCopy: group.ignoresSavedCopy ? true : nil, // Fork
+                        follows: group.follows // Fork
                     )
                 }
             return snapshots.isEmpty ? nil : snapshots
@@ -7234,7 +7236,8 @@ extension TabManager {
                             rawValue: groupSnapshot.anchorWorkspaceProvenance ?? ""
                         ) ?? .unknown,
                         keepsSortedByName: groupSnapshot.keepsSortedByName ?? false, // Fork
-                        ignoresSavedCopy: groupSnapshot.ignoresSavedCopy ?? false // Fork
+                        ignoresSavedCopy: groupSnapshot.ignoresSavedCopy ?? false, // Fork
+                        follows: groupSnapshot.follows // Fork
                     )
                 }
                 // Resolve anchor: prefer the restore-stable index, then the
@@ -7268,7 +7271,8 @@ extension TabManager {
                     anchorWorkspaceProvenance: savedAnchorId == nil && savedProvenance == .generated
                         ? .user : savedProvenance,
                     keepsSortedByName: groupSnapshot.keepsSortedByName ?? false, // Fork
-                    ignoresSavedCopy: groupSnapshot.ignoresSavedCopy ?? false // Fork
+                    ignoresSavedCopy: groupSnapshot.ignoresSavedCopy ?? false, // Fork
+                    follows: groupSnapshot.follows // Fork
                 )
             }
         }()

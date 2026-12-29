@@ -153,7 +153,8 @@ extension TabManager {
             iconSymbol: group.iconSymbol,
             externalID: group.externalID,
             anchorWorkspaceProvenance: provenance,
-            keepsSortedByName: group.keepsSortedByName ?? false
+            keepsSortedByName: group.keepsSortedByName ?? false,
+            follows: group.follows
         ))
     }
 }

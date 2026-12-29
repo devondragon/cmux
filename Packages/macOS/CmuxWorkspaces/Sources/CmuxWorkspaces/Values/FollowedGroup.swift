@@ -1,14 +1,36 @@
 /// The record of which group on another Mac a workspace group follows.
+///
+/// It is saved with the group, in the session and in a saved copy. Workspace
+/// IDs are the ones that the host uses, not the IDs of the views here.
 public struct FollowedGroup: Codable, Hashable, Sendable {
+    /// The identity of the paired Mac, as `RemoteMacID.hex`.
     public let hostID: String
+    /// The group's ID as the host sent it.
     public let groupID: String
+    /// The last name that the host sent.
     public var name: String
+    /// The last icon that the host sent, or `nil` for the default icon.
     public var icon: String?
+    /// The last header workspace that the host sent.
     public var header: String?
+    /// The host's workspaces of the group in the last order that it sent.
     public var order: [String]
+    /// The workspaces that were opened here since, and that the host has not closed.
     public var opened: Set<String>
+    /// The workspaces that the user closed here or moved out of the group here.
     public var dismissed: Set<String>
 
+    /// Creates a record.
+    ///
+    /// - Parameters:
+    ///   - hostID: The identity of the paired Mac, as `RemoteMacID.hex`.
+    ///   - groupID: The group's ID as the host sent it.
+    ///   - name: The host's name for the group.
+    ///   - icon: The host's icon for the group, or `nil` for the default icon.
+    ///   - header: The host's header workspace.
+    ///   - order: The host's workspaces of the group in its order.
+    ///   - opened: The workspaces that are open here.
+    ///   - dismissed: The workspaces that must not open again by themselves.
     public init(
         hostID: String,
         groupID: String,
@@ -27,5 +49,23 @@ public struct FollowedGroup: Codable, Hashable, Sendable {
         self.order = order
         self.opened = opened
         self.dismissed = dismissed
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case hostID, groupID, name, icon, header, order, opened, dismissed
+    }
+
+    /// Encodes the record. Equal records give equal data, because a saved copy
+    /// is written again when its data changed, and sets have no fixed order.
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(hostID, forKey: .hostID)
+        try container.encode(groupID, forKey: .groupID)
+        try container.encode(name, forKey: .name)
+        try container.encodeIfPresent(icon, forKey: .icon)
+        try container.encodeIfPresent(header, forKey: .header)
+        try container.encode(order, forKey: .order)
+        try container.encode(opened.sorted(), forKey: .opened)
+        try container.encode(dismissed.sorted(), forKey: .dismissed)
     }
 }

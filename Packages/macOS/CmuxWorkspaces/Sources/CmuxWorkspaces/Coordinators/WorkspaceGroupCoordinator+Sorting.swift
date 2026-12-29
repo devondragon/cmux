@@ -33,7 +33,8 @@ extension WorkspaceGroupCoordinator {
         )
     }
 
-    private func publishMoves(_ movedWorkspaceIds: [UUID]) {
+    /// Publishes a new order. Nothing is published if no workspace moved.
+    func publishMoves(_ movedWorkspaceIds: [UUID]) {
         guard !movedWorkspaceIds.isEmpty else { return }
         host?.workspaceOrderDidChange(movedWorkspaceIds: movedWorkspaceIds)
     }
