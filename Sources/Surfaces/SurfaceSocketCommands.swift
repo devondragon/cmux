@@ -458,6 +458,7 @@ extension TerminalController {
         if let existing = try? catalog.remoteWorkspaceGroup(machine: machine, workspaceID: workspace.id), !existing.isEmpty {
             group = existing
         } else {
+            guard makesTerminal else { throw SurfaceCatalogError.nothingToOpen(workspace.name) } // Fork
             let terminal = try await provider.createTerminal(command: nil, cwd: nil, name: nil, remoteWorkspaceID: workspace.id)
             starterTerminalID = terminal.id.key
             let placement = SurfaceResourcePlacement(
@@ -473,7 +474,7 @@ extension TerminalController {
         )
         // The machine screen's geometry, when known (nil → the grid fallback).
         let layout = await CloudWorkspaceLayoutTranslator.fetch(machine: machine, workspaceID: workspace.id, catalog: catalog)
-        let opened = try await catalog.projectGroupAsNewLocalWorkspace(group, title: title, focus: focus, host: .app, layout: layout)
+        let opened = try await catalog.projectGroupAsNewLocalWorkspace(group, title: title, focus: focus, host: host, layout: layout) // Fork: `host`
         catalog.bindCloudWorkspace(
             localWorkspaceID: opened.workspaceID,
             machine: machine,

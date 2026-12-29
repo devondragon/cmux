@@ -418,7 +418,8 @@ extension MobileHostAuthorizationTests {
                 manager.selectWorkspace(self.shared.workspace)
                 #expect(window.makeFirstResponder(field))
             }
-            #expect(titles(in: try await openGroup(shared).groupID) == ["Website", "docs", "blog"])
+            let opening = try await openGroup(shared)
+            #expect(titles(in: opening.groupID) == ["Website", "docs", "blog"])
             #expect(manager.selectedTabId == self.shared.id)
             #expect(window.firstResponder === field)
             await tearDown(shared.host)
@@ -429,7 +430,8 @@ extension MobileHostAuthorizationTests {
             let shared = try await shareThree()
             let other = try addWorkspace("Other")
             hook.whileOpening(shared.members[0]) { manager.selectWorkspace(other) }
-            #expect(titles(in: try await openGroup(shared).groupID) == ["Website", "docs", "blog"])
+            let opening = try await openGroup(shared)
+            #expect(titles(in: opening.groupID) == ["Website", "docs", "blog"])
             #expect(manager.selectedTabId == other.id)
             await tearDown(shared.host)
         }

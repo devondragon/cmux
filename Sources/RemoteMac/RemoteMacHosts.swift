@@ -65,6 +65,9 @@ final class RemoteMacHosts: PairedMacPaneOwner, RemoteMacHostList {
     private let name: @Sendable () async -> String
     private let makeDialer: @Sendable (RemoteMacIdentity) -> any RemoteMacDialing
 
+    /// Opens workspaces and groups, one after another for each host.
+    private let follower: RemoteMacGroupFollower
+
     @ObservationIgnored private var hosts: [PairedHost] = []
     @ObservationIgnored private var links: [RemoteMacID: Link] = [:]
     /// Connections that wait for this Mac's key, for which macOS may be showing a prompt.
@@ -110,6 +113,9 @@ final class RemoteMacHosts: PairedMacPaneOwner, RemoteMacHostList {
         self.isAllowed = isAllowed
         self.name = name
         self.makeDialer = makeDialer
+        follower = RemoteMacGroupFollower(catalog: catalog) {
+            AppDelegate.shared?.liveWorkspaceIdentityTabManagers() ?? []
+        }
     }
 
     /// Reads the pairings, and connects to the hosts whose panes are restored, now or later.
@@ -435,7 +441,17 @@ final class RemoteMacHosts: PairedMacPaneOwner, RemoteMacHostList {
     func openGroup(
         _ groupID: String, on id: RemoteMacID, progress: @escaping @MainActor (_ done: Int, _ total: Int) -> Void
     ) async throws -> RemoteMacGroupOpening {
-        RemoteMacGroupOpening(groupID: nil, failed: [])
+        let (host, provider) = try connectedHost(id)
+        guard let manager = AppDelegate.shared?.preferredMainWindowContextForWorkspaceCreation(
+            debugSource: "remoteMac.openGroup"
+        )?.tabManager else { throw CancellationError() }
+        return try await follower.open(groupID: groupID, on: host, provider: provider, in: manager, progress: progress)
+    }
+
+    private func connectedHost(_ id: RemoteMacID) throws -> (host: PairedHost, provider: DeviceSurfaceProvider) {
+        guard let host = hosts.first(where: { $0.id == id }), let provider = links[id]?.provider,
+              provider.link.isConnected else { throw DeviceLinkError.notConnected }
+        return (host, provider)
     }
 
     /// Makes the link once the keychain gives out the key.
