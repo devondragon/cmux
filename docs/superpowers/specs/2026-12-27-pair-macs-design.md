@@ -354,7 +354,8 @@ bypasses the terminal the host's user can see.
 - The socket methods that capture dmux's own windows, `window.screenshot` and
   `window.record.start`, refuse a window that shows or hosts the Pair sheet or
   the pairing form, and a running recording of it ends. An agent could
-  otherwise read the code from an image.
+  otherwise read the code from an image. The `screenshot` and
+  `debug.window.screenshot` commands of debug builds refuse it too.
 - Logs contain no code, no HMAC and no full key. Names and addresses are
   marked private.
 - The other Mac's own name, and the names of a host's groups and workspaces in
