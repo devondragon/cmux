@@ -418,10 +418,13 @@ final class RemoteMacHosts: PairedMacPaneOwner, RemoteMacHostList {
     /// Opens one of a host's workspaces as a new workspace here, unless it is open already.
     ///
     /// - Parameter focus: Whether to select it, also when it was open.
+    /// - Throws: `CancellationError` when the user closed it, or its window, while it was opening.
     func open(workspaceID: String, on id: RemoteMacID, focus: Bool) async throws {
         let (host, provider) = try connectedHost(id)
-        _ = try await inWindow { _, _ in
-            try await follower.show(workspaceID: workspaceID, on: host, provider: provider, select: focus)
+        _ = try await inWindow { manager, new in
+            try await follower.show(
+                workspaceID: workspaceID, on: host, provider: provider, in: manager, new: new, select: focus
+            )
         }
     }
 
@@ -435,10 +438,9 @@ final class RemoteMacHosts: PairedMacPaneOwner, RemoteMacHostList {
     ) async throws -> RemoteMacGroupOpening {
         let (host, provider) = try connectedHost(id)
         return try await inWindow { manager, new in
-            try await follower.open(groupID: groupID, on: host, provider: provider, in: manager) { done, total in
-                new?.closeFirstWorkspace()
-                progress(done, total)
-            }
+            try await follower.open(
+                groupID: groupID, on: host, provider: provider, in: manager, new: new, progress: progress
+            )
         }
     }
 

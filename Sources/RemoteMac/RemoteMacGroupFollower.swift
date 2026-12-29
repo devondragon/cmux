@@ -15,6 +15,7 @@ import OSLog
 final class RemoteMacGroupFollower {
     typealias Work = RemoteMacGroupWork
     typealias Place = (manager: TabManager, group: WorkspaceGroup)
+    private typealias Opened = (id: UUID, panel: UUID?)
 
     private static let log = Logger(subsystem: "dev.cmux", category: "remote-mac-groups")
 
@@ -53,10 +54,12 @@ final class RemoteMacGroupFollower {
     ///
     /// - Parameters:
     ///   - manager: The window for a group that isn't open yet.
+    ///   - new: The same window, if it was made for this.
     ///   - progress: Hears how many of the workspaces that have to open are done.
     /// - Throws: When no workspace opened, for a reason that isn't one workspace's own. There is no new group then.
     func open(
         groupID: String, on host: PairedHost, provider: DeviceSurfaceProvider, in manager: TabManager,
+        new: RemoteMacNewWindow? = nil,
         progress: @escaping @MainActor (_ done: Int, _ total: Int) -> Void
     ) async throws -> RemoteMacGroupOpening {
         // Whatever the user selects from now on stays selected.
@@ -70,6 +73,7 @@ final class RemoteMacGroupFollower {
             var hasSelected = false
             await fill(&work) { work, waiting in
                 if !hasSelected { hasSelected = selectHeader(of: work, insteadOf: selection) }
+                new?.closeFirstWorkspace()
                 let total = work.tried.count + waiting
                 if total > 0 { progress(work.tried.count, total) }
             }
@@ -92,6 +96,7 @@ final class RemoteMacGroupFollower {
             if hasSelected, work.failed.isEmpty, !isUserElsewhere,
                let header = place.manager.workspaceGroupAnchor(for: place.group.id),
                place.manager.selectedTabId == header.id {
+                new?.closeFirstWorkspace()
                 focus(header)
             }
             return RemoteMacGroupOpening(groupID: place.group.id, failed: work.failed, windowLimit: work.windowLimit)
@@ -119,10 +124,15 @@ final class RemoteMacGroupFollower {
     /// Opens one workspace now, unless it is open. If its group is followed here, it goes into that group,
     /// also after it was closed here.
     ///
-    /// - Parameter select: Whether to select it and give it the focus, in whichever window it is.
+    /// - Parameters:
+    ///   - manager: The window for a workspace that isn't open yet and belongs to no followed group.
+    ///   - new: The same window, if it was made for this.
+    ///   - select: Whether to select it and give it the focus, in whichever window it is.
     /// - Returns: The workspace here.
+    /// - Throws: `CancellationError` when the user closed it, or its window, while it was opening.
     func show(
-        workspaceID: String, on host: PairedHost, provider: DeviceSurfaceProvider, select: Bool
+        workspaceID: String, on host: PairedHost, provider: DeviceSurfaceProvider, in manager: TabManager,
+        new: RemoteMacNewWindow? = nil, select: Bool
     ) async throws -> UUID {
         try await turns.add(for: host.id) { [self] in
             guard provider.link.isConnected else { throw DeviceLinkError.notConnected }
@@ -139,21 +149,28 @@ final class RemoteMacGroupFollower {
             }
             let groupID = provider.link.mirror.workspaces.orderedRecords.first { $0.id == workspaceID }?.groupID
             guard let groupID, let place = place(ofGroup: groupID, on: host.id) else {
-                return try await openAlone(workspace, provider: provider, select: select)
+                let selection = manager.selectedTabId
+                guard let opened = try await openWorkspace(
+                    workspace, from: provider, in: manager, group: nil, makesTerminal: true
+                ) else { throw CancellationError() }
+                if select { self.select(opened, insteadOf: selection, new: new) }
+                return opened.id
             }
             // Without a current list it couldn't join its group.
             guard var work = await work(on: groupID, of: host.id, provider: provider, in: place.manager) else {
                 throw DeviceLinkError.notConnected
             }
+            let selection = place.manager.selectedTabId
             // The user asks for this one, so an empty one gets a terminal, as without a group.
-            guard let id = try await openWorkspace(workspace, for: work, focus: select, makesTerminal: true) else {
-                throw CancellationError()
-            }
+            guard let opened = try await openWorkspace(
+                workspace, from: provider, in: work.manager, group: work.group, makesTerminal: true
+            ) else { throw CancellationError() }
             refresh(&work)
             bringBack([workspaceID], &work)
             _ = settle(&work)
             followLater(host.id, provider: provider)
-            return id
+            if select { self.select(opened, insteadOf: selection, new: new) }
+            return opened.id
         }.value
     }
 
@@ -304,6 +321,10 @@ final class RemoteMacGroupFollower {
 
     /// Opens one of the group's workspaces in the background, and notes how it went.
     private func open(_ id: String, _ work: inout Work) async {
+        guard hasWindow(work) else {
+            work.wasClosedHere = true
+            return
+        }
         do {
             guard work.provider.link.isConnected else { throw DeviceLinkError.notConnected }
             guard work.manager.tabs.count < windowLimit else {
@@ -313,7 +334,9 @@ final class RemoteMacGroupFollower {
             guard let workspace = work.provider.info.remoteWorkspaces?.first(where: { $0.id == id }) else {
                 throw RemoteMacHosts.Failure.workspaceNotFound
             }
-            if try await openWorkspace(workspace, for: work, focus: false, makesTerminal: false) != nil {
+            if try await openWorkspace(
+                workspace, from: work.provider, in: work.manager, group: work.group, makesTerminal: false
+            ) != nil {
                 work.opened.insert(id)
             } else {
                 work.wasClosedHere = true
@@ -322,12 +345,21 @@ final class RemoteMacGroupFollower {
         } catch {
             // The user closed or ungrouped the group, so nothing more was made for it.
             if let group = work.group, place(of: group) == nil { return }
+            // The user closed the window before the group was there.
+            guard hasWindow(work) else {
+                work.wasClosedHere = true
+                return
+            }
             // Its last terminal ended while it was opening, or it closed. That is no failure, and it
             // opens when it has a terminal again. Only a current list can say so.
             if isCurrent(work.provider.link), !hasTerminals(id, work.provider) { return }
             Self.log.error("a workspace of a followed group didn't open: \(String(describing: type(of: error)), privacy: .public)")
             work.failed.append(work.names[id] ?? "")
         }
+    }
+
+    private func hasWindow(_ work: Work) -> Bool {
+        managers().contains { $0 === work.manager }
     }
 
     /// Whether the host's workspace is open there and has a terminal, as far as this Mac knows.
@@ -343,43 +375,20 @@ final class RemoteMacGroupFollower {
         place.manager.setFollowedGroup(groupId: group, record)
     }
 
-    /// Opens a workspace of the host as a new one that belongs to no followed group, where any new one opens.
-    private func openAlone(
-        _ workspace: SurfaceRemoteWorkspace, provider: DeviceSurfaceProvider, select: Bool
-    ) async throws -> UUID {
-        var made: UUID?
-        var host = SurfaceCatalog.NewWorkspaceHost.app
-        host.create = { [create = host.create] title, focus in
-            let new = try create(title, focus)
-            made = new.workspaceID
-            return new
-        }
-        do {
-            return try await TerminalController.openExistingRemoteWorkspace(
-                workspace, machine: provider.machine, provider: provider, catalog: catalog, focus: select, host: host
-            ).workspaceID
-        } catch {
-            if let made = made.flatMap(Workspace.liveWorkspace(id:)) { discard(made) }
-            throw error
-        }
-    }
-
-    /// Closes a workspace that was made for one of the host's, which then didn't open.
-    private func discard(_ made: Workspace) {
-        // It has only the shell that every new workspace starts with.
-        if made.panels.count <= 1 { made.owningTabManager?.closeWorkspace(made, recordHistory: false) }
-    }
-
-    /// Opens a workspace of the host as a new one in the group's window. It is in no group yet.
+    /// Opens a workspace of the host as a new one, in the background. It is in no group yet.
     ///
-    /// - Parameter makesTerminal: Whether the host makes a terminal in a workspace without one.
-    /// - Returns: Nil when the user closed the new workspace right away.
+    /// - Parameters:
+    ///   - group: The local group that it is for. Without it, nothing is made any more once the group is gone.
+    ///   - makesTerminal: Whether the host makes a terminal in a workspace without one.
+    /// - Returns: The workspace here and its first tab, or nil when the user closed it right away.
+    /// - Throws: `CancellationError` when the user closed the window or the group before.
     private func openWorkspace(
-        _ workspace: SurfaceRemoteWorkspace, for work: Work, focus: Bool, makesTerminal: Bool
-    ) async throws -> UUID? {
+        _ workspace: SurfaceRemoteWorkspace, from provider: DeviceSurfaceProvider, in manager: TabManager,
+        group: UUID?, makesTerminal: Bool
+    ) async throws -> Opened? {
         var made: Workspace?
         var host = SurfaceCatalog.NewWorkspaceHost.app
-        host.create = { [weak manager = work.manager, group = work.group] title, focus in
+        host.create = { [weak manager] title, focus in
             // The user can close the window or the group while the host answers.
             guard let manager, group == nil || self.place(of: group) != nil,
                   let new = manager.addWorkspaceIfActive(
@@ -389,15 +398,18 @@ final class RemoteMacGroupFollower {
             return (new.id, new.focusedPanelId)
         }
         do {
-            let id = try await TerminalController.openExistingRemoteWorkspace(
-                workspace, machine: work.provider.machine, provider: work.provider, catalog: catalog, focus: focus,
-                host: host, makesTerminal: makesTerminal
-            ).workspaceID
-            return isOpen(id) ? id : nil
+            // Selecting it now would leave another selection behind if it fails, and would take the keyboard
+            // from whatever has it by the time the host has answered.
+            let opened = try await TerminalController.openExistingRemoteWorkspace(
+                workspace, machine: provider.machine, provider: provider, catalog: catalog, focus: false, host: host,
+                makesTerminal: makesTerminal
+            )
+            return isOpen(opened.workspaceID) ? (opened.workspaceID, opened.projections.first?.panelID) : nil
         } catch {
             guard let made else { throw error }
             guard isOpen(made.id) else { return nil }
-            discard(made)
+            // It has only the shell that every new workspace starts with.
+            if made.panels.count <= 1 { made.owningTabManager?.closeWorkspace(made, recordHistory: false) }
             throw error
         }
     }
@@ -436,6 +448,16 @@ final class RemoteMacGroupFollower {
         return (views.first { $0.isFollowing && $0.isAlone } ?? views.first { $0.isAlone } ?? views.first)?.0
     }
 
+    /// Selects a workspace that opened in the background and gives it the focus, unless the user has selected
+    /// something else meanwhile.
+    private func select(_ opened: Opened, insteadOf selection: UUID?, new: RemoteMacNewWindow?) {
+        guard let workspace = Workspace.liveWorkspace(id: opened.id), let manager = workspace.owningTabManager,
+              manager.selectedTabId == selection else { return }
+        manager.selectWorkspace(workspace)
+        new?.closeFirstWorkspace()
+        focus(workspace, panel: opened.panel)
+    }
+
     /// Selects the group's header if it is the host's, and the user has selected nothing else meanwhile.
     private func selectHeader(of work: Work, insteadOf selection: UUID?) -> Bool {
         guard let header = work.record.header, let group = work.group, work.manager.selectedTabId == selection,
@@ -449,13 +471,21 @@ final class RemoteMacGroupFollower {
     /// Whether the user went on to a terminal window, a form of the Connect window or another app while a
     /// group opened. Then no window comes to the front.
     private var isUserElsewhere: Bool {
-        guard NSApp.isActive, let window = NSApp.keyWindow, !window.isSheet else { return true }
+        guard NSApp.isActive, !isFormOpen, let window = NSApp.keyWindow else { return true }
         return AppDelegate.shared?.contextForMainTerminalWindow(window) != nil
     }
 
-    /// Selects a workspace and gives it the focus, also in another window.
-    private func focus(_ workspace: Workspace) {
-        guard let panel = workspace.focusedPanelId else {
+    /// Whether the Connect window has a form or a question open. What the user types belongs there, and could
+    /// be a pairing code.
+    private var isFormOpen: Bool {
+        NSApp.windows.contains {
+            $0.identifier == RemoteMacConnectWindowController.identifier && $0.attachedSheet != nil
+        }
+    }
+
+    /// Selects a workspace and gives it the focus, also in another window. A form keeps the keyboard.
+    private func focus(_ workspace: Workspace, panel: UUID? = nil) {
+        guard !isFormOpen, let panel = panel ?? workspace.focusedPanelId else {
             workspace.owningTabManager?.selectWorkspace(workspace)
             return
         }

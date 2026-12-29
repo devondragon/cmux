@@ -573,7 +573,13 @@ extension MobileHostAuthorizationTests {
                 switch use.sign {
                 case .wasKey: laptop.windows.use()
                 case .secondPanel: #expect(workspace.newTerminalSurface(inPane: pane, focus: false) != nil)
-                case .runningCommand: workspace.updatePanelShellActivityState(panelId: panel, state: .commandRunning)
+                case .runningCommand:
+                    // The new shell reports its first prompt by itself, which would end the command.
+                    let deadline = ContinuousClock.now + .seconds(10)
+                    while workspace.panelShellActivityStates[panel] != .promptIdle, ContinuousClock.now < deadline {
+                        await withCheckedContinuation { continuation in DispatchQueue.main.async { continuation.resume() } }
+                    }
+                    workspace.updatePanelShellActivityState(panelId: panel, state: .commandRunning)
                 }
             }
             let model = RemoteMacConnectModel(hosts: laptop.hosts)
