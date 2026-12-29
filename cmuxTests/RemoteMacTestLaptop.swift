@@ -25,6 +25,8 @@ final class RemoteMacTestLaptop {
     let store: PairedMacStore
     let resolver = RemoteMacTestResolver()
     let ban = RemoteMacTestSwitch()
+    /// Where pairing asks for this Mac's name, which is its last step before the dial.
+    let nameGate = RemoteMacTestGate()
     /// Only this laptop hears about policy changes posted here.
     let center = NotificationCenter()
     let catalog = SurfaceCatalog.shared
@@ -55,7 +57,11 @@ final class RemoteMacTestLaptop {
         let isAllowed: @Sendable () -> Bool = { [ban] in !ban.isOn }
         return RemoteMacHosts(
             store: store, keys: RemoteMacKeyStore(keychain: keychain), catalog: catalog,
-            notificationCenter: center, notices: notices, isAllowed: isAllowed, name: { "Air" },
+            notificationCenter: center, notices: notices, isAllowed: isAllowed,
+            name: { [nameGate] in
+                await nameGate.pass()
+                return "Air"
+            },
             makeDialer: { [resolver, dialer] in
                 dialer ?? RemoteMacDialer(
                     identity: $0, rules: RemoteMacAddressRules(allowsLoopback: true), resolver: resolver,

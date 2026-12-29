@@ -15,6 +15,8 @@ actor RemoteMacTestDialer: RemoteMacDialing {
     /// Between proving the host's key and telling the caller. From here on the host may save the pairing.
     let dialGate = RemoteMacTestGate()
     private var holdsDials = true
+    /// How often pairing dialed.
+    private(set) var dials = 0
     private let canUnpair: Bool
     /// The hosts that were asked to forget this Mac.
     private(set) var unpaired: [RemoteMacID] = []
@@ -37,6 +39,7 @@ actor RemoteMacTestDialer: RemoteMacDialing {
         at address: RemoteMacAddress, code: PairingCode, name: String
     ) async throws -> RemoteMacPairingAttempt {
         try Task.checkCancellation()
+        dials += 1
         if holdsDials { await dialGate.pass() }
         return RemoteMacPairingAttempt(host: host.id, answer: Task { await answer() })
     }

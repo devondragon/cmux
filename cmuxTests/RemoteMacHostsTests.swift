@@ -779,6 +779,58 @@ extension MobileHostAuthorizationTests {
             await tearDown()
         }
 
+        /// Both have passed the first check by the time the prompt is answered.
+        @Test func onlyOneOfTwoAttemptsBehindAKeychainPromptDials() async throws {
+            let host = PairedHost(
+                id: MobileHostAuthorizationTests.newMacID(), profile: RemoteMacProfile(name: "Studio", instanceTag: "tag"),
+                address: RemoteMacAddress(host: "studio.local", port: 5000), pairedAt: Date()
+            )
+            let dialer = RemoteMacTestDialer(host: host, answersAtOnce: true, canUnpair: true)
+            let laptop = RemoteMacTestLaptop(showsKeychainPrompt: true, dialer: dialer)
+            await laptop.hosts.start()
+            await dialer.dialGate.hold()
+            let attempts = (0..<2).map { _ in
+                Task { try await laptop.hosts.pair(address: "studio.local:5000", code: PairingCode().display) }
+            }
+            for await _ in laptop.keychain.asked { break }
+            for _ in 0..<20 { _ = try await laptop.store.pairings() }
+            laptop.keychain.answerPrompt()
+            await dialer.dialGate.waitUntilReached()
+            for _ in 0..<20 { _ = try await laptop.store.pairings() }
+            await dialer.dialGate.release()
+
+            var paired: [RemoteMacID] = [], failures: [RemoteMacHosts.Failure] = []
+            for attempt in attempts {
+                do { paired.append(try await attempt.value.id) } catch { failures.append(try #require(error as? RemoteMacHosts.Failure)) }
+            }
+            #expect(paired == [host.id])
+            #expect(failures == [.removalInProgress])
+            #expect(await dialer.dials == 1)
+            #expect(await dialer.unpaired.isEmpty)
+            laptop.tearDown()
+            await tearDown()
+        }
+
+        /// A keychain prompt can be open for hours before the dial. A removal in that time is over by then.
+        @Test func aRemovalThatEndedBeforeTheDialKeepsTheNewPairing() async throws {
+            let host = makeHost()
+            await start(host)
+            let id = try await laptop.addPairing(with: host)
+            let code = try await host.host.startPairing().display
+            await laptop.nameGate.hold()
+            let pairing = Task {
+                try await laptop.hosts.pair(address: "studio.local:\(host.preferences.port)", code: code)
+            }
+            await laptop.nameGate.waitUntilReached()
+            #expect(try await laptop.hosts.remove(id) == .removedOnBoth)
+            await laptop.nameGate.release()
+
+            #expect(try await pairing.value.id == id)
+            #expect(try await laptop.store.pairings().hosts.map(\.id) == [id])
+            #expect(try await host.store.pairings().laptops.map(\.id) == [laptop.identity.id])
+            await tearDown(host)
+        }
+
         /// A dial that fails leaves nothing to settle.
         @Test func aFailedDialDoesNotBlockTheNextAttempt() async throws {
             let host = makeHost()
