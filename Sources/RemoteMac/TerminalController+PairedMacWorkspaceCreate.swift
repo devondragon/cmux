@@ -38,9 +38,12 @@ extension TerminalController {
         ) else { return notFound }
         let title = v2RawString(params, "title")?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         if !title.isEmpty { manager.setCustomTitle(tabId: workspaceID, title: title) }
-        return v2MobileWorkspaceList(
+        let answer = v2MobileWorkspaceList(
             params: ["workspace_id": workspaceID.uuidString], tabManager: manager,
             createdWorkspaceID: workspaceID.uuidString
         )
+        // It is made, so no error may say otherwise. The laptop needs only its ID.
+        if case .err = answer { return .ok(["created_workspace_id": workspaceID.uuidString]) }
+        return answer
     }
 }

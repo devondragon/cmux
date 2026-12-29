@@ -12,12 +12,16 @@ public struct CloudPaneCreationFailure: Identifiable, Equatable {
     public let errorText: String
     public let recoveryText: String
     public let diagnosticReference: String?
+    /// Fork: whether the card belongs to the whole workspace. It then shows there also when its tab has no
+    /// terminal or browser, is hidden, or is gone.
+    public let isAboutWorkspace: Bool
 
     /// Builds a privacy-safe, localized snapshot from a provider error.
     ///
     /// Fork: `detail` is the app's own localized text, shown in place of the general one for the error.
-    public init(machine: SurfaceMachineID, error: Error, title: String? = nil, recoveryText: String? = nil, detail: String? = nil, context: CloudOperationContext? = nil, sourcePanelID: UUID? = nil) {
+    public init(machine: SurfaceMachineID, error: Error, title: String? = nil, recoveryText: String? = nil, detail: String? = nil, context: CloudOperationContext? = nil, sourcePanelID: UUID? = nil, isAboutWorkspace: Bool = false) {
         id = UUID()
+        self.isAboutWorkspace = isAboutWorkspace
         self.machine = machine
         self.sourcePanelID = sourcePanelID
         let isSSH = machine.isSSH

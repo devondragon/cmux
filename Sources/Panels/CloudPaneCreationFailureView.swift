@@ -179,12 +179,22 @@ struct CloudPaneCreationFailurePresentation: ViewModifier {
                 }
             }
 
+            /// Fork: whether a tab's view is on screen in the anchor's window and has room for the card.
+            private func canShowCard(over view: NSView?) -> Bool {
+                guard let view, let window = anchor?.window, view.window === window, !view.isHiddenOrHasHiddenAncestor else {
+                    return false
+                }
+                return view.visibleRect.width > 32 && view.visibleRect.height > 24
+            }
+
             func synchronize() {
                 // Measuring the SwiftUI card can synchronously lay out its
                 // anchor. The anchor remains the sole source of geometry.
                 guard !isSynchronizing else { return }
                 isSynchronizing = true
                 defer { isSynchronizing = false }
+                // Fork: the anchor fills the workspace, so it can stand in for the tab.
+                let sourceView = failure?.isAboutWorkspace == true && !canShowCard(over: sourceView) ? anchor : sourceView
                 guard let failure, let anchor, let window = anchor.window, let sourceView,
                       !anchor.isHiddenOrHasHiddenAncestor,
                       sourceView.window === window, !sourceView.isHiddenOrHasHiddenAncestor,

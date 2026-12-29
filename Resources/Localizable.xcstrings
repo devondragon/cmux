@@ -666057,55 +666057,55 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The answer from %1$@ got lost, so it may have made the workspace. If it did, the workspace opens in this group once %2$@ is connected. Check that before you try again."
+            "value": "It isn't clear whether %1$@ made the workspace. If it did, the workspace opens in this group once %2$@ is connected. Check that before you try again."
           }
         },
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "فُقد الرد من %1$@، لذا ربما تم إنشاء مساحة العمل عليه. في هذه الحالة ستُفتح في هذه المجموعة بمجرد اتصال %2$@. تحقق من ذلك قبل المحاولة مرة أخرى."
+            "value": "ليس من الواضح ما إذا كان %1$@ قد أنشأ مساحة العمل. إذا كان قد أنشأها، فستُفتح في هذه المجموعة بمجرد اتصال %2$@. تحقق من ذلك قبل المحاولة مرة أخرى."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die Antwort von %1$@ ist verloren gegangen, daher wurde der Arbeitsbereich dort möglicherweise erstellt. In diesem Fall wird er in dieser Gruppe geöffnet, sobald %2$@ verbunden ist. Prüfen Sie das, bevor Sie es erneut versuchen."
+            "value": "Es ist nicht klar, ob %1$@ den Arbeitsbereich erstellt hat. Falls ja, wird er in dieser Gruppe geöffnet, sobald %2$@ verbunden ist. Prüfen Sie das, bevor Sie es erneut versuchen."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "La respuesta de %1$@ se perdió, así que es posible que haya creado el espacio de trabajo. En ese caso, se abrirá en este grupo cuando %2$@ esté conectado. Compruébalo antes de volver a intentarlo."
+            "value": "No está claro si %1$@ creó el espacio de trabajo. Si lo hizo, se abrirá en este grupo cuando %2$@ esté conectado. Compruébalo antes de volver a intentarlo."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "La réponse de %1$@ s’est perdue. L’espace de travail y a peut-être été créé. Dans ce cas, il s’ouvrira dans ce groupe dès que %2$@ sera connecté. Vérifiez-le avant de réessayer."
+            "value": "On ne sait pas si %1$@ a créé l’espace de travail. Si c’est le cas, il s’ouvrira dans ce groupe dès que %2$@ sera connecté. Vérifiez-le avant de réessayer."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@ からの応答が失われたため、ワークスペースが作成された可能性があります。作成されていれば、%2$@ に接続されたときにこのグループで開きます。もう一度試す前に確認してください。"
+            "value": "%1$@ がワークスペースを作成したかどうか確認できません。作成されていれば、%2$@ に接続されたときにこのグループで開きます。もう一度試す前に確認してください。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@의 응답이 유실되어 작업 공간이 만들어졌을 수도 있습니다. 만들어졌다면 %2$@이(가) 연결될 때 이 그룹에서 열립니다. 다시 시도하기 전에 확인하세요."
+            "value": "%1$@에서 작업 공간을 만들었는지 확실하지 않습니다. 만들어졌다면 %2$@이(가) 연결될 때 이 그룹에서 열립니다. 다시 시도하기 전에 확인하세요."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@ 的回复丢失，因此它可能已创建工作区。如果已创建，%2$@ 连接后，该工作区会在此分组中打开。请先确认，再重试。"
+            "value": "无法确定 %1$@ 是否已创建工作区。如果已创建，%2$@ 连接后，该工作区会在此分组中打开。请先确认，再重试。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@ 的回覆遺失，因此它可能已建立工作區。如果已建立，%2$@ 連線後，該工作區會在此群組中開啟。請先確認，再重試。"
+            "value": "無法確定 %1$@ 是否已建立工作區。如果已建立，%2$@ 連線後，該工作區會在此群組中開啟。請先確認，再重試。"
           }
         }
       }

@@ -9104,7 +9104,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
 
         // Fork: in a followed group, the host makes the workspace.
         if initialSurface == .terminal, makesOnHost, let context, let workspaceGroupTarget,
-           startWorkspaceOnHost(inFollowedGroup: workspaceGroupTarget.groupId, of: context.tabManager) {
+           startWorkspaceOnHost(inFollowedGroup: workspaceGroupTarget.groupId, of: context.tabManager, event: event) {
             return true
         }
 
@@ -18246,7 +18246,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         return executeConfiguredCmuxAction(
             action,
             context: context,
-            preferredWindow: event.window ?? shortcutRoutingActiveWindow
+            preferredWindow: event.window ?? shortcutRoutingActiveWindow,
+            event: event // Fork
         )
     }
 
@@ -18390,7 +18391,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         preferredWindow: NSWindow? = nil,
         onExecuted: (() -> Void)? = nil,
         onCloudVMCompletion: ((CloudVMActionLauncher.Completion) -> Void)? = nil,
-        destination: CloudWorkspaceGroupDestination? = nil
+        destination: CloudWorkspaceGroupDestination? = nil,
+        event: NSEvent? = nil // Fork: the shortcut's key
     ) -> Bool {
         switch action.action {
         case .builtIn(let builtIn):
@@ -18412,7 +18414,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
                     return true
                 }
                 // Fork: with `onExecuted`, the caller places a local workspace outside the group.
-                if onExecuted == nil, startWorkspaceOnHost(inSelectedGroupOf: context.tabManager) { return true }
+                if onExecuted == nil, startWorkspaceOnHost(inSelectedGroupOf: context.tabManager, event: event) { return true }
                 guard context.tabManager.addWorkspaceIfActive() != nil else { return false }
                 onExecuted?()
                 return true

@@ -12,7 +12,8 @@ extension Workspace {
             title: error.madeNothing
                 ? String(localized: "applescript.error.failedToCreateWorkspace", defaultValue: "Failed to create workspace.")
                 : String(localized: "menu.file.newWorkspace", defaultValue: "New Workspace"),
-            recoveryText: "", detail: error.errorDescription, sourcePanelID: focusedPanelId
+            recoveryText: "", detail: error.errorDescription, sourcePanelID: focusedPanelId,
+            isAboutWorkspace: true
         )
     }
 }

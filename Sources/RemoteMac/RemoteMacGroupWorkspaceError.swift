@@ -14,12 +14,12 @@ enum RemoteMacGroupWorkspaceError: Error, Equatable, LocalizedError {
     case groupNotFound(host: String)
     /// The host's group follows a third Mac.
     case belongsToAnotherMac(host: String)
-    /// The host answered with another error.
+    /// The host turned the request down for another reason.
     case refused(host: String)
 
     // The host may have made it. Asking again could make a second one, so nobody does that by itself.
 
-    /// The connection ended before the answer, or the answer made no sense.
+    /// The connection ended before the answer, or the answer doesn't say whether it was made.
     case unanswered(host: String)
     /// A script has waited long enough.
     case timedOut
@@ -30,6 +30,8 @@ enum RemoteMacGroupWorkspaceError: Error, Equatable, LocalizedError {
     case notOpened(host: String, isClosedHere: Bool)
 
     /// Reads what went wrong with the request. The host's own words are never shown.
+    ///
+    /// The codes that say that nothing was made are those that a host sends before it makes anything.
     ///
     /// - Parameters:
     ///   - error: From a request that may have been sent.
@@ -43,7 +45,9 @@ enum RemoteMacGroupWorkspaceError: Error, Equatable, LocalizedError {
         case "method_not_allowed": .outdated(host: host)
         case "not_found": .groupNotFound(host: host)
         case "invalid_state": .belongsToAnotherMac(host: host)
-        default: .refused(host: host)
+        case "invalid_params", "invalid_request", "admission_expired": .refused(host: host)
+        // The host may have failed after it made the workspace.
+        default: .unanswered(host: host)
         }
     }
 
@@ -104,7 +108,7 @@ enum RemoteMacGroupWorkspaceError: Error, Equatable, LocalizedError {
         case .unanswered(let host):
             String(
                 localized: "remoteMac.newWorkspace.unanswered",
-                defaultValue: "The answer from \(host) got lost, so it may have made the workspace. If it did, the workspace opens in this group once \(host) is connected. Check that before you try again."
+                defaultValue: "It isn't clear whether \(host) made the workspace. If it did, the workspace opens in this group once \(host) is connected. Check that before you try again."
             )
         case .timedOut:
             String(
