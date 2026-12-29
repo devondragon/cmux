@@ -50,7 +50,8 @@ final class RemoteMacHosts: PairedMacPaneOwner, RemoteMacHostList {
     private(set) var entries: [Entry] = []
     /// Whether the pairings file is there but can't be used. ``entries`` then stays as last read.
     private(set) var pairingsAreUnreadable = false
-    /// How many pairings a host may have saved that this Mac hasn't saved or taken back yet.
+    /// How many pairings a host may have saved that this Mac hasn't saved or taken back yet. A dial that
+    /// asks for one counts too.
     private(set) var unsettledPairings = 0
 
     /// What the user has to know about removals.
@@ -157,15 +158,28 @@ final class RemoteMacHosts: PairedMacPaneOwner, RemoteMacHostList {
         // One message for every bad code, whoever notices it.
         guard let code = PairingCode(typed: typedCode) else { throw RemoteMacConnectionError.codeNotAccepted }
         // Which host answers isn't known before the code is used, so any removal has to end first.
-        guard removals.isEmpty, unsettledPairings == 0 else { throw Failure.removalInProgress }
+        guard canPair else { throw Failure.removalInProgress }
         let earlierRemovals = startedRemovals.count
         // The host saves the pairing first, so find out before that whether this Mac can.
         await readHosts()
         if pairingsAreUnreadable { throw PairedMacStoreError.unreadable }
+        // macOS may show a keychain prompt here for hours. An attempt that was canceled meanwhile must not
+        // keep the next one waiting, so its place is taken only after that.
         let dialer = makeDialer(try await keys.identity())
-        let attempt = try await dialer.startPairing(at: address, code: code, name: await name())
-        // The host can save the pairing at any moment now. So the answer matters even after a cancel.
+        let ownName = await name()
+        try Task.checkCancellation()
+        guard canPair else { throw Failure.removalInProgress }
+        // Before the dial, because the host can save the pairing before this Mac hears that the dial is done.
         unsettledPairings += 1
+        let attempt: RemoteMacPairingAttempt
+        do {
+            attempt = try await dialer.startPairing(at: address, code: code, name: ownName)
+        } catch {
+            // The host got no message.
+            unsettledPairings -= 1
+            throw error
+        }
+        // The answer matters even after a cancel.
         let answer = await attempt.answer.value
         let wasRemoved = startedRemovals[earlierRemovals...].contains(attempt.host)
         // An older pairing with the same key still works on both Macs, so it stays.
@@ -214,6 +228,9 @@ final class RemoteMacHosts: PairedMacPaneOwner, RemoteMacHostList {
         reconnect(to: host)
         return host
     }
+
+    /// Whether no removal or other pairing is under way that could end a new pairing.
+    private var canPair: Bool { removals.isEmpty && unsettledPairings == 0 }
 
     /// Asks a host to forget a pairing that this Mac doesn't keep, and settles it.
     ///
