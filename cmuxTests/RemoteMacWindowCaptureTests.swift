@@ -166,6 +166,29 @@ extension MobileHostAuthorizationTests {
             }
         }
 
+        #if DEBUG // The command exists only in debug builds.
+        /// It captures the key window or else the terminal window, or the sheet on it.
+        @Test func theDebugScreenshotCommandRefusesToo() async throws {
+            // The test app may be in the background, where no window is key.
+            let previous = TerminalController.shared.activeTabManagerForCallerNotification()
+            let manager = TabManager(autoWelcomeIfNeeded: false, createInitialWorkspace: false)
+            manager.window = window
+            TerminalController.shared.setActiveTabManager(manager)
+            defer {
+                TerminalController.shared.setActiveTabManager(previous)
+                window.close()
+            }
+            await openPairingForm()
+            let controller = TerminalController.shared
+            let answer = await withCheckedContinuation { continuation in
+                DispatchQueue.global().async {
+                    continuation.resume(returning: controller.captureScreenshot("pairing"))
+                }
+            }
+            #expect(answer == "ERROR: the window shows a pairing code or a field for one, so it can't be captured")
+        }
+        #endif
+
         @Test func aClosedWindowIsGone() async {
             window.close()
             let capture = OwnWindowFrameCapture(windowID: .max)
