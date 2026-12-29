@@ -1,5 +1,5 @@
-import AppKit
-import CmuxFoundation
+import AppKit // Fork
+import CmuxFoundation // Fork
 import CoreGraphics
 import Foundation
 @preconcurrency import ScreenCaptureKit
@@ -68,6 +68,11 @@ struct OwnWindowFrameCapture {
         return WindowCaptureProtection().covers(window) ? .windowIsProtected : nil
     }
 
+    /// Fork: takes the picture itself. A test has its own.
+    var takeFrame: @Sendable (SCContentFilter) async throws -> OwnWindowFrame = {
+        try await OwnWindowFrameCapture.frame(filter: $0)
+    }
+
     /// Fork: runs one capture, and throws its result away if a pairing code came up meanwhile.
     ///
     /// A recording takes its next frame at any moment, so it isn't enough to check when it starts.
@@ -112,7 +117,7 @@ struct OwnWindowFrameCapture {
     /// `WindowRecordingFrameGeometry`, so a still and a clip of the same region
     /// come out of the same pixels.
     func sample(filter: SCContentFilter) async throws -> OwnWindowFrame {
-        try await whileAllowed { try await Self.frame(filter: filter) } // Fork
+        try await whileAllowed { try await takeFrame(filter) } // Fork
     }
 
     private static func frame(filter: SCContentFilter) async throws -> OwnWindowFrame {
@@ -148,7 +153,7 @@ struct OwnWindowFrameCapture {
     /// once and does not keep a filter around.
     func captureOnce() async throws -> OwnWindowFrame {
         let filter = try await resolveFilter()
-        return try await sample(filter: filter)
+        return try await sample(filter: filter) // Fork: not static
     }
 
     /// Gives one ScreenCaptureKit operation its own hard deadline.

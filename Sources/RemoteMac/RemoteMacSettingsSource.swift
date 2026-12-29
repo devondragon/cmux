@@ -11,6 +11,8 @@ struct RemoteMacSettingsSource {
     let addresses: RemoteMacAddressBook
     /// How long to wait for the listener before there is no pairing code.
     var listenerLimit = Duration.seconds(5)
+    /// Measures ``listenerLimit``.
+    var clock: any Clock<Duration> = ContinuousClock()
     let showConnectWindow: () -> Void
 
     var actions: RemoteMacsSettingsActions {
@@ -153,9 +155,8 @@ struct RemoteMacSettingsSource {
 
     /// Waits until the listener has started or failed, but not longer than ``listenerLimit``.
     private func waitForListener() async {
-        let limit = listenerLimit
         await withTaskGroup(of: Void.self) { group in
-            group.addTask { try? await ContinuousClock().sleep(for: limit) }
+            group.addTask { [clock, listenerLimit] in try? await clock.sleep(for: listenerLimit) }
             group.addTask { await waitWhileStarting() }
             await group.next()
             group.cancelAll()

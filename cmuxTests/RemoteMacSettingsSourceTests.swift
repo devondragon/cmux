@@ -39,7 +39,8 @@ extension MobileHostAuthorizationTests {
         private let laptop = RemoteMacTestLaptop()
 
         private func source(
-            _ host: RemoteMacTestHost, addresses: RemoteMacAddressBook? = nil, listenerLimit: Duration = .seconds(10)
+            _ host: RemoteMacTestHost, addresses: RemoteMacAddressBook? = nil,
+            clock: any Clock<Duration> = ContinuousClock()
         ) -> RemoteMacSettingsSource {
             RemoteMacSettingsSource(
                 host: host.host, hosts: laptop.hosts,
@@ -48,7 +49,7 @@ extension MobileHostAuthorizationTests {
                     findName: { _ in nil },
                     networkChanges: { AsyncStream { $0.finish() } }
                 ),
-                listenerLimit: listenerLimit, showConnectWindow: {}
+                clock: clock, showConnectWindow: {}
             )
         }
 
@@ -252,7 +253,11 @@ extension MobileHostAuthorizationTests {
             #expect(page.snapshot?.listenerMessage == nil)
             #expect(page.snapshot?.keyMessage == nil)
 
-            #expect(await source(host, listenerLimit: .milliseconds(50)).actions.startPairing() == .unavailable(
+            let clock = SidebarTestManualClock()
+            let early = Task { await source(host, clock: clock).actions.startPairing() }
+            await clock.waitUntilSleeping(for: .seconds(5))
+            clock.advance(by: .seconds(5))
+            #expect(await early.value == .unavailable(
                 "dmux is still getting ready for connections. Try again in a moment."
             ))
             let offer = Task { await actions.startPairing() }

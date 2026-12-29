@@ -2,6 +2,7 @@ import AppKit
 import CmuxFoundation
 import CmuxRemoteMac
 import Foundation
+import ScreenCaptureKit
 import SwiftUI
 import Testing
 
@@ -38,12 +39,12 @@ extension MobileHostAuthorizationTests {
             await waitUntil { window.attachedSheet?.isVisible == true }
         }
 
-        private func waitUntil(_ condition: () -> Bool) async {
+        private func waitUntil(_ condition: () async -> Bool) async {
             let deadline = ContinuousClock.now + .seconds(10)
-            while !condition(), ContinuousClock.now < deadline {
+            while await !condition(), ContinuousClock.now < deadline {
                 await withCheckedContinuation { continuation in DispatchQueue.main.async { continuation.resume() } }
             }
-            #expect(condition())
+            #expect(await condition())
         }
 
         @Test func aWindowWithThePairingFormIsNeverPicked() async throws {
@@ -100,6 +101,69 @@ extension MobileHostAuthorizationTests {
                 try await capture.whileAllowed { isTaken = true }
             }
             #expect(!isTaken)
+        }
+
+        enum Moment: CaseIterable, Sendable { case betweenFrames, duringAFrame }
+        enum Secret: CaseIterable, Sendable { case pairingForm, pairSheet }
+
+        /// The recording is a real one, except that this test makes the pictures.
+        @Test(arguments: Secret.allCases, Moment.allCases)
+        func aRunningRecordingEndsWhenACodeComesUp(_ secret: Secret, _ moment: Moment) async throws {
+            defer { window.close() }
+            let pictures = Pictures()
+            var capture = OwnWindowFrameCapture(windowID: windowID)
+            capture.takeFrame = { _ in try await pictures.next() }
+            let output = FileManager.default.temporaryDirectory.appendingPathComponent("cmux-\(UUID().uuidString).mp4")
+            defer { try? FileManager.default.removeItem(at: output) }
+            let session = WindowRecordingSession(
+                id: "running", request: try WindowRecordingRequest.make(params: [:]), outputURL: output,
+                windowID: windowID, windowHandle: nil, capture: capture
+            )
+            // The Pair sheet itself is in the settings package, whose tests check that it has the mark.
+            let sheet = NSWindow(contentViewController: NSHostingController(
+                rootView: Text(verbatim: "Code").modifier(WindowCaptureProtection())
+            ))
+            sheet.isReleasedWhenClosed = false
+            let show = {
+                switch secret {
+                case .pairingForm: await openPairingForm()
+                case .pairSheet: window.beginSheet(sheet) { _ in }
+                }
+            }
+            if moment == .duringAFrame { pictures.onThird = show }
+
+            try await session.start()
+            if moment == .betweenFrames {
+                await waitUntil { await session.status.frames >= 2 }
+                await show()
+            }
+            await waitUntil { await !session.isRecording }
+
+            let status = await session.status
+            #expect(status.state == .failed)
+            #expect(status.error == OwnWindowFrameCapture.Failure.windowIsProtected.localizedDescription)
+            // What was recorded before that is kept, without the frame that may show the code.
+            #expect(status.frames >= 2)
+            if moment == .duringAFrame { #expect(status.frames == 2 && pictures.taken == 3) }
+            if secret == .pairSheet { window.endSheet(sheet) }
+        }
+
+        /// Stands in for ScreenCaptureKit.
+        @MainActor
+        private final class Pictures {
+            private(set) var taken = 0
+            /// Runs while the third picture is being taken.
+            var onThird: (() async -> Void)?
+
+            func next() async throws -> OwnWindowFrame {
+                taken += 1
+                if taken == 3 { await onThird?() }
+                let context = try #require(CGContext(
+                    data: nil, width: 400, height: 300, bitsPerComponent: 8, bytesPerRow: 0,
+                    space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipFirst.rawValue
+                ))
+                return OwnWindowFrame(image: try #require(context.makeImage()), pointPixelScale: 1)
+            }
         }
 
         @Test func aClosedWindowIsGone() async {

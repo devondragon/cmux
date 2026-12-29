@@ -19,7 +19,7 @@ enum WindowRecordingSessionError: Error, LocalizedError {
             "recording a cmux window needs macOS 14.4 or later"
         case .windowGone:
             "the window is no longer available"
-        case .windowIsProtected:
+        case .windowIsProtected: // Fork
             "the window shows a pairing code or a field for one, so it can't be captured"
         case .captureTimedOut:
             "window capture timed out"
@@ -43,7 +43,7 @@ extension WindowRecordingSessionError {
             self = .unsupportedSystem
         case .windowGone:
             self = .windowGone
-        case .windowIsProtected:
+        case .windowIsProtected: // Fork
             self = .windowIsProtected
         case .timedOut:
             self = .captureTimedOut
@@ -150,12 +150,13 @@ actor WindowRecordingSession {
         request: WindowRecordingRequest,
         outputURL: URL,
         windowID: CGWindowID,
-        windowHandle: String?
+        windowHandle: String?,
+        capture: OwnWindowFrameCapture? = nil // Fork: for tests
     ) {
         self.id = id
         self.request = request
         self.outputURL = outputURL
-        capture = OwnWindowFrameCapture(windowID: windowID)
+        self.capture = capture ?? OwnWindowFrameCapture(windowID: windowID) // Fork
         self.windowHandle = windowHandle
         workingURL = Self.workingURL(for: outputURL, id: id)
         captions = WindowRecordingCaptionTrack()
@@ -453,7 +454,7 @@ actor WindowRecordingSession {
     private func sample() async throws -> Sample {
         guard let filter else { throw WindowRecordingSessionError.windowGone }
         return try await translatingCaptureFailure {
-            try await capture.sample(filter: filter)
+            try await capture.sample(filter: filter) // Fork: not static, it asks about the window
         }
     }
 

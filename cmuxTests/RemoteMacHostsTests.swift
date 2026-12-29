@@ -155,6 +155,73 @@ extension MobileHostAuthorizationTests {
             await tearDown(host)
         }
 
+        /// What ``mirrorsAWorkspaceWithoutAToken()`` doesn't send, as the app sends it.
+        @Test func theHostAllowsLayoutChangesAndDetaching() async throws {
+            let host = makeHost()
+            await start(host)
+            let id = try await laptop.addPairing(with: host)
+            await laptop.connect(id)
+            let mirror = try await laptop.open(shared.workspace, on: host)
+            let provider = try #require(laptop.provider(host))
+            _ = try await provider.createTerminal(nearTabID: sharedPanel.id.uuidString, splitDirection: .right)
+            await laptop.wait { laptop.panes(of: host).count == 2 && mirror.workspace.bonsplitController.allPaneIds.count == 2 }
+
+            // Move the divider.
+            guard case let .split(direction, _, first, second) = mirror.workspace.deviceWorkspaceLayoutSnapshot() else {
+                Issue.record("The mirror has no split")
+                return await tearDown(host)
+            }
+            provider.layoutSync.nativeLayoutChanged(
+                workspaceID: mirror.workspace.id,
+                capturedLayout: .split(direction: direction, ratio: 0.3, first: first, second: second)
+            )
+            await laptop.wait { host.requests.successes(of: "device.workspace.layout.apply") == 1 }
+            guard case let .split(_, ratio, _, _) = shared.workspace.deviceWorkspaceLayoutSnapshot() else {
+                Issue.record("The host has no split")
+                return await tearDown(host)
+            }
+            #expect(abs(ratio - 0.3) < 0.05)
+
+            // Disconnect this Mac from the terminal in the size panel, and reattach it.
+            let session = try #require(provider.sessions[mirror.panel.id])
+            await laptop.wait { session.viewer?.selfParticipantID != nil }
+            let participant = try #require(session.viewer?.selfParticipantID)
+            #expect(session.sharingDisconnect(participantID: participant, by: nil))
+            await laptop.wait { host.requests.successes(of: "mobile.terminal.participant.disconnect") == 1 }
+            await laptop.wait { session.viewer?.detachment != nil }
+            #expect(session.sharingReattach(asViewer: true))
+            await laptop.wait { host.requests.successes(of: "mobile.terminal.reattach") == 1 }
+            await laptop.wait { session.viewer?.detachment == nil }
+
+            #expect(!host.requests.all.contains { $0.errorCode == "method_not_allowed" })
+            await tearDown(host)
+        }
+
+        /// Nobody clicks anything on the laptop while the host goes away and comes back.
+        @Test func aLostLinkComesBackByItself() async throws {
+            let host = makeHost()
+            await start(host)
+            let id = try await laptop.addPairing(with: host)
+            await laptop.connect(id)
+            let mirror = try await laptop.open(shared.workspace, on: host)
+            mirror.panel.surface.requestBackgroundSurfaceStartIfNeeded()
+            let panes = laptop.panes(of: host)
+            let status = try #require(mirror.panel.deviceAttachment)
+
+            await host.host.setAllowsConnections(false)
+            await laptop.wait { if case .waiting = laptop.entry(id)?.phase { true } else { false } }
+            #expect(!status.isConnected)
+            await host.host.setAllowsConnections(true)
+            await laptop.wait { laptop.entry(id)?.phase == .connected && status.isConnected }
+
+            #expect(laptop.panes(of: host) == panes)
+            #expect(mirror.workspace.terminalPanel(for: mirror.panel.id) === mirror.panel)
+            let source = try sharedPanel
+            try laptop.type("echo ba''ck\r", into: mirror.panel, of: host)
+            await laptop.wait { text(of: source).contains("back") && text(of: mirror.panel).contains("back") }
+            await tearDown(host)
+        }
+
         @Test func groupsFollowTheHost() async throws {
             let host = makeHost()
             await start(host)
