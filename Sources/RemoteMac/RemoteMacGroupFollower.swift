@@ -122,11 +122,14 @@ final class RemoteMacGroupFollower {
                 throw provider.link.isConnected ? RemoteMacHosts.Failure.workspaceNotFound : DeviceLinkError.notConnected
             }
             let groupID = provider.link.mirror.workspaces.orderedRecords.first { $0.id == workspaceID }?.groupID
-            guard let groupID, let place = place(ofGroup: groupID, on: host.id),
-                  var work = await work(on: groupID, of: host, provider: provider, in: place.manager) else {
+            guard let groupID, let place = place(ofGroup: groupID, on: host.id) else {
                 return try await TerminalController.openExistingRemoteWorkspace(
                     workspace, machine: provider.machine, provider: provider, catalog: catalog, focus: select
                 ).workspaceID
+            }
+            // Without a current list it couldn't join its group.
+            guard var work = await work(on: groupID, of: host, provider: provider, in: place.manager) else {
+                throw DeviceLinkError.notConnected
             }
             // The user asks for this one, so an empty one gets a terminal, as without a group.
             guard let id = try await openWorkspace(workspace, for: work, focus: select, makesTerminal: true) else {
@@ -275,6 +278,8 @@ final class RemoteMacGroupFollower {
         record.dismissed.subtract(missing)
         // One that was closed since the last plan is still among the opened ones.
         record.opened.subtract(missing)
+        // Another member took its place when it went. The next plan makes it the header again.
+        if let header = record.header, missing.contains(header) { record.header = nil }
         work.record = record
         place.manager.setFollowedGroup(groupId: group, record)
     }
@@ -288,7 +293,9 @@ final class RemoteMacGroupFollower {
             guard work.manager.tabs.count < windowLimit else {
                 throw SavedWorkspaceGroupError.tooManyWorkspaces(limit: windowLimit)
             }
-            guard let workspace = work.provider.info.remoteWorkspaces?.first(where: { $0.id == id }) else { return }
+            guard let workspace = work.provider.info.remoteWorkspaces?.first(where: { $0.id == id }) else {
+                throw RemoteMacHosts.Failure.workspaceNotFound
+            }
             if try await openWorkspace(workspace, for: work, focus: false, makesTerminal: false) != nil {
                 work.opened.insert(id)
             } else {
@@ -298,8 +305,9 @@ final class RemoteMacGroupFollower {
             // The user closed or ungrouped the group, so nothing more was made for it.
             if let group = work.group, place(of: group) == nil { return }
             // Its last terminal ended while it was opening, or it closed. That is no failure, and it
-            // opens when it has a terminal again.
-            if work.provider.link.isConnected, !hasTerminals(id, work.provider) { return }
+            // opens when it has a terminal again. Only a current list can say so.
+            if work.provider.link.isConnected, work.provider.link.terminalList == .current,
+               !hasTerminals(id, work.provider) { return }
             Self.log.error("a workspace of a followed group didn't open: \(String(describing: type(of: error)), privacy: .public)")
             work.failed.append(work.names[id] ?? "")
             work.firstError = work.firstError ?? error
