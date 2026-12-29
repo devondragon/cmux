@@ -2409,6 +2409,7 @@ class TabManager: ObservableObject {
     }
 
     func removeWorkspaceFromGroup(workspaceId: UUID) {
+        keepFollowedGroup(losing: workspaceId) // Fork
         workspaceGrouping.removeWorkspaceFromGroup(workspaceId: workspaceId)
     }
 
@@ -2796,6 +2797,7 @@ class TabManager: ObservableObject {
     /// Used by the socket API for cross-window moves.
     @discardableResult
     func detachWorkspace(tabId: UUID) -> Workspace? {
+        keepFollowedGroup(losing: tabId) // Fork: before anything is looked up, because it changes the order
         guard let index = tabs.firstIndex(where: { $0.id == tabId }) else { return nil }
         panelTitleUpdateCoalescer.flushNow()
         sidebarGitMetadataService.clearWorkspaceGitProbes(workspaceId: tabId)
