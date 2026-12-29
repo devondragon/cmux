@@ -103,6 +103,28 @@ import Testing
         try await wait { model.phase == .paired("MacBook Air") }
     }
 
+    /// The laptop's pairing was saved under the old code, just after the user asked for a new one. The
+    /// sheet no longer shows the new code, so it must not work either.
+    @Test func nameThatArrivesWithANewCodeCancelsThatCode() async throws {
+        try await expire()
+        host.holdsStart = true
+        model.requestNewCode()
+        try await wait { host.starts == 2 }
+        host.pair("MacBook Air")
+        host.releaseStart()
+        try await wait { model.phase == .paired("MacBook Air") && host.cancels == 2 }
+        #expect(host.log == ["start", "started", "cancel", "start", "started", "cancel"])
+        #expect(clock.sleeperCount == 0)
+
+        // Closing comes later, and the sheet still said that the Mac is paired.
+        #expect(host.announced.last == "Paired with MacBook Air.")
+        model.close()
+        model.open()
+        try await wait { host.starts == 3 }
+        #expect(host.log.dropFirst(6) == ["cancel", "start"])
+        host.releaseStart()
+    }
+
     @Test func refusedStartShowsItsMessage() async throws {
         host.offer = .unavailable("The list of paired Macs can't be read.")
         model.open()
