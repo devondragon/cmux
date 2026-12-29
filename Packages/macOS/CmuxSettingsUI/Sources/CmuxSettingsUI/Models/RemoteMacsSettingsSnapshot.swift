@@ -119,6 +119,8 @@ public struct RemoteMacsSettingsSnapshot: Equatable, Sendable {
     public var hostName: String
     /// This Mac's Tailscale address, if it has one.
     public var tailscaleAddress: String?
+    /// The name that leads to ``tailscaleAddress``, once it is known.
+    public var tailscaleName: String?
     /// The port to listen on.
     public var port: Int
     /// Why this Mac isn't listening although it should, or nil.
@@ -144,6 +146,7 @@ public struct RemoteMacsSettingsSnapshot: Equatable, Sendable {
     ///   - managedMessage: Why a policy locks the setting.
     ///   - hostName: This Mac's `.local` name.
     ///   - tailscaleAddress: This Mac's Tailscale address.
+    ///   - tailscaleName: The name that leads to `tailscaleAddress`.
     ///   - port: The port to listen on.
     ///   - listenerMessage: Why this Mac isn't listening although it should.
     ///   - keyMessage: Why this Mac's key can't be used.
@@ -157,6 +160,7 @@ public struct RemoteMacsSettingsSnapshot: Equatable, Sendable {
         managedMessage: String? = nil,
         hostName: String = "",
         tailscaleAddress: String? = nil,
+        tailscaleName: String? = nil,
         port: Int = RemoteMacsSettingsSnapshot.defaultPort,
         listenerMessage: String? = nil,
         keyMessage: String? = nil,
@@ -170,6 +174,7 @@ public struct RemoteMacsSettingsSnapshot: Equatable, Sendable {
         self.managedMessage = managedMessage
         self.hostName = hostName
         self.tailscaleAddress = tailscaleAddress
+        self.tailscaleName = tailscaleName
         self.port = port
         self.listenerMessage = listenerMessage
         self.keyMessage = keyMessage
@@ -205,21 +210,14 @@ public struct RemoteMacsSettingsSnapshot: Equatable, Sendable {
     }
 
     /// The addresses to type on the other Mac. Each works on its own. The default port is left out.
-    var addresses: [String] {
+    var addresses: [RemoteMacsAddress] {
         [hostName, tailscaleAddress ?? ""].filter { !$0.isEmpty }.map { host in
-            guard port != Self.defaultPort else { return host }
+            guard port != Self.defaultPort else { return RemoteMacsAddress(text: host, note: nil) }
             // An IPv6 address needs brackets to carry a port.
-            return host.contains(":") ? "[\(host)]:\(port)" : "\(host):\(port)"
+            return RemoteMacsAddress(text: host.contains(":") ? "[\(host)]:\(port)" : "\(host):\(port)", note: nil)
         }
     }
 
     /// ``addresses`` in one line.
-    var addressText: String {
-        guard addresses.count == 2 else { return addresses.first ?? "" }
-        return String(
-            localized: "settings.remoteMacs.address.either",
-            defaultValue: "\(addresses[0]) or \(addresses[1])",
-            bundle: .module
-        )
-    }
+    var addressText: String { addresses.map(\.text).joined(separator: " or ") }
 }

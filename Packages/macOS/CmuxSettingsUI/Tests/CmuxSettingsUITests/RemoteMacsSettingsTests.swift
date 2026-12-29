@@ -80,18 +80,35 @@ import Testing
         #expect(RemoteMacsPairingDate(date).text(locale: Locale(identifier: locale)) == expected)
     }
 
+    private nonisolated static let recommended = "Tailscale (recommended)"
+
     @Test(arguments: [
-        (47611, nil, ["studio.local"]),
-        (5000, nil, ["studio.local:5000"]),
-        (47611, "100.101.102.103", ["studio.local", "100.101.102.103"]),
-        (5000, "100.101.102.103", ["studio.local:5000", "100.101.102.103:5000"]),
-        (47611, "fd7a::1", ["studio.local", "fd7a::1"]),
-        (5000, "fd7a::1", ["studio.local:5000", "[fd7a::1]:5000"])
-    ] as [(Int, String?, [String])])
-    func addressIncludesAChangedPort(port: Int, tailscale: String?, expected: [String]) {
-        let snapshot = RemoteMacsSettingsSnapshot(hostName: "studio.local", tailscaleAddress: tailscale, port: port)
-        #expect(snapshot.addresses == expected)
-        #expect(snapshot.addressText == expected.joined(separator: " or "))
+        (nil, nil, "studio.local", [("studio.local", nil)]),
+        ("studio", "100.101.102.103", "studio.local", [
+            ("studio", recommended), ("100.101.102.103", "Tailscale"), ("studio.local", "Same network only")
+        ]),
+        (nil, "100.101.102.103", "studio.local", [("100.101.102.103", recommended), ("studio.local", "Same network only")]),
+        ("studio", "100.101.102.103", "", [("studio", recommended), ("100.101.102.103", "Tailscale")]),
+        (nil, "100.101.102.103", "", [("100.101.102.103", recommended)]),
+        (nil, nil, "", [])
+    ] as [(String?, String?, String, [(String, String?)])])
+    func addressesAreListedBestFirst(name: String?, tailscale: String?, hostName: String, expected: [(String, String?)]) {
+        var snapshot = RemoteMacsSettingsSnapshot(hostName: hostName, tailscaleAddress: tailscale, tailscaleName: name)
+        #expect(snapshot.addresses == expected.map { RemoteMacsAddress(text: $0.0, note: $0.1) })
+        // Another port follows every address, and changes nothing else.
+        snapshot.port = 5000
+        #expect(snapshot.addresses == expected.map { RemoteMacsAddress(text: "\($0.0):5000", note: $0.1) })
+    }
+
+    @Test func voiceOverReadsAnAddressWithItsNote() {
+        #expect(RemoteMacsAddress(text: "studio", note: Self.recommended).spoken == "studio, Tailscale (recommended)")
+        #expect(RemoteMacsAddress(text: "studio.local", note: nil).spoken == "studio.local")
+    }
+
+    @Test(arguments: [(47611, "fd7a::1"), (5000, "[fd7a::1]:5000")])
+    func ipv6AddressGetsBracketsWithAPort(port: Int, expected: String) {
+        let snapshot = RemoteMacsSettingsSnapshot(tailscaleAddress: "fd7a::1", port: port)
+        #expect(snapshot.addresses.map(\.text) == [expected])
     }
 
     @Test func portInUseMessageNamesThePort() {

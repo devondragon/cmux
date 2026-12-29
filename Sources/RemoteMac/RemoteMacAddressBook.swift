@@ -1,3 +1,4 @@
+import CmuxRemoteMac
 import Foundation
 import Network
 import Observation
@@ -10,16 +11,20 @@ final class RemoteMacAddressBook {
     private(set) var current = RemoteMacLocalAddresses(localHostName: nil, interfaces: [])
 
     @ObservationIgnored private let read: @Sendable () -> RemoteMacLocalAddresses
+    @ObservationIgnored private let findName: @Sendable (String) async -> String?
     @ObservationIgnored private let networkChanges: @Sendable () -> AsyncStream<Void>
 
     /// - Parameters:
     ///   - read: Reads the addresses. It is called off the main actor.
+    ///   - findName: Finds the name of a Tailscale address. It may take many seconds.
     ///   - networkChanges: Yields when the network has changed.
     init(
         read: @escaping @Sendable () -> RemoteMacLocalAddresses = { .current() },
+        findName: @escaping @Sendable (String) async -> String? = { await RemoteMacTailscaleName().find(for: $0) },
         networkChanges: @escaping @Sendable () -> AsyncStream<Void> = { RemoteMacAddressBook.pathChanges() }
     ) {
         self.read = read
+        self.findName = findName
         self.networkChanges = networkChanges
     }
 

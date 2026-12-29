@@ -3,7 +3,7 @@ import Foundation
 import Network
 
 /// Looks up hosts with the system's name service, including `.local` and Tailscale names.
-public struct SystemResolver: RemoteMacResolving {
+public struct SystemResolver: RemoteMacNaming {
     /// Makes a resolver.
     public init() {}
 
@@ -25,6 +25,41 @@ public struct SystemResolver: RemoteMacResolving {
                 continuation.resume(with: Result { try Self.lookUp(host) })
             }
         }
+    }
+
+    /// Looks up the name of an address with `getnameinfo`.
+    ///
+    /// Canceling the task does not stop a lookup that is already running.
+    ///
+    /// - Parameter address: A numeric address.
+    /// - Returns: The name, or nil when the address has none.
+    public func name(for address: IPv4Address) async -> String? {
+        // Blocks its thread too. See `addresses(for:)`.
+        await withCheckedContinuation { continuation in
+            DispatchQueue.global(qos: .userInitiated).async {
+                continuation.resume(returning: Self.lookUpName(of: address))
+            }
+        }
+    }
+
+    private static func lookUpName(of address: IPv4Address) -> String? {
+        var socketAddress = sockaddr_in()
+        socketAddress.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+        socketAddress.sin_family = sa_family_t(AF_INET)
+        // Both are in network byte order.
+        socketAddress.sin_addr.s_addr = address.rawValue.withUnsafeBytes { $0.loadUnaligned(as: in_addr_t.self) }
+        var text = [CChar](repeating: 0, count: Int(NI_MAXHOST))
+        let result = withUnsafePointer(to: &socketAddress) { pointer in
+            pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                getnameinfo(
+                    $0, socklen_t(MemoryLayout<sockaddr_in>.size),
+                    &text, socklen_t(text.count),
+                    nil, 0, NI_NAMEREQD
+                )
+            }
+        }
+        guard result == 0 else { return nil }
+        return String(decoding: text.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self)
     }
 
     private static func lookUp(_ host: String) throws -> [NWEndpoint.Host] {

@@ -45,6 +45,7 @@ extension MobileHostAuthorizationTests {
                 host: host.host, hosts: laptop.hosts,
                 addresses: addresses ?? RemoteMacAddressBook(
                     read: { RemoteMacLocalAddresses(localHostName: "studio", interfaces: []) },
+                    findName: { _ in nil },
                     networkChanges: { AsyncStream { $0.finish() } }
                 ),
                 listenerLimit: listenerLimit, showConnectWindow: {}
@@ -129,7 +130,7 @@ extension MobileHostAuthorizationTests {
                     RemoteMacInterfaceAddress(interface: "utun4", address: "100.101.102.103"),
                     RemoteMacInterfaceAddress(interface: "utun4", address: "fd7a:115c:a1e0::1"),
                 ] : [])
-            }, networkChanges: { changes })
+            }, findName: { $0 == "100.101.102.103" ? "studio" : nil }, networkChanges: { changes })
             let actions = source(host, addresses: addresses).actions
             let page = Page(actions)
             await host.wait { page.snapshot?.hostName == "studio.local" }
@@ -142,6 +143,7 @@ extension MobileHostAuthorizationTests {
             #expect(page.snapshot?.tailscaleAddress == nil)
             change.yield()
             await host.wait { page.snapshot?.tailscaleAddress == "100.101.102.103" }
+            await host.wait { page.snapshot?.tailscaleName == "studio" }
             page.close()
             didRead.finish()
             var count = 0
@@ -165,7 +167,7 @@ extension MobileHostAuthorizationTests {
             var page: Page? = Page(source(host, addresses: RemoteMacAddressBook(read: { [probe] in
                 _ = probe
                 return RemoteMacLocalAddresses(localHostName: "studio", interfaces: [])
-            })).actions)
+            }, findName: { _ in nil })).actions)
             probe = nil
             await host.wait { page?.snapshot?.hostName == "studio.local" }
             page?.close()

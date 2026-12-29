@@ -8,6 +8,8 @@ struct RemoteMacLocalAddresses: Equatable, Sendable {
     let hostName: String
     /// This Mac's Tailscale IPv4 address, if it has one.
     let tailscaleAddress: String?
+    /// The name that leads to ``tailscaleAddress``. It takes a lookup, so ``RemoteMacAddressBook`` adds it later.
+    var tailscaleName: String?
 
     /// - Parameters:
     ///   - localHostName: The name without `.local`.
