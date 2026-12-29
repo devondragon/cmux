@@ -418,7 +418,7 @@ final class RemoteMacHosts: PairedMacPaneOwner, RemoteMacHostList {
     /// Opens one of a host's workspaces as a new workspace here, unless it is open already.
     ///
     /// - Parameter focus: Whether to select it, also when it was open.
-    /// - Throws: `CancellationError` when the user closed it, or its window, while it was opening.
+    /// - Throws: ``RemoteMacGroupError/closedHere`` when the user closed it, or its window, while it was opening.
     func open(workspaceID: String, on id: RemoteMacID, focus: Bool) async throws {
         let (host, provider) = try connectedHost(id)
         _ = try await inWindow { manager, new in
@@ -453,7 +453,7 @@ final class RemoteMacHosts: PairedMacPaneOwner, RemoteMacHostList {
         // The last session's windows may still be on their way.
         if windows.preferred == nil { await whenWindowsAreRestored() }
         if let manager = windows.preferred { return try await work(manager, nil) }
-        guard let new = RemoteMacNewWindow(in: windows) else { throw CancellationError() }
+        guard let new = RemoteMacNewWindow(in: windows) else { throw Failure.noWindow }
         defer { new.finish() }
         return try await work(new.manager, new)
     }

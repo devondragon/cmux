@@ -665578,6 +665578,65 @@
           }
         }
       }
+    },
+    "remoteMac.error.noWindow": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "dmux couldn't open a window. Open one with File > New Window, then try again."
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تعذّر على dmux فتح نافذة. افتح نافذة من ملف > نافذة جديدة، ثم حاول مرة أخرى."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "dmux konnte kein Fenster öffnen. Öffnen Sie eines über „Ablage“ > „Neues Fenster“ und versuchen Sie es dann erneut."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "dmux no pudo abrir una ventana. Abre una con Archivo > Nueva ventana y vuelve a intentarlo."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "dmux n’a pas pu ouvrir de fenêtre. Ouvrez-en une avec Fichier > Nouvelle fenêtre, puis réessayez."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "dmux はウインドウを開けませんでした。「ファイル」>「新規ウインドウ」でウインドウを開いてから、もう一度お試しください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "dmux가 윈도우를 열 수 없었습니다. 파일 > 새 윈도우에서 윈도우를 연 다음 다시 시도하세요."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "dmux 无法打开窗口。请通过“文件”>“新建窗口”打开一个窗口，然后重试。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "dmux 無法開啟視窗。請透過「檔案」>「新增視窗」開啟一個視窗，然後再試一次。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

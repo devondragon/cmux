@@ -108,8 +108,8 @@ final class RemoteMacConnectModel {
         var problem: String?
         do {
             try await hosts.open(workspaceID: workspaceID, on: row.id, focus: true)
-        } catch is CancellationError {
-            // The user closed it while it was opening, and knows why it isn't there.
+        } catch RemoteMacGroupError.closedHere {
+            // The user knows why it isn't there.
         } catch {
             problem = message(for: error, hostName: row.name)
         }
