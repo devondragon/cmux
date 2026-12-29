@@ -159,6 +159,9 @@ final class RemoteMacsPairingModel {
                     guard !Task.isCancelled else { return }
                     show(.paired(name))
                     group.cancelAll()
+                    // The Mac may have used the code before this one, and this one would go on working. The
+                    // new pairing is safe: it has used up its code, and only a code can be canceled.
+                    await actions.cancelPairing()
                     return
                 }
             }
