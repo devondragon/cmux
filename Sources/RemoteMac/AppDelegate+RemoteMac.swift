@@ -61,7 +61,8 @@ extension AppDelegate {
     }()
 
     func makeRemoteMacController() -> RemoteMacController {
-        RemoteMacController(
+        let policy = RemoteMacPolicy()
+        return RemoteMacController(
             defaults: .standard,
             pairingsFile: Self.remoteMacPairingsFile(),
             keychain: LoginKeychain(
@@ -73,10 +74,8 @@ extension AppDelegate {
             catalog: .shared,
             notificationCenter: .default,
             notices: RemoteMacNotices(alerts: RemoteMacAlerts()),
-            isBanned: { MobileRemoteControlPolicy.isDisabled },
-            allowsConnecting: {
-                ManagedRemoteConnectionsPolicy.isEnabled && !MobileRemoteControlPolicy.isDeviceDiscoveryDisabled()
-            },
+            isBanned: { !policy.allowsAccepting },
+            allowsConnecting: { policy.allowsConnecting },
             profile: {
                 // The first look at this Mac's identity can read files, so it stays off the main actor.
                 await MobileHostIdentity.prewarm()
