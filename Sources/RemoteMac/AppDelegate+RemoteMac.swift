@@ -92,6 +92,7 @@ extension AppDelegate {
                     instanceTag: MobileHostIdentity.instanceTag()
                 )
             },
+            whenWindowsAreRestored: { [startupRestoreGate] in await startupRestoreGate.wait() },
             handleLayout: { await MobileHostIrxRuntime.shared.deviceWorkspaceLayouts.handle($0) }
         )
     }

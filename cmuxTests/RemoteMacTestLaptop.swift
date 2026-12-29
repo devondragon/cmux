@@ -30,6 +30,8 @@ final class RemoteMacTestLaptop {
     /// Only this laptop hears about policy changes posted here.
     let center = NotificationCenter()
     let catalog = SurfaceCatalog.shared
+    /// Opens when this laptop's windows are back. A test that restores them closes it before ``restart()``.
+    var restoreGate = StartupRestoreGate()
     private(set) var hosts: RemoteMacHosts!
     private(set) var notices: RemoteMacNotices!
     let alerts = RemoteMacTestAlerts()
@@ -43,6 +45,7 @@ final class RemoteMacTestLaptop {
         store = PairedMacStore(fileURL: folder.appendingPathComponent("pairings.json"))
         self.dialer = dialer
         notices = RemoteMacNotices(alerts: alerts)
+        restoreGate.open()
         hosts = makeHosts()
     }
 
@@ -62,6 +65,7 @@ final class RemoteMacTestLaptop {
                 await nameGate.pass()
                 return "Air"
             },
+            whenWindowsAreRestored: { [restoreGate] in await restoreGate.wait() },
             makeDialer: { [resolver, dialer] in
                 dialer ?? RemoteMacDialer(
                     identity: $0, rules: RemoteMacAddressRules(allowsLoopback: true), resolver: resolver,

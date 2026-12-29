@@ -5,50 +5,44 @@ import CmuxWorkspaces
 import Foundation
 import OSLog
 
-/// Fork: opens groups of paired hosts, and single workspaces that may belong to one.
+/// Fork: opens groups of paired hosts, and single workspaces that may belong to one, and keeps the groups in
+/// step with the host. `RemoteMacGroupFollower+Following` has the second part.
 ///
 /// Everything for one host runs in turn, because two at once could open a workspace twice. The user can
 /// close, move or ungroup anything while a workspace opens, so after every wait the local group is read
 /// again, and ``FollowedGroupPlan`` decides again what is missing.
 @MainActor
 final class RemoteMacGroupFollower {
-    /// A group that is being filled. It is made only once its first workspace is open.
-    private struct Work {
-        let provider: DeviceSurfaceProvider
-        /// The window that has the group or will get it.
-        var manager: TabManager
-        /// The local group, once there is one.
-        var group: UUID?
-        /// What the group follows, as last stored with it.
-        var record: FollowedGroup
-        /// The host's last list from a connection that worked, with the names to show.
-        var list: HostGroupList
-        var names: [String: String]
-        /// The workspaces that were tried. None is tried twice.
-        var tried: Set<String> = []
-        var opened: Set<String> = []
-        var failed: [String] = []
-        var firstError: (any Error)?
-    }
+    typealias Work = RemoteMacGroupWork
+    typealias Place = (manager: TabManager, group: WorkspaceGroup)
 
     private static let log = Logger(subsystem: "dev.cmux", category: "remote-mac-groups")
 
-    private let catalog: SurfaceCatalog
-    private let managers: @MainActor () -> [TabManager]
+    let catalog: SurfaceCatalog
+    let managers: @MainActor () -> [TabManager]
     private let windowLimit: Int
-    /// The end of each host's queue.
-    private var turns: [RemoteMacID: Task<Void, Never>] = [:]
+    let turns: RemoteMacTurnQueue
+    /// What is known from each host's current connection.
+    var memories: [RemoteMacID: RemoteMacConnectionMemory] = [:]
+    /// The hosts for which a pass waits for its turn, with what it will ask. One pass is enough for any number
+    /// of changes.
+    var waitingPasses: [RemoteMacID: DeviceSurfaceProvider] = [:]
 
     /// - Parameters:
     ///   - managers: All windows.
     ///   - windowLimit: How many workspaces a window can hold.
+    ///   - whenWindowsAreRestored: Returns once the windows are back after a start. Nothing is opened, closed
+    ///     or decided before, because a workspace that isn't back yet would count as closed by the user.
+    ///     Every later restore is over before anything else can run.
     init(
         catalog: SurfaceCatalog, managers: @escaping @MainActor () -> [TabManager],
-        windowLimit: Int = SessionPersistencePolicy.maxWorkspacesPerWindow
+        windowLimit: Int = SessionPersistencePolicy.maxWorkspacesPerWindow,
+        whenWindowsAreRestored: @escaping @MainActor () async -> Void = {}
     ) {
         self.catalog = catalog
         self.managers = managers
         self.windowLimit = windowLimit
+        turns = RemoteMacTurnQueue(whenReady: whenWindowsAreRestored)
     }
 
     // MARK: Opening
@@ -67,8 +61,8 @@ final class RemoteMacGroupFollower {
     ) async throws -> RemoteMacGroupOpening {
         // Whatever the user selects from now on stays selected.
         let selection = (place(ofGroup: groupID, on: host.id)?.manager ?? manager).selectedTabId
-        return try await inTurn(for: host.id) { [self] in
-            guard var work = await work(on: groupID, of: host, provider: provider, in: manager) else {
+        return try await turns.add(for: host.id) { [self] in
+            guard var work = await work(on: groupID, of: host.id, provider: provider, in: manager) else {
                 throw DeviceLinkError.notConnected
             }
             guard let group = work.list.group else { throw RemoteMacHosts.Failure.workspaceNotFound }
@@ -79,6 +73,10 @@ final class RemoteMacGroupFollower {
                 let total = work.tried.count + waiting
                 if total > 0 { progress(work.tried.count, total) }
             }
+            // The user hears about what failed, so it isn't tried again before the host sends something new.
+            // What has to leave or close is still to do.
+            if let plan = plan(for: &work), !plan.removesAnything { noteSettled(work) }
+            followLater(host.id, provider: provider)
             guard let place = place(of: work.group) else {
                 // The user closed or ungrouped it, unless it never came to be.
                 guard work.group == nil, work.opened.isEmpty else {
@@ -97,7 +95,7 @@ final class RemoteMacGroupFollower {
                 focus(header)
             }
             return RemoteMacGroupOpening(groupID: place.group.id, failed: work.failed)
-        }
+        }.value
     }
 
     /// Opens one workspace now, unless it is open. If its group is followed here, it goes into that group,
@@ -108,7 +106,7 @@ final class RemoteMacGroupFollower {
     func show(
         workspaceID: String, on host: PairedHost, provider: DeviceSurfaceProvider, select: Bool
     ) async throws -> UUID {
-        try await inTurn(for: host.id) { [self] in
+        try await turns.add(for: host.id) { [self] in
             guard provider.link.isConnected else { throw DeviceLinkError.notConnected }
             if let open = openView(of: workspaceID, on: host.id, machine: provider.machine) {
                 if select { focus(open) }
@@ -128,7 +126,7 @@ final class RemoteMacGroupFollower {
                 ).workspaceID
             }
             // Without a current list it couldn't join its group.
-            guard var work = await work(on: groupID, of: host, provider: provider, in: place.manager) else {
+            guard var work = await work(on: groupID, of: host.id, provider: provider, in: place.manager) else {
                 throw DeviceLinkError.notConnected
             }
             // The user asks for this one, so an empty one gets a terminal, as without a group.
@@ -138,23 +136,9 @@ final class RemoteMacGroupFollower {
             refresh(&work)
             bringBack([workspaceID], &work)
             _ = settle(&work)
+            followLater(host.id, provider: provider)
             return id
-        }
-    }
-
-    // MARK: Turns
-
-    /// Runs the work after everything that was asked for this host before.
-    private func inTurn<Value: Sendable>(
-        for id: RemoteMacID, _ work: @escaping @MainActor () async throws -> Value
-    ) async throws -> Value {
-        let previous = turns[id]
-        let turn = Task {
-            await previous?.value
-            return try await work()
-        }
-        turns[id] = Task { _ = await turn.result }
-        return try await turn.value
+        }.value
     }
 
     // MARK: Filling a group
@@ -163,37 +147,45 @@ final class RemoteMacGroupFollower {
     ///
     /// - Parameter manager: The window for a group that isn't open yet.
     /// - Returns: Nil without a list from this connection.
-    private func work(
-        on groupID: String, of host: PairedHost, provider: DeviceSurfaceProvider, in manager: TabManager
+    func work(
+        on groupID: String, of host: RemoteMacID, provider: DeviceSurfaceProvider, in manager: TabManager
     ) async -> Work? {
         if provider.link.terminalList != .current { await provider.link.fetchNow() }
-        guard provider.link.isConnected, provider.link.terminalList == .current else { return nil }
-        let list = HostGroupList(groupID: groupID, mirror: provider.link.mirror)
-        let place = place(ofGroup: groupID, on: host.id)
+        guard isCurrent(provider.link) else { return nil }
+        let list = list(of: groupID, provider)
+        let place = place(ofGroup: groupID, on: host)
         var work = Work(
-            provider: provider, manager: place?.manager ?? manager, group: place?.group.id,
-            record: place?.group.follows
-                ?? FollowedGroup(hostID: host.id.hex, groupID: groupID, name: list.group?.name ?? ""),
-            list: list, names: [:]
+            host: host, provider: provider, manager: place?.manager ?? manager, group: place?.group.id,
+            record: place?.group.follows ?? FollowedGroup(hostID: host.hex, groupID: groupID, name: list.group?.name ?? ""),
+            list: list
         )
         refresh(&work)
         return work
     }
 
     /// Takes over the host's list, unless the connection ended. The last list then stays.
-    private func refresh(_ work: inout Work) {
-        guard work.provider.link.isConnected, work.provider.link.terminalList == .current else { return }
-        let mirror = work.provider.link.mirror
-        work.list = HostGroupList(groupID: work.record.groupID, mirror: mirror)
-        for record in mirror.workspaces.orderedRecords {
+    func refresh(_ work: inout Work) {
+        let link = work.provider.link
+        guard isCurrent(link) else { return }
+        work.list = list(of: work.record.groupID, work.provider)
+        work.isWhole = work.fetched == link.listPosition
+        noteSeen(work.record, in: work.list, from: work.host)
+        for record in link.mirror.workspaces.orderedRecords {
             work.names[record.id] = RemoteMacConnectRow.shownName(of: DeviceWorkspaceProjection.remoteWorkspace(record))
         }
+    }
+
+    /// Whether the host sent its list on this connection.
+    func isCurrent(_ link: DeviceLink) -> Bool { link.isConnected && link.terminalList == .current }
+
+    func list(of groupID: String, _ provider: DeviceSurfaceProvider) -> HostGroupList {
+        HostGroupList(groupID: groupID, mirror: provider.link.mirror)
     }
 
     /// Opens what is missing, one after another, and settles each one before the next.
     ///
     /// - Parameter afterEachStep: Runs before each workspace and at the end, with how many still have to open.
-    private func fill(_ work: inout Work, afterEachStep: (_ work: Work, _ waiting: Int) -> Void) async {
+    func fill(_ work: inout Work, afterEachStep: (_ work: Work, _ waiting: Int) -> Void) async {
         while let plan = settle(&work) {
             let waiting = plan.opens.filter { !work.tried.contains($0) }
             afterEachStep(work, waiting.count)
@@ -204,31 +196,36 @@ final class RemoteMacGroupFollower {
         }
     }
 
-    /// Brings the local group in line with the host, as far as that needs no wait and removes nothing.
+    /// Works out what is left to do for the local group as it is now.
     ///
-    /// A workspace that was opened for the group joins it here, at its place in the order. The first one
-    /// makes the group.
-    ///
-    /// - Returns: What is left to do, or nil when the local group is gone.
-    private func settle(_ work: inout Work) -> FollowedGroupPlan? {
+    /// - Returns: Nil when the local group is gone or doesn't follow the host's any more.
+    func plan(for work: inout Work) -> FollowedGroupPlan? {
         if let group = work.group {
             guard let place = place(of: group), let follows = place.group.follows,
                   follows.hostID == work.record.hostID, follows.groupID == work.record.groupID else { return nil }
             work.manager = place.manager
             work.record = follows
         }
-        let machine = work.provider.machine
-        let manager = work.manager
-        let plan = FollowedGroupPlan(
+        return FollowedGroupPlan(
             record: work.record, list: work.list,
             view: FollowedGroupView(
-                of: work.group, following: work.record, in: manager, among: managers(), machine: machine,
-                list: work.list, catalog: catalog
+                of: work.group, following: work.record, in: work.manager, among: managers(),
+                machine: work.provider.machine, list: work.list, catalog: catalog
             ),
-            // Nothing opens without the group in a list from this connection.
-            hasSeenGroup: true
+            hasSeenGroup: memories[work.host]?.seenGroups.contains(work.record.groupID) == true
         )
+    }
 
+    /// Brings the local group in line with the host, as far as that needs no wait and removes nothing.
+    ///
+    /// A workspace that was opened for the group joins it here, at its place in the order. The first one
+    /// makes the group.
+    ///
+    /// - Returns: What is left to do, or nil when the local group is gone.
+    func settle(_ work: inout Work) -> FollowedGroupPlan? {
+        guard let plan = plan(for: &work) else { return nil }
+        let machine = work.provider.machine
+        let manager = work.manager
         let views = manager.hostViews(of: machine, in: catalog)
         let joining = plan.joins.compactMap { id in
             views.first { $0.workspace.groupId == nil && $0.shows == [id] }?.workspace.id
@@ -257,7 +254,7 @@ final class RemoteMacGroupFollower {
 
         work.record = plan.record
         work.record.opened.formUnion(plan.joins.filter { members[$0] != nil })
-        // Nothing left or closed here yet, and the next plan has to know that.
+        // Nothing left or closed here yet, and whoever plans next has to know that, also after a crash.
         work.record.opened.formUnion(plan.leaves + plan.closes)
         manager.setFollowedGroup(groupId: group, work.record)
         return plan
@@ -306,8 +303,7 @@ final class RemoteMacGroupFollower {
             if let group = work.group, place(of: group) == nil { return }
             // Its last terminal ended while it was opening, or it closed. That is no failure, and it
             // opens when it has a terminal again. Only a current list can say so.
-            if work.provider.link.isConnected, work.provider.link.terminalList == .current,
-               !hasTerminals(id, work.provider) { return }
+            if isCurrent(work.provider.link), !hasTerminals(id, work.provider) { return }
             Self.log.error("a workspace of a followed group didn't open: \(String(describing: type(of: error)), privacy: .public)")
             work.failed.append(work.names[id] ?? "")
             work.firstError = work.firstError ?? error
@@ -366,16 +362,16 @@ final class RemoteMacGroupFollower {
 
     // MARK: Finding and selecting
 
-    private func place(of group: UUID?) -> (manager: TabManager, group: WorkspaceGroup)? {
+    func place(of group: UUID?) -> Place? {
         firstGroup { $0.id == group }
     }
 
     /// The local group that follows a host's group.
-    private func place(ofGroup groupID: String, on host: RemoteMacID) -> (manager: TabManager, group: WorkspaceGroup)? {
+    func place(ofGroup groupID: String, on host: RemoteMacID) -> Place? {
         firstGroup { $0.follows?.hostID == host.hex && $0.follows?.groupID == groupID }
     }
 
-    private func firstGroup(where matches: (WorkspaceGroup) -> Bool) -> (manager: TabManager, group: WorkspaceGroup)? {
+    private func firstGroup(where matches: (WorkspaceGroup) -> Bool) -> Place? {
         for manager in managers() {
             if let group = manager.workspaceGroups.first(where: matches) { return (manager, group) }
         }

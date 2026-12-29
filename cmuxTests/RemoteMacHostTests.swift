@@ -506,7 +506,7 @@ extension MobileHostAuthorizationTests {
                     asked.turnOn()
                     return RemoteMacTestHost.profile
                 },
-                handleLayout: { _ in nil }
+                whenWindowsAreRestored: {}, handleLayout: { _ in nil }
             )
             await controller.start(whenHostIsReady: {})
             #expect(controller.host.state == .stopped)
@@ -542,7 +542,7 @@ extension MobileHostAuthorizationTests {
                 registry: MobileHostConnectionRegistry(), catalog: SurfaceCatalog(),
                 notificationCenter: NotificationCenter(), notices: RemoteMacNotices(alerts: RemoteMacTestAlerts()),
                 isBanned: { false }, allowsConnecting: { true }, profile: { RemoteMacTestHost.profile },
-                handleLayout: { _ in nil }
+                whenWindowsAreRestored: {}, handleLayout: { _ in nil }
             )
             let gate = StartupRestoreGate()
             let (asked, ask) = AsyncStream<Void>.makeStream()

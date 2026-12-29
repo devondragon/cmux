@@ -17,6 +17,7 @@ import Testing
 extension MobileHostAuthorizationTests {
     /// Fork: a laptop opens a host's workspace group, over loopback, with real terminals.
     /// Both are in one app and one window, so the window has the host's group and the laptop's.
+    /// `RemoteMacGroupFollowingTests.swift` has the tests of what happens after that.
     @MainActor
     @Suite(.serialized, .exclusiveAppContext, .timeLimit(.minutes(2)))
     struct RemoteMacGroupTests {
@@ -29,16 +30,16 @@ extension MobileHostAuthorizationTests {
         }
 
         /// The workspace that is selected before anything opens. It is in no group.
-        private let shared = TerminalPortalTestWorkspace()
-        private let window = NSWindow(
+        let shared = TerminalPortalTestWorkspace()
+        let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 800, height: 600), styleMask: [.titled], backing: .buffered,
             defer: false
         )
-        private let laptop = RemoteMacTestLaptop()
-        private let hook = RemoteMacTestLayoutHook()
-        private let fault = RemoteMacTestListFault()
-        private let previousManager = TerminalController.shared.activeTabManagerForCallerNotification()
-        private let manager: TabManager
+        let laptop = RemoteMacTestLaptop()
+        let hook = RemoteMacTestLayoutHook()
+        let fault = RemoteMacTestListFault()
+        let previousManager = TerminalController.shared.activeTabManagerForCallerNotification()
+        let manager: TabManager
 
         init() throws {
             window.isReleasedWhenClosed = false
@@ -47,7 +48,7 @@ extension MobileHostAuthorizationTests {
             TerminalController.shared.setActiveTabManager(manager)
         }
 
-        private func makeHost(name: String = "Studio") -> RemoteMacTestHost {
+        func makeHost(name: String = "Studio") -> RemoteMacTestHost {
             RemoteMacTestHost(
                 registry: .shared,
                 profile: RemoteMacProfile(name: name, instanceTag: MobileHostIdentity.instanceTag()),
@@ -59,7 +60,8 @@ extension MobileHostAuthorizationTests {
             )
         }
 
-        private func tearDown(_ hosts: RemoteMacTestHost...) async {
+        func tearDown(_ hosts: RemoteMacTestHost...) async {
+            AppDelegate.shared?.debugSetShortcutRoutingFocusedWindowForTesting(nil)
             laptop.tearDown()
             for host in hosts { await host.tearDown() }
             TerminalController.shared.setActiveTabManager(previousManager)
@@ -69,14 +71,14 @@ extension MobileHostAuthorizationTests {
 
         // MARK: The host
 
-        private func addWorkspace(_ title: String, _ surface: NewWorkspaceInitialSurface = .terminal) throws -> Workspace {
+        func addWorkspace(_ title: String, _ surface: NewWorkspaceInitialSurface = .terminal) throws -> Workspace {
             try #require(manager.addWorkspaceIfActive(
                 title: title, initialSurface: surface, select: false, placementOverride: .end, autoWelcomeIfNeeded: false
             ))
         }
 
         /// Makes the group "Website" of these workspaces, whose first one is the header, and connects a laptop.
-        private func share(_ members: [Workspace], from host: RemoteMacTestHost? = nil) async throws -> Opened {
+        func share(_ members: [Workspace], from host: RemoteMacTestHost? = nil) async throws -> Opened {
             let host = host ?? makeHost()
             let group = try #require(manager.createWorkspaceGroup(
                 name: "Website", childWorkspaceIds: members.map(\.id), selectAnchor: false
@@ -89,12 +91,12 @@ extension MobileHostAuthorizationTests {
             return Opened(host: host, id: id, group: group, members: members)
         }
 
-        private func shareThree() async throws -> Opened {
+        func shareThree() async throws -> Opened {
             try await share(["Website", "docs", "blog"].map { try addWorkspace($0) })
         }
 
         /// Waits until the laptop has the group, and knows which workspaces are in it.
-        private func waitForGroup(_ group: UUID, of members: [Workspace], on host: RemoteMacTestHost) async {
+        func waitForGroup(_ group: UUID, of members: [Workspace], on host: RemoteMacTestHost) async {
             let expected = members.map(\.id.uuidString)
             await laptop.wait {
                 guard let mirror = laptop.provider(host)?.link.mirror else { return false }
@@ -104,12 +106,12 @@ extension MobileHostAuthorizationTests {
         }
 
         /// The tabs of the host's workspaces, which nothing on the laptop may change.
-        private func tabs(of shared: Opened) -> [Set<UUID>] {
+        func tabs(of shared: Opened) -> [Set<UUID>] {
             shared.members.map { Set($0.panels.keys) }
         }
 
         /// Gives the laptop other records than the host's. The host's own ones don't replace them any more.
-        private func pretend<Record: MobileSyncRecord>(
+        func pretend<Record: MobileSyncRecord>(
             _ records: [Record], in collection: MobileSyncCollectionID, after cursor: MobileSyncCursor?,
             on host: RemoteMacTestHost
         ) throws {
@@ -125,7 +127,7 @@ extension MobileHostAuthorizationTests {
         }
 
         /// Makes the laptop fail to open these workspaces: their only terminal has an ID that none can have.
-        private func breakTerminals(of workspaces: [Workspace], on host: RemoteMacTestHost) throws {
+        func breakTerminals(of workspaces: [Workspace], on host: RemoteMacTestHost) throws {
             let mirror = try #require(laptop.provider(host)).link.mirror.workspaces
             let records = mirror.orderedRecords.filter { record in workspaces.contains { $0.id.uuidString == record.id } }
             #expect(records.count == workspaces.count)
@@ -144,41 +146,47 @@ extension MobileHostAuthorizationTests {
 
         // MARK: The laptop
 
+        /// Makes this the window where something new opens. The test app has a window of its own, and while
+        /// the screen is locked, macOS makes none the key window.
+        func bringToFront(_ window: NSWindow) {
+            window.makeKeyAndOrderFront(nil)
+            AppDelegate.shared?.debugSetShortcutRoutingFocusedWindowForTesting(window)
+        }
+
         @discardableResult
-        private func openGroup(
+        func openGroup(
             _ shared: Opened, on id: RemoteMacID? = nil, progress: @escaping @MainActor (Int, Int) -> Void = { _, _ in }
         ) async throws -> RemoteMacGroupOpening {
-            // It opens in the front window, and the test app has a window of its own.
-            window.makeKeyAndOrderFront(nil)
+            bringToFront(window)
             return try await laptop.hosts.openGroup(shared.group.uuidString, on: id ?? shared.id, progress: progress)
         }
 
-        private func open(_ member: Workspace, of shared: Opened, focus: Bool = false) async throws {
-            window.makeKeyAndOrderFront(nil)
+        func open(_ member: Workspace, of shared: Opened, focus: Bool = false) async throws {
+            bringToFront(window)
             try await laptop.hosts.open(workspaceID: member.id.uuidString, on: shared.id, focus: focus)
         }
 
         /// The workspaces here that show this workspace of the host.
-        private func views(of workspace: Workspace, on host: RemoteMacTestHost) -> [Workspace] {
+        func views(of workspace: Workspace, on host: RemoteMacTestHost) -> [Workspace] {
             let ids = Set(laptop.panes(of: host).filter { $0.remoteWorkspaceID == workspace.id.uuidString }.map(\.workspaceID))
             return ids.compactMap(Workspace.liveWorkspace(id:))
         }
 
-        private func view(of workspace: Workspace, on host: RemoteMacTestHost) throws -> Workspace {
+        func view(of workspace: Workspace, on host: RemoteMacTestHost) throws -> Workspace {
             let views = views(of: workspace, on: host)
             #expect(views.count == 1)
             return try #require(views.first)
         }
 
-        private func localGroup(_ id: UUID?) throws -> WorkspaceGroup {
+        func localGroup(_ id: UUID?) throws -> WorkspaceGroup {
             try #require(manager.workspaceGroups.first { $0.id == id })
         }
 
-        private func titles(in group: UUID?) -> [String?] {
+        func titles(in group: UUID?) -> [String?] {
             manager.tabs.filter { $0.groupId == group && group != nil }.map(\.customTitle)
         }
 
-        private func close(_ workspace: Workspace) {
+        func close(_ workspace: Workspace) {
             workspace.owningTabManager?.closeWorkspace(workspace, recordHistory: false)
         }
 
@@ -630,7 +638,7 @@ extension MobileHostAuthorizationTests {
             await tearDown(shared.host)
         }
 
-        private func moveToAnotherWindow(_ workspace: Workspace) throws -> (TerminalPortalTestWorkspace, NSWindow) {
+        func moveToAnotherWindow(_ workspace: Workspace) throws -> (TerminalPortalTestWorkspace, NSWindow) {
             let other = TerminalPortalTestWorkspace()
             let window = NSWindow(
                 contentRect: NSRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.titled, .closable],

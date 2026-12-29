@@ -25,6 +25,7 @@ final class RemoteMacController {
     ///   - isBanned: Whether a policy forbids connections to this Mac.
     ///   - allowsConnecting: Whether policy allows connections to other Macs.
     ///   - profile: What to tell a laptop that pairs. Its name also goes to a host when pairing with one.
+    ///   - whenWindowsAreRestored: Returns once this Mac's windows are back after a start.
     ///   - handleLayout: Answers the layout requests, and returns nil for every other one.
     init(
         defaults: UserDefaults,
@@ -39,6 +40,7 @@ final class RemoteMacController {
         isBanned: @escaping @Sendable () -> Bool,
         allowsConnecting: @escaping @Sendable () -> Bool,
         profile: @escaping @Sendable () async -> RemoteMacProfile,
+        whenWindowsAreRestored: @escaping @MainActor () async -> Void,
         handleLayout: @escaping @Sendable (MobileHostRPCRequest) async -> MobileHostRPCResult?
     ) {
         let store = PairedMacStore(fileURL: pairingsFile)
@@ -77,6 +79,7 @@ final class RemoteMacController {
             notices: notices,
             isAllowed: allowsConnecting,
             name: { await profile().name },
+            whenWindowsAreRestored: whenWindowsAreRestored,
             makeDialer: { RemoteMacDialer(identity: $0, rules: rules, isAllowed: allowsConnecting) }
         )
     }

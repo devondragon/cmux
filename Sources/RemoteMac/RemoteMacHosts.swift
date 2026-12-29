@@ -65,8 +65,8 @@ final class RemoteMacHosts: PairedMacPaneOwner, RemoteMacHostList {
     private let name: @Sendable () async -> String
     private let makeDialer: @Sendable (RemoteMacIdentity) -> any RemoteMacDialing
 
-    /// Opens workspaces and groups, one after another for each host.
-    private let follower: RemoteMacGroupFollower
+    /// Opens workspaces and groups, one after another for each host, and keeps the groups in step.
+    let follower: RemoteMacGroupFollower
 
     @ObservationIgnored private var hosts: [PairedHost] = []
     @ObservationIgnored private var links: [RemoteMacID: Link] = [:]
@@ -94,6 +94,8 @@ final class RemoteMacHosts: PairedMacPaneOwner, RemoteMacHostList {
     ///   - notices: Tells the user when a host still lists this Mac.
     ///   - isAllowed: Whether policy allows connecting to other Macs.
     ///   - name: This Mac's name, for the host's list.
+    ///   - whenWindowsAreRestored: Returns once this Mac's windows are back after a start. Until then, nobody
+    ///     knows which workspaces of a followed group are open.
     ///   - makeDialer: Makes the dialer, which must ask the same policy.
     init(
         store: PairedMacStore,
@@ -103,6 +105,7 @@ final class RemoteMacHosts: PairedMacPaneOwner, RemoteMacHostList {
         notices: RemoteMacNotices,
         isAllowed: @escaping @Sendable () -> Bool,
         name: @escaping @Sendable () async -> String,
+        whenWindowsAreRestored: @escaping @MainActor () async -> Void,
         makeDialer: @escaping @Sendable (RemoteMacIdentity) -> any RemoteMacDialing
     ) {
         self.store = store
@@ -113,9 +116,10 @@ final class RemoteMacHosts: PairedMacPaneOwner, RemoteMacHostList {
         self.isAllowed = isAllowed
         self.name = name
         self.makeDialer = makeDialer
-        follower = RemoteMacGroupFollower(catalog: catalog) {
-            AppDelegate.shared?.liveWorkspaceIdentityTabManagers() ?? []
-        }
+        follower = RemoteMacGroupFollower(
+            catalog: catalog, managers: { AppDelegate.shared?.liveWorkspaceIdentityTabManagers() ?? [] },
+            whenWindowsAreRestored: whenWindowsAreRestored
+        )
     }
 
     /// Reads the pairings, and connects to the hosts whose panes are restored, now or later.
@@ -326,7 +330,9 @@ final class RemoteMacHosts: PairedMacPaneOwner, RemoteMacHostList {
         defer { removals.remove(id) }
         // The link has to end first. On a live one, closing a pane closes its terminal on the host.
         links[id]?.provider.stop()
-        closePanes(of: .device(host.deviceInstance))
+        RemoteMacPaneCloser(catalog: catalog, machine: .device(host.deviceInstance))
+            .closeAll(in: AppDelegate.shared?.liveWorkspaceIdentityTabManagers().flatMap(\.tabs) ?? [])
+        follower.stopFollowing(id)
         endLink(to: id)
         show()
 
@@ -340,25 +346,6 @@ final class RemoteMacHosts: PairedMacPaneOwner, RemoteMacHostList {
         }
         try await removeFromList(host)
         return removal
-    }
-
-    /// Closes the panes that show a host's terminals, and the workspaces that this leaves empty.
-    private func closePanes(of machine: SurfaceMachineID) {
-        var panes = catalog.projections.union(catalog.pendingRestoredProjections.projections)
-            .filter { $0.resource.machine == machine }
-            .map { (panelID: $0.panelID, workspaceID: $0.workspaceID) }
-        // Panes whose terminal the host was still creating aren't in the catalog yet.
-        let workspaces = AppDelegate.shared?.liveWorkspaceIdentityTabManagers().flatMap(\.tabs) ?? []
-        panes += workspaces.flatMap { workspace in
-            workspace.cloudPendingCreations.values.filter { $0.machine == machine }.map { ($0.panelID, workspace.id) }
-        }
-        for pane in panes {
-            if DockSplitStore.liveStore(containingPanel: pane.panelID) != nil {
-                SurfacePaneFactory.close(panelID: pane.panelID, in: pane.workspaceID)
-            } else {
-                SurfacePaneFactory.closeExited(panelID: pane.panelID, in: pane.workspaceID)
-            }
-        }
     }
 
     // MARK: Links
@@ -484,11 +471,22 @@ final class RemoteMacHosts: PairedMacPaneOwner, RemoteMacHostList {
         let provider = DeviceSurfaceProvider(record: record, link: link, catalog: catalog)
         // The Mac in use sets the size of a terminal. Otherwise the smallest window would.
         provider.preferredSizingPolicy = TerminalSizingPolicy(mode: .latest)
-        provider.onPublish = { [weak self] in self?.show() }
+        provider.onPublish = { [weak self] in self?.linkDidPublish(host.id) }
         links[host.id] = Link(provider: provider, runtime: runtime)
         catalog.register(provider)
         // The first look at the record is what starts connecting.
         provider.update(record: record)
+    }
+
+    /// Something about a host changed: its list, or how the link is doing.
+    private func linkDidPublish(_ id: RemoteMacID) {
+        show()
+        guard let host = hosts.first(where: { $0.id == id }), let provider = links[id]?.provider else { return }
+        if provider.link.isConnected {
+            follower.listChanged(on: host, provider: provider)
+        } else {
+            follower.connectionEnded(id)
+        }
     }
 
     /// Drops the connection or the attempt, and dials again.
@@ -504,6 +502,7 @@ final class RemoteMacHosts: PairedMacPaneOwner, RemoteMacHostList {
         guard let link = links.removeValue(forKey: id) else { return }
         link.provider.onPublish = nil
         link.provider.stop()
+        follower.connectionEnded(id)
         catalog.unregister(machine: link.provider.machine)
     }
 
@@ -525,6 +524,10 @@ final class RemoteMacHosts: PairedMacPaneOwner, RemoteMacHostList {
 
     func panesWereRestored() {
         connectRestoredHosts()
+        // A window or a saved group can come back while its host is connected and has nothing new to send.
+        for host in hosts {
+            if let provider = links[host.id]?.provider { follower.panesWereRestored(on: host, provider: provider) }
+        }
     }
 
     func retry(_ machine: SurfaceMachineID, in status: DeviceTerminalAttachmentStatus) -> Bool {
