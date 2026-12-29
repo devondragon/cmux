@@ -63,6 +63,7 @@ final class RemoteMacHosts: PairedMacPaneOwner, RemoteMacHostList {
     private let notificationCenter: NotificationCenter
     private let isAllowed: @Sendable () -> Bool
     private let name: @Sendable () async -> String
+    private let windows: any RemoteMacWindows
     private let makeDialer: @Sendable (RemoteMacIdentity) -> any RemoteMacDialing
 
     /// Opens workspaces and groups, one after another for each host, and keeps the groups in step.
@@ -94,6 +95,7 @@ final class RemoteMacHosts: PairedMacPaneOwner, RemoteMacHostList {
     ///   - notices: Tells the user when a host still lists this Mac.
     ///   - isAllowed: Whether policy allows connecting to other Macs.
     ///   - name: This Mac's name, for the host's list.
+    ///   - windows: Where workspaces and groups open.
     ///   - whenWindowsAreRestored: Returns once this Mac's windows are back after a start. Until then, nobody
     ///     knows which workspaces of a followed group are open.
     ///   - makeDialer: Makes the dialer, which must ask the same policy.
@@ -105,6 +107,7 @@ final class RemoteMacHosts: PairedMacPaneOwner, RemoteMacHostList {
         notices: RemoteMacNotices,
         isAllowed: @escaping @Sendable () -> Bool,
         name: @escaping @Sendable () async -> String,
+        windows: any RemoteMacWindows,
         whenWindowsAreRestored: @escaping @MainActor () async -> Void,
         makeDialer: @escaping @Sendable (RemoteMacIdentity) -> any RemoteMacDialing
     ) {
@@ -115,6 +118,7 @@ final class RemoteMacHosts: PairedMacPaneOwner, RemoteMacHostList {
         self.notices = notices
         self.isAllowed = isAllowed
         self.name = name
+        self.windows = windows
         self.makeDialer = makeDialer
         follower = RemoteMacGroupFollower(
             catalog: catalog, managers: { AppDelegate.shared?.liveWorkspaceIdentityTabManagers() ?? [] },
@@ -426,9 +430,7 @@ final class RemoteMacHosts: PairedMacPaneOwner, RemoteMacHostList {
         _ groupID: String, on id: RemoteMacID, progress: @escaping @MainActor (_ done: Int, _ total: Int) -> Void
     ) async throws -> RemoteMacGroupOpening {
         let (host, provider) = try connectedHost(id)
-        guard let manager = AppDelegate.shared?.preferredMainWindowContextForWorkspaceCreation(
-            debugSource: "remoteMac.openGroup"
-        )?.tabManager else { throw CancellationError() }
+        guard let manager = windows.preferred else { throw CancellationError() }
         return try await follower.open(groupID: groupID, on: host, provider: provider, in: manager, progress: progress)
     }
 

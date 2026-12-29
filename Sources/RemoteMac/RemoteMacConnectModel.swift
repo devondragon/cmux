@@ -25,6 +25,9 @@ final class RemoteMacConnectModel {
     /// Runs once a workspace, or a group with all of its workspaces, has opened.
     @ObservationIgnored var onOpened: () -> Void = {}
 
+    /// Runs when an opening is over, however it went, after everything else.
+    @ObservationIgnored var onOpeningEnded: () -> Void = {}
+
     @ObservationIgnored private let hosts: any RemoteMacHostList
     @ObservationIgnored private var pairingRun: Task<Void, Never>?
 

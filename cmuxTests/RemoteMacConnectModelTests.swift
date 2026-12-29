@@ -369,6 +369,65 @@ extension MobileHostAuthorizationTests {
             await tearDown()
         }
 
+        @Test func aFullWindowIsNamedAsTheReason() async {
+            let host = entryWithAGroup("Studio")
+            let list = RemoteMacTestHostList([host])
+            let model = RemoteMacConnectModel(hosts: list)
+            list.openGroup = { _ in RemoteMacGroupOpening(groupID: UUID(), failed: ["docs", "blog"], windowLimit: 128) }
+            await model.openGroup("group", on: host.id)
+            #expect(model.notices.map(\.text) == [
+                "2 workspaces of Website couldn't be opened: docs, blog.\nThe window can't hold any more workspaces. The limit is 128.",
+            ])
+            await tearDown()
+        }
+
+        enum Form: CaseIterable, Sendable { case pairing, address, removal }
+        enum Way: CaseIterable, Sendable { case open, openGroup }
+
+        /// What the user has typed must not go away with the window.
+        @Test(arguments: Form.allCases, Way.allCases)
+        func theWindowStaysWhileAFormIsOpen(_ form: Form, _ way: Way) async {
+            let host = entryWithAGroup("Studio")
+            let list = RemoteMacTestHostList([host])
+            let model = RemoteMacConnectModel(hosts: list)
+            await model.reload()
+            var opened = 0
+            model.onOpened = { opened += 1 }
+            var opensForm = true
+            func work() {
+                guard opensForm else { return }
+                switch form {
+                case .pairing: model.startPairing()
+                case .address: model.startEditingAddress()
+                case .removal: model.askToRemoveSelection()
+                }
+            }
+            func open() async {
+                switch way {
+                case .open: await model.open(workspaceID: "docs", on: host.id)
+                case .openGroup: await model.openGroup("group", on: host.id)
+                }
+            }
+            list.openWorkspace = { work() }
+            list.openGroup = { _ in
+                work()
+                return RemoteMacGroupOpening(groupID: UUID(), failed: [])
+            }
+            await open()
+            #expect(opened == 0)
+            #expect(!model.isOpening)
+            #expect(model.notices.isEmpty)
+            #expect(model.pairing != nil || model.addressEdit != nil || model.removalCandidate != nil)
+
+            model.pairing = nil
+            model.addressEdit = nil
+            model.removalCandidate = nil
+            opensForm = false
+            await open()
+            #expect(opened == 1)
+            await tearDown()
+        }
+
         // MARK: Pairing
 
         @Test func badAddressAndBadCodeAreCaughtBeforeDialing() async throws {
@@ -759,13 +818,81 @@ extension MobileHostAuthorizationTests {
             await tearDown()
         }
 
+        /// The user opened it again to look at something. It closes only for what is opened in it.
+        @Test func aWindowThatWasOpenedAgainStays() async throws {
+            let host = entryWithAGroup("Studio")
+            let list = RemoteMacTestHostList([host])
+            let controller = RemoteMacConnectWindowController(hosts: list)
+            await controller.show().value
+            list.openGroup = { _ in
+                controller.window?.close()
+                await controller.show().value
+                return RemoteMacGroupOpening(groupID: UUID(), failed: [])
+            }
+            await controller.model?.openGroup("group", on: host.id)
+            #expect(controller.window?.isVisible == true)
+            #expect(controller.model?.isOpening == false)
+
+            list.openGroup = { _ in RemoteMacGroupOpening(groupID: UUID(), failed: []) }
+            await controller.model?.openGroup("group", on: host.id)
+            #expect(controller.window == nil)
+            await tearDown()
+        }
+
+        @Test func theNextWindowStartsWithoutForms() async throws {
+            let host = entryWithAGroup("Studio")
+            let list = RemoteMacTestHostList([host])
+            let controller = RemoteMacConnectWindowController(hosts: list)
+            await controller.show().value
+            list.openGroup = { _ in
+                controller.model?.startPairing()
+                controller.model?.startEditingAddress()
+                controller.model?.askToRemoveSelection()
+                #expect(controller.model?.removalCandidate != nil)
+                controller.window?.close()
+                await controller.show().value
+                #expect(controller.model?.isOpening == true)
+                #expect(controller.model?.pairing == nil)
+                #expect(controller.model?.addressEdit == nil)
+                #expect(controller.model?.removalCandidate == nil)
+                return RemoteMacGroupOpening(groupID: UUID(), failed: [])
+            }
+            await controller.model?.openGroup("group", on: host.id)
+            controller.window?.close()
+            await tearDown()
+        }
+
+        /// Without a window, only something to say is a reason to keep it.
+        @Test(arguments: [[], ["docs"]])
+        func aModelWithNothingToSayGoes(failed: [String]) async throws {
+            let host = entryWithAGroup("Studio")
+            let list = RemoteMacTestHostList([host])
+            let controller = RemoteMacConnectWindowController(hosts: list)
+            await controller.show().value
+            let isGone = { [weak model = controller.model] in model == nil }
+            list.openGroup = { _ in
+                controller.window?.close()
+                return RemoteMacGroupOpening(groupID: UUID(), failed: failed)
+            }
+            await Task { await controller.model?.openGroup("group", on: host.id) }.value
+            #expect(await eventually { isGone() == failed.isEmpty })
+            await controller.show().value
+            #expect(controller.model?.notices.count == failed.count)
+            controller.window?.close()
+            #expect(await eventually(isGone))
+            await tearDown()
+        }
+
         /// VoiceOver finds the button, or in its place how far it is.
         @Test func aHeadingIsReadAloud() async {
             // SwiftUI makes no elements before an assistive client asks for them, and there is none in a test.
-            let client = NSAccessibility.Attribute(rawValue: "AXEnhancedUserInterface")
-            let hadClient = (NSApp.accessibilityAttributeValue(client) as? NSNumber)?.boolValue ?? false
-            NSApp.accessibilitySetValue(true, forAttribute: client)
-            defer { NSApp.accessibilitySetValue(hadClient, forAttribute: client) }
+            // The methods for it are deprecated and have no replacement, so they are called by name.
+            let client = "AXEnhancedUserInterface"
+            let set = NSSelectorFromString("accessibilitySetValue:forAttribute:")
+            let hadClient = NSApp.perform(NSSelectorFromString("accessibilityAttributeValue:"), with: client)?
+                .takeUnretainedValue() as? NSNumber
+            NSApp.perform(set, with: NSNumber(true), with: client)
+            defer { NSApp.perform(set, with: hadClient ?? NSNumber(false), with: client) }
             func texts(progress: String?) async -> [String] {
                 let content = NSHostingView(rootView: RemoteMacConnectGroupView(
                     name: "Website", workspaceCount: "3 workspaces", canOpen: progress == nil, progress: progress, onOpen: {}

@@ -35,6 +35,7 @@ final class RemoteMacTestLaptop {
     private(set) var hosts: RemoteMacHosts!
     private(set) var notices: RemoteMacNotices!
     let alerts = RemoteMacTestAlerts()
+    let windows = RemoteMacTestWindows()
     private let dialer: (any RemoteMacDialing)?
 
     /// - Parameter dialer: Used in place of the real one.
@@ -65,6 +66,7 @@ final class RemoteMacTestLaptop {
                 await nameGate.pass()
                 return "Air"
             },
+            windows: windows,
             whenWindowsAreRestored: { [restoreGate] in await restoreGate.wait() },
             makeDialer: { [resolver, dialer] in
                 dialer ?? RemoteMacDialer(

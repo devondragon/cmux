@@ -287,7 +287,8 @@ extension MobileHostAuthorizationTests {
             let shared = try await shareThree()
             try breakTerminals(of: shared.members, on: shared.host)
             let before = manager.tabs.map(\.id)
-            await #expect(throws: SurfaceCatalogError.self) { try await openGroup(shared) }
+            // The host is still connected, so they are named, as when only some fail.
+            #expect(try await openGroup(shared) == RemoteMacGroupOpening(groupID: nil, failed: ["Website", "docs", "blog"]))
             #expect(manager.workspaceGroups.map(\.id) == [shared.group])
             #expect(manager.tabs.map(\.id) == before)
             #expect(manager.selectedTabId == self.shared.id)
@@ -419,7 +420,128 @@ extension MobileHostAuthorizationTests {
                 groupID: shared.group.uuidString, on: paired, provider: provider, in: manager
             ) { _, _ in }
             #expect(opening.failed == ["docs", "blog"])
+            #expect(opening.windowLimit == manager.tabs.count)
             #expect(titles(in: opening.groupID) == ["Website"])
+            await tearDown(shared.host)
+        }
+
+        /// It has nothing to do with the group's own trouble.
+        @Test func aConnectionLostBeforeTheFirstOneIsAnError() async throws {
+            let shared = try await shareThree()
+            hook.whileOpening(shared.members[0]) { laptop.hosts.disconnect(shared.id) }
+            await #expect(throws: DeviceLinkError.notConnected) { try await openGroup(shared) }
+            #expect(manager.workspaceGroups.map(\.id) == [shared.group])
+            await tearDown(shared.host)
+        }
+
+        enum Elsewhere: CaseIterable, Sendable { case window, group, groupAndNoTerminal }
+
+        /// The user opened them one by one, and gets no second copy and no empty promise.
+        @Test(arguments: Elsewhere.allCases)
+        func aGroupThatIsOpenElsewhereSaysSo(_ place: Elsewhere) async throws {
+            var members = try ["Website", "docs"].map { try addWorkspace($0) }
+            if place == .groupAndNoTerminal { members.append(try addWorkspace("preview", .browser)) }
+            let shared = try await share(members)
+            for member in members.prefix(2) { try await open(member, of: shared) }
+            let views = try members.prefix(2).map { try view(of: $0, on: shared.host) }
+            let other = TerminalPortalTestWorkspace()
+            let otherWindow = NSWindow(
+                contentRect: NSRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.titled], backing: .buffered,
+                defer: false
+            )
+            otherWindow.isReleasedWhenClosed = false
+            other.bind(to: otherWindow)
+            if place == .window {
+                bringToFront(otherWindow)
+            } else {
+                _ = manager.createWorkspaceGroup(name: "Mine", childWorkspaceIds: views.map(\.id), selectAnchor: false)
+                bringToFront(window)
+            }
+            let groups = manager.workspaceGroups.map(\.id)
+
+            let model = RemoteMacConnectModel(hosts: laptop.hosts)
+            var opened = 0
+            model.onOpened = { opened += 1 }
+            await model.openGroup(shared.group.uuidString, on: shared.id)
+            #expect(model.notices.map(\.text) == [
+                "The workspaces of Website are already open in other windows or groups. Close them there, then open Website again.",
+            ])
+            #expect(opened == 0)
+            #expect(manager.workspaceGroups.map(\.id) == groups)
+            #expect(other.workspace.owningTabManager?.workspaceGroups.isEmpty == true)
+            for (member, view) in zip(members, views) { #expect(try self.view(of: member, on: shared.host) === view) }
+            other.tearDown()
+            otherWindow.close()
+            await tearDown(shared.host)
+        }
+
+        /// The user doesn't want them, and knows why there is no group.
+        @Test func aGroupWhoseWorkspacesAreClosedAtOnceIsNoFailure() async throws {
+            let shared = try await share([try addWorkspace("Website"), try addWorkspace("docs")])
+            let before = Set(manager.tabs.map(\.id))
+            let closing = Task {
+                var count = 0
+                while count < 2, !Task.isCancelled {
+                    if let new = manager.tabs.first(where: { !before.contains($0.id) }) {
+                        close(new)
+                        count += 1
+                    }
+                    await Task.yield()
+                }
+            }
+            let opening = try await openGroup(shared)
+            #expect(opening == RemoteMacGroupOpening(groupID: nil, failed: []))
+            #expect(Set(manager.tabs.map(\.id)) == before)
+            closing.cancel()
+            await closing.value
+            await tearDown(shared.host)
+        }
+
+        // MARK: Without a window
+
+        enum Way: CaseIterable, Sendable { case open, openGroup }
+
+        /// As with New Workspace, a window comes up, and only what was asked for is in it.
+        @Test(arguments: Way.allCases)
+        func aWindowIsMadeWhenThereIsNone(_ way: Way) async throws {
+            let shared = try await shareThree()
+            laptop.windows.isEmpty = true
+            let model = RemoteMacConnectModel(hosts: laptop.hosts)
+            var opened = 0
+            model.onOpened = { opened += 1 }
+            switch way {
+            case .open: await model.open(workspaceID: shared.members[1].id.uuidString, on: shared.id)
+            case .openGroup: await model.openGroup(shared.group.uuidString, on: shared.id)
+            }
+            #expect(model.notices.isEmpty)
+            #expect(opened == 1)
+            #expect(laptop.windows.made.count == 1)
+            #expect(laptop.windows.closed.isEmpty)
+            #expect(manager.workspaceGroups.map(\.id) == [shared.group])
+            if let new = laptop.windows.made.first {
+                #expect(new.tabs.map(\.customTitle) == (way == .open ? ["docs"] : ["Website", "docs", "blog"]))
+                #expect(new.workspaceGroups.map(\.name) == (way == .open ? [] : ["Website"]))
+                #expect(new.selectedTabId == new.tabs.first?.id)
+                RemoteMacAppWindows().close(new)
+            }
+            await tearDown(shared.host)
+        }
+
+        /// A window with nothing but a shell would be a riddle.
+        @Test(arguments: Way.allCases)
+        func aWindowThatStaysEmptyGoesAway(_ way: Way) async throws {
+            let shared = try await shareThree()
+            try breakTerminals(of: shared.members, on: shared.host)
+            laptop.windows.isEmpty = true
+            let model = RemoteMacConnectModel(hosts: laptop.hosts)
+            switch way {
+            case .open: await model.open(workspaceID: shared.members[1].id.uuidString, on: shared.id)
+            case .openGroup: await model.openGroup(shared.group.uuidString, on: shared.id)
+            }
+            #expect(model.notices.count == 1)
+            #expect(laptop.windows.made.count == 1)
+            #expect(laptop.windows.closed.map(ObjectIdentifier.init) == laptop.windows.made.map(ObjectIdentifier.init))
+            #expect(laptop.windows.made.allSatisfy { AppDelegate.shared?.windowId(for: $0) == nil })
             await tearDown(shared.host)
         }
 
