@@ -64,6 +64,7 @@ final class RemoteMacHosts: PairedMacPaneOwner, RemoteMacHostList {
     private let isAllowed: @Sendable () -> Bool
     private let name: @Sendable () async -> String
     private let windows: any RemoteMacWindows
+    private let whenWindowsAreRestored: @MainActor () async -> Void
     private let makeDialer: @Sendable (RemoteMacIdentity) -> any RemoteMacDialing
 
     /// Opens workspaces and groups, one after another for each host, and keeps the groups in step.
@@ -119,6 +120,7 @@ final class RemoteMacHosts: PairedMacPaneOwner, RemoteMacHostList {
         self.isAllowed = isAllowed
         self.name = name
         self.windows = windows
+        self.whenWindowsAreRestored = whenWindowsAreRestored
         self.makeDialer = makeDialer
         follower = RemoteMacGroupFollower(
             catalog: catalog, managers: { AppDelegate.shared?.liveWorkspaceIdentityTabManagers() ?? [] },
@@ -418,7 +420,9 @@ final class RemoteMacHosts: PairedMacPaneOwner, RemoteMacHostList {
     /// - Parameter focus: Whether to select it, also when it was open.
     func open(workspaceID: String, on id: RemoteMacID, focus: Bool) async throws {
         let (host, provider) = try connectedHost(id)
-        _ = try await follower.show(workspaceID: workspaceID, on: host, provider: provider, select: focus)
+        _ = try await inWindow { _, _ in
+            try await follower.show(workspaceID: workspaceID, on: host, provider: provider, select: focus)
+        }
     }
 
     /// Opens one of a host's groups as a group here, in the window where a single workspace would open.
@@ -430,8 +434,26 @@ final class RemoteMacHosts: PairedMacPaneOwner, RemoteMacHostList {
         _ groupID: String, on id: RemoteMacID, progress: @escaping @MainActor (_ done: Int, _ total: Int) -> Void
     ) async throws -> RemoteMacGroupOpening {
         let (host, provider) = try connectedHost(id)
-        guard let manager = windows.preferred else { throw CancellationError() }
-        return try await follower.open(groupID: groupID, on: host, provider: provider, in: manager, progress: progress)
+        return try await inWindow { manager, new in
+            try await follower.open(groupID: groupID, on: host, provider: provider, in: manager) { done, total in
+                new?.closeFirstWorkspace()
+                progress(done, total)
+            }
+        }
+    }
+
+    /// Does something in the window where a new workspace opens. Without any, it makes one, as New Workspace does.
+    ///
+    /// - Parameter work: Takes the window, and once more if it is a new one.
+    private func inWindow<Result>(
+        _ work: (_ manager: TabManager, _ new: RemoteMacNewWindow?) async throws -> Result
+    ) async throws -> Result {
+        // The last session's windows may still be on their way.
+        if windows.preferred == nil { await whenWindowsAreRestored() }
+        if let manager = windows.preferred { return try await work(manager, nil) }
+        guard let new = RemoteMacNewWindow(in: windows) else { throw CancellationError() }
+        defer { new.finish() }
+        return try await work(new.manager, new)
     }
 
     private func connectedHost(_ id: RemoteMacID) throws -> (host: PairedHost, provider: DeviceSurfaceProvider) {

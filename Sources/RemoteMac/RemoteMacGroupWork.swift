@@ -26,5 +26,8 @@ struct RemoteMacGroupWork {
     var tried: Set<String> = []
     var opened: Set<String> = []
     var failed: [String] = []
-    var firstError: (any Error)?
+    /// How many workspaces a window can hold, once one didn't fit.
+    var windowLimit: Int?
+    /// Whether the user closed one of them before it got into the group.
+    var wasClosedHere = false
 }

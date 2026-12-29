@@ -17,6 +17,8 @@ struct RemoteMacAppWindows: RemoteMacWindows {
 
     func close(_ manager: TabManager) {
         guard let app = AppDelegate.shared, let id = app.windowId(for: manager) else { return }
+        // The user has gone to it, and may be typing there.
+        if let key = NSApp.keyWindow, key === app.mainWindow(for: id) { return }
         _ = app.closeMainWindow(windowId: id, recordHistory: false)
     }
 }

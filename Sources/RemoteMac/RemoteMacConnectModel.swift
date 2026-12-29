@@ -22,7 +22,7 @@ final class RemoteMacConnectModel {
     /// The host that the user is asked about before it is removed.
     var removalCandidate: RemoteMacConnectRow?
 
-    /// Runs once a workspace, or a group with all of its workspaces, has opened.
+    /// Runs once a workspace, or a group with all of its workspaces, has opened, unless a form is open.
     @ObservationIgnored var onOpened: () -> Void = {}
 
     /// Runs when an opening is over, however it went, after everything else.
@@ -37,6 +37,9 @@ final class RemoteMacConnectModel {
 
     /// Whether a workspace or a group is being opened. No other one can be opened then.
     var isOpening: Bool { openingWorkspace != nil || openingGroup != nil }
+
+    /// Whether the user hasn't dismissed yet why the last opening failed.
+    var hasOpeningProblem: Bool { openingProblem != nil }
 
     /// The paired hosts in the order in which they were paired.
     var rows: [RemoteMacConnectRow] {
@@ -72,6 +75,8 @@ final class RemoteMacConnectModel {
     /// Ends what belongs to a window that closes. The next window may take over this model.
     func windowWillClose() {
         endPairing()
+        addressEdit = nil
+        removalCandidate = nil
         // The next window has to become key before it shows the list.
         hasLoaded = false
     }
@@ -97,16 +102,16 @@ final class RemoteMacConnectModel {
     /// Opens one of a host's workspaces as a workspace here.
     func open(workspaceID: String, on host: RemoteMacID) async {
         guard let row = rows.first(where: { $0.id == host }), !isOpening else { return }
+        let onOpened = onOpened
         openingProblem = nil
         openingWorkspace = workspaceID
-        defer { openingWorkspace = nil }
+        var problem: String?
         do {
             try await hosts.open(workspaceID: workspaceID, on: row.id, focus: true)
-            openingWorkspace = nil
-            onOpened()
         } catch {
-            openingProblem = RemoteMacNotice(about: .host(row.id), text: message(for: error, hostName: row.name))
+            problem = message(for: error, hostName: row.name)
         }
+        endOpening(on: host, problem: problem, onOpened)
     }
 
     /// Opens one of a host's groups as a group here.
@@ -115,6 +120,7 @@ final class RemoteMacConnectModel {
     func openGroup(_ groupID: String, on host: RemoteMacID) async {
         guard let row = rows.first(where: { $0.id == host }), !isOpening,
               let group = row.sections.compactMap(\.group).first(where: { $0.id == groupID }) else { return }
+        let onOpened = onOpened
         openingProblem = nil
         openingGroup = RemoteMacGroupProgress(id: groupID, host: host)
         let problem: String?
@@ -123,17 +129,26 @@ final class RemoteMacConnectModel {
                 self?.openingGroup = RemoteMacGroupProgress(id: groupID, host: host, done: done, total: total)
             }
             problem = opening.failed.isEmpty
-                ? nil : RemoteMacGroupProblem(failed: opening.failed, of: group.name).text
+                ? nil
+                : RemoteMacGroupProblem(
+                    failed: opening.failed, of: group.name, windowLimit: opening.windowLimit
+                ).text
         } catch {
             problem = RemoteMacGroupProblem(error, group: group.name)?.text ?? message(for: error, hostName: row.name)
         }
-        // Before the window closes, because it takes over only what is still being opened.
+        endOpening(on: host, problem: problem, onOpened)
+    }
+
+    /// - Parameter onOpened: From when the opening began. The user may have closed that window and opened
+    ///   another one, which stays.
+    private func endOpening(on host: RemoteMacID, problem: String?, _ onOpened: () -> Void) {
+        // Before the window closes, because the next one takes over only what is still being opened.
+        openingWorkspace = nil
         openingGroup = nil
-        if let problem {
-            openingProblem = RemoteMacNotice(about: .host(host), text: problem)
-        } else {
-            onOpened()
-        }
+        openingProblem = problem.map { RemoteMacNotice(about: .host(host), text: $0) }
+        // What the user has typed in a form would go away with the window.
+        if problem == nil, pairing == nil, addressEdit == nil, removalCandidate == nil { onOpened() }
+        onOpeningEnded()
     }
 
     func dismissNotice(_ id: UUID) {

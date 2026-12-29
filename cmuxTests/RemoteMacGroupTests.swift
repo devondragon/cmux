@@ -825,6 +825,16 @@ extension MobileHostAuthorizationTests {
             await tearDown(shared.host)
         }
 
+        /// Without this, a local shell with the name of the host's workspace would stay.
+        @Test func aSingleOneThatFailsLeavesNothing() async throws {
+            let shared = try await shareThree()
+            try breakTerminals(of: [shared.members[1]], on: shared.host)
+            let before = manager.tabs.map(\.id)
+            await #expect(throws: SurfaceCatalogError.self) { try await open(shared.members[1], of: shared, focus: true) }
+            #expect(manager.tabs.map(\.id) == before)
+            await tearDown(shared.host)
+        }
+
         @Test(arguments: [true, false])
         func openPutsAClosedOneBackIntoItsGroup(focus: Bool) async throws {
             let shared = try await shareThree()

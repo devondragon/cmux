@@ -54,7 +54,7 @@ final class RemoteMacGroupFollower {
     /// - Parameters:
     ///   - manager: The window for a group that isn't open yet.
     ///   - progress: Hears how many of the workspaces that have to open are done.
-    /// - Throws: When no workspace opened. There is no new group then.
+    /// - Throws: When no workspace opened, for a reason that isn't one workspace's own. There is no new group then.
     func open(
         groupID: String, on host: PairedHost, provider: DeviceSurfaceProvider, in manager: TabManager,
         progress: @escaping @MainActor (_ done: Int, _ total: Int) -> Void
@@ -80,9 +80,9 @@ final class RemoteMacGroupFollower {
             guard let place = place(of: work.group) else {
                 // The user closed or ungrouped it, unless it never came to be.
                 guard work.group == nil, work.opened.isEmpty else {
-                    return RemoteMacGroupOpening(groupID: nil, failed: work.failed)
+                    return RemoteMacGroupOpening(groupID: nil, failed: work.failed, windowLimit: work.windowLimit)
                 }
-                throw work.firstError ?? SurfaceCatalogError.nothingToOpen(group.name)
+                return try nothingOpened(work, of: group)
             }
             if !hasSelected, place.manager.selectedTabId == selection {
                 place.manager.selectWorkspaceGroupAnchor(for: place.group.id)
@@ -94,8 +94,26 @@ final class RemoteMacGroupFollower {
                place.manager.selectedTabId == header.id {
                 focus(header)
             }
-            return RemoteMacGroupOpening(groupID: place.group.id, failed: work.failed)
+            return RemoteMacGroupOpening(groupID: place.group.id, failed: work.failed, windowLimit: work.windowLimit)
         }.value
+    }
+
+    /// Finds out why no workspace of a group opened.
+    ///
+    /// - Throws: The reason, if it is the same for all of them.
+    private func nothingOpened(_ work: Work, of group: HostGroupList.Group) throws -> RemoteMacGroupOpening {
+        guard work.failed.isEmpty else {
+            guard work.provider.link.isConnected else { throw DeviceLinkError.notConnected }
+            if let limit = work.windowLimit { throw SavedWorkspaceGroupError.tooManyWorkspaces(limit: limit) }
+            return RemoteMacGroupOpening(groupID: nil, failed: work.failed)
+        }
+        // The user closed what came up, and knows why there is no group.
+        if work.wasClosedHere { return RemoteMacGroupOpening(groupID: nil, failed: []) }
+        let view = view(for: work)
+        let isElsewhere = work.list.workspaces.contains {
+            $0.groupID == work.record.groupID && (view.elsewhere.contains($0.id) || view.releasing.contains($0.id))
+        }
+        throw isElsewhere ? RemoteMacGroupError.openElsewhere : SurfaceCatalogError.nothingToOpen(group.name)
     }
 
     /// Opens one workspace now, unless it is open. If its group is followed here, it goes into that group,
@@ -121,9 +139,7 @@ final class RemoteMacGroupFollower {
             }
             let groupID = provider.link.mirror.workspaces.orderedRecords.first { $0.id == workspaceID }?.groupID
             guard let groupID, let place = place(ofGroup: groupID, on: host.id) else {
-                return try await TerminalController.openExistingRemoteWorkspace(
-                    workspace, machine: provider.machine, provider: provider, catalog: catalog, focus: select
-                ).workspaceID
+                return try await openAlone(workspace, provider: provider, select: select)
             }
             // Without a current list it couldn't join its group.
             guard var work = await work(on: groupID, of: host.id, provider: provider, in: place.manager) else {
@@ -207,12 +223,15 @@ final class RemoteMacGroupFollower {
             work.record = follows
         }
         return FollowedGroupPlan(
-            record: work.record, list: work.list,
-            view: FollowedGroupView(
-                of: work.group, following: work.record, in: work.manager, among: managers(),
-                machine: work.provider.machine, list: work.list, catalog: catalog
-            ),
+            record: work.record, list: work.list, view: view(for: work),
             hasSeenGroup: memories[work.host]?.seenGroups.contains(work.record.groupID) == true
+        )
+    }
+
+    private func view(for work: Work) -> FollowedGroupView {
+        FollowedGroupView(
+            of: work.group, following: work.record, in: work.manager, among: managers(),
+            machine: work.provider.machine, list: work.list, catalog: catalog
         )
     }
 
@@ -288,6 +307,7 @@ final class RemoteMacGroupFollower {
         do {
             guard work.provider.link.isConnected else { throw DeviceLinkError.notConnected }
             guard work.manager.tabs.count < windowLimit else {
+                work.windowLimit = windowLimit
                 throw SavedWorkspaceGroupError.tooManyWorkspaces(limit: windowLimit)
             }
             guard let workspace = work.provider.info.remoteWorkspaces?.first(where: { $0.id == id }) else {
@@ -296,6 +316,7 @@ final class RemoteMacGroupFollower {
             if try await openWorkspace(workspace, for: work, focus: false, makesTerminal: false) != nil {
                 work.opened.insert(id)
             } else {
+                work.wasClosedHere = true
                 dismiss(id, &work)
             }
         } catch {
@@ -306,7 +327,6 @@ final class RemoteMacGroupFollower {
             if isCurrent(work.provider.link), !hasTerminals(id, work.provider) { return }
             Self.log.error("a workspace of a followed group didn't open: \(String(describing: type(of: error)), privacy: .public)")
             work.failed.append(work.names[id] ?? "")
-            work.firstError = work.firstError ?? error
         }
     }
 
@@ -321,6 +341,33 @@ final class RemoteMacGroupFollower {
         guard let group = work.group, let place = place(of: group), var record = place.group.follows else { return }
         record.dismissed.insert(id)
         place.manager.setFollowedGroup(groupId: group, record)
+    }
+
+    /// Opens a workspace of the host as a new one that belongs to no followed group, where any new one opens.
+    private func openAlone(
+        _ workspace: SurfaceRemoteWorkspace, provider: DeviceSurfaceProvider, select: Bool
+    ) async throws -> UUID {
+        var made: UUID?
+        var host = SurfaceCatalog.NewWorkspaceHost.app
+        host.create = { [create = host.create] title, focus in
+            let new = try create(title, focus)
+            made = new.workspaceID
+            return new
+        }
+        do {
+            return try await TerminalController.openExistingRemoteWorkspace(
+                workspace, machine: provider.machine, provider: provider, catalog: catalog, focus: select, host: host
+            ).workspaceID
+        } catch {
+            if let made = made.flatMap(Workspace.liveWorkspace(id:)) { discard(made) }
+            throw error
+        }
+    }
+
+    /// Closes a workspace that was made for one of the host's, which then didn't open.
+    private func discard(_ made: Workspace) {
+        // It has only the shell that every new workspace starts with.
+        if made.panels.count <= 1 { made.owningTabManager?.closeWorkspace(made, recordHistory: false) }
     }
 
     /// Opens a workspace of the host as a new one in the group's window. It is in no group yet.
@@ -350,8 +397,7 @@ final class RemoteMacGroupFollower {
         } catch {
             guard let made else { throw error }
             guard isOpen(made.id) else { return nil }
-            // It has only the shell that every new workspace starts with.
-            if made.panels.count <= 1 { made.owningTabManager?.closeWorkspace(made, recordHistory: false) }
+            discard(made)
             throw error
         }
     }
@@ -400,10 +446,10 @@ final class RemoteMacGroupFollower {
         return true
     }
 
-    /// Whether the user went on to a terminal window or another app while a group opened. Then no window
-    /// comes to the front.
+    /// Whether the user went on to a terminal window, a form of the Connect window or another app while a
+    /// group opened. Then no window comes to the front.
     private var isUserElsewhere: Bool {
-        guard NSApp.isActive, let window = NSApp.keyWindow else { return true }
+        guard NSApp.isActive, let window = NSApp.keyWindow, !window.isSheet else { return true }
         return AppDelegate.shared?.contextForMainTerminalWindow(window) != nil
     }
 

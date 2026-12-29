@@ -7,6 +7,6 @@ protocol RemoteMacWindows {
     var preferred: TabManager? { get }
     /// Makes a window behind the one in use. Like every new window, it starts with one local workspace.
     func make() -> TabManager?
-    /// Closes a window, which doesn't go into Recently Closed.
+    /// Closes a window that nobody uses. It doesn't go into Recently Closed.
     func close(_ manager: TabManager)
 }

@@ -15,15 +15,28 @@ struct RemoteMacGroupProblem {
     /// - Parameters:
     ///   - failed: Their names, cleaned for display. There is at least one.
     ///   - group: The group's name, cleaned for display.
-    init(failed: [String], of group: String) {
+    ///   - windowLimit: How many workspaces a window can hold, if that is why some didn't open.
+    init(failed: [String], of group: String, windowLimit: Int? = nil) {
+        let named = Self.name(failed, of: group)
+        guard let windowLimit else {
+            text = named
+            return
+        }
+        let limit = windowLimit.formatted()
+        text = named + "\n" + String(
+            localized: "remoteMac.connect.openGroup.failed.windowFull",
+            defaultValue: "The window can't hold any more workspaces. The limit is \(limit)."
+        )
+    }
+
+    private static func name(_ failed: [String], of group: String) -> String {
         let group = Self.shorten(group)
         let names = failed.prefix(Self.mostNames).map(Self.shorten)
         guard failed.count > 1 else {
-            text = String(
+            return String(
                 localized: "remoteMac.connect.openGroup.failed.one",
                 defaultValue: "\(names.first ?? "") of \(group) couldn't be opened."
             )
-            return
         }
         let unnamed = failed.count - names.count
         let more = unnamed == 0 ? [] : [String(
@@ -31,7 +44,7 @@ struct RemoteMacGroupProblem {
         )]
         // The narrow form has only commas in English, and what the language uses elsewhere.
         let list = (names + more).formatted(.list(type: .and, width: .narrow))
-        text = String(
+        return String(
             localized: "remoteMac.connect.openGroup.failed.other",
             defaultValue: "\(failed.count) workspaces of \(group) couldn't be opened: \(list)."
         )
@@ -41,6 +54,11 @@ struct RemoteMacGroupProblem {
     init?(_ error: any Error, group: String) {
         let group = Self.shorten(group)
         switch error {
+        case RemoteMacGroupError.openElsewhere:
+            text = String(
+                localized: "remoteMac.connect.openGroup.openElsewhere",
+                defaultValue: "The workspaces of \(group) are already open in other windows or groups. Close them there, then open \(group) again."
+            )
         case SurfaceCatalogError.nothingToOpen:
             text = String(
                 localized: "remoteMac.connect.openGroup.noTerminals",

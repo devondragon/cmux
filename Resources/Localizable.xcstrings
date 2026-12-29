@@ -131536,19 +131536,19 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "1 borne"
+            "value": "1 terminal"
           }
         },
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "1 محطة"
+            "value": "1 طرفية"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "1個航廈"
+            "value": "1 個終端機"
           }
         },
         "zh-Hans": {
@@ -665107,6 +665107,65 @@
         }
       }
     },
+    "remoteMac.connect.openGroup.failed.windowFull": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The window can't hold any more workspaces. The limit is %@."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In das Fenster passen keine weiteren Arbeitsbereiche. Die Obergrenze ist %@."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La fenêtre ne peut pas contenir plus d’espaces de travail. La limite est de %@."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La ventana no puede contener más espacios de trabajo. El límite es %@."
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لا تتسع النافذة لمزيد من مساحات العمل. الحد الأقصى هو %@."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ウインドウにこれ以上ワークスペースは入りません。上限は %@ 個です。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "윈도우에 작업 공간을 더 넣을 수 없습니다. 최대 개수는 %@개입니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "窗口无法容纳更多工作区。上限为 %@ 个。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "視窗無法容納更多工作區。上限為 %@ 個。"
+          }
+        }
+      }
+    },
     "remoteMac.connect.openGroup.noTerminals": {
       "extractionState": "manual",
       "localizations": {
@@ -665221,6 +665280,65 @@
           "stringUnit": {
             "state": "translated",
             "value": "視窗無法容納更多工作區。上限為 %1$@ 個。請關閉其中一些，然後重新開啟 %2$@。"
+          }
+        }
+      }
+    },
+    "remoteMac.connect.openGroup.openElsewhere": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The workspaces of %1$@ are already open in other windows or groups. Close them there, then open %2$@ again."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Arbeitsbereiche aus %1$@ sind bereits in anderen Fenstern oder Gruppen geöffnet. Schließen Sie sie dort und öffnen Sie dann %2$@ erneut."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les espaces de travail de %1$@ sont déjà ouverts dans d’autres fenêtres ou groupes. Fermez-les d’abord, puis ouvrez à nouveau %2$@."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los espacios de trabajo de %1$@ ya están abiertos en otras ventanas o grupos. Ciérralos ahí y luego vuelve a abrir %2$@."
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "مساحات العمل في %1$@ مفتوحة بالفعل في نوافذ أو مجموعات أخرى. أغلقها هناك، ثم افتح %2$@ مرة أخرى."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ のワークスペースは、すでにほかのウインドウまたはグループで開いています。そこで閉じてから、%2$@ をもう一度開いてください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@의 작업 공간이 이미 다른 윈도우나 그룹에 열려 있습니다. 그곳에서 닫은 다음 %2$@을(를) 다시 여세요."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 中的工作区已在其他窗口或分组中打开。请先在那里将其关闭，然后重新打开 %2$@。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 中的工作區已在其他視窗或群組中開啟。請先在那裡將其關閉，然後重新開啟 %2$@。"
           }
         }
       }
