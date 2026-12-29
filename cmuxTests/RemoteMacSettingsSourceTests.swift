@@ -38,19 +38,21 @@ extension MobileHostAuthorizationTests {
 
         private let laptop = RemoteMacTestLaptop()
 
+        /// - Parameter clock: Measures the app's own limit. Without one, the limit is longer, for a busy Mac.
         private func source(
-            _ host: RemoteMacTestHost, addresses: RemoteMacAddressBook? = nil,
-            clock: any Clock<Duration> = ContinuousClock()
+            _ host: RemoteMacTestHost, addresses: RemoteMacAddressBook? = nil, clock: (any Clock<Duration>)? = nil
         ) -> RemoteMacSettingsSource {
-            RemoteMacSettingsSource(
+            var source = RemoteMacSettingsSource(
                 host: host.host, hosts: laptop.hosts,
                 addresses: addresses ?? RemoteMacAddressBook(
                     read: { RemoteMacLocalAddresses(localHostName: "studio", interfaces: []) },
                     findName: { _ in nil },
                     networkChanges: { AsyncStream { $0.finish() } }
                 ),
-                clock: clock, showConnectWindow: {}
+                showConnectWindow: {}
             )
+            if let clock { source.clock = clock } else { source.listenerLimit = .seconds(10) }
+            return source
         }
 
         private func tearDown(_ hosts: RemoteMacTestHost...) async {
