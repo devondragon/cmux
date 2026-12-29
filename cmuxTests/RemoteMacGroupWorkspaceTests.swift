@@ -149,6 +149,19 @@ extension MobileHostAuthorizationTests {
             #expect(manager.tabs.map(\.id) == before)
         }
 
+        /// It would be a local shell among the third Mac's workspaces.
+        @Test func anIPhoneGetsNoWorkspaceInAGroupOfAThirdMac() async throws {
+            defer { tearDown() }
+            manager.setFollowedGroup(groupId: group, FollowedGroup(
+                hostID: String(repeating: "ab", count: 32), groupID: "remote-group", name: "Website"
+            ))
+            let before = manager.tabs.map(\.id)
+            let phone = try MobileHostAuthorizationTests().irohAdmissionContext()
+            let reply = try await create(["group_id": group.uuidString], from: phone)
+            #expect(reply.errorCode == "invalid_state")
+            #expect(manager.tabs.map(\.id) == before)
+        }
+
         @Test func withoutAGroupItIsMadeAsBefore() async throws {
             defer { tearDown() }
             let workspace = try created(by: await create(["title": "notes", "focus": false]))

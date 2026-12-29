@@ -36,6 +36,8 @@ final class RemoteMacTestLaptop {
     private(set) var notices: RemoteMacNotices!
     let alerts = RemoteMacTestAlerts()
     let windows = RemoteMacTestWindows()
+    /// The time that a script's new workspace may take. It stands still unless a test moves it.
+    let clock = CloudReadManualClock()
     private let dialer: (any RemoteMacDialing)?
 
     /// - Parameter dialer: Used in place of the real one.
@@ -68,6 +70,7 @@ final class RemoteMacTestLaptop {
             },
             windows: windows,
             whenWindowsAreRestored: { [restoreGate] in await restoreGate.wait() },
+            clock: clock,
             makeDialer: { [resolver, dialer] in
                 dialer ?? RemoteMacDialer(
                     identity: $0, rules: RemoteMacAddressRules(allowsLoopback: true), resolver: resolver,

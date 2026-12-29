@@ -3008,6 +3008,7 @@
 		B53B56F9FC30471B0D7B4A35 /* RemoteMacGroupFollower+Following.swift in Sources */ = {isa = PBXBuildFile; fileRef = C3BB53A12C94814DDDB90D5C /* RemoteMacGroupFollower+Following.swift */; };
 		4600E22BDD24D8A7CA349FB0 /* RemoteMacGroupFollower.swift in Sources */ = {isa = PBXBuildFile; fileRef = 03CE917A68406BD609BB1E10 /* RemoteMacGroupFollower.swift */; };
 		9116B08EB8E6F7B0B8001777 /* RemoteMacGroupFollowingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 09469EC5E37E8FA772C9F774 /* RemoteMacGroupFollowingTests.swift */; };
+		A12788DE04DE6BA147F39F83 /* RemoteMacGroupNewWorkspaceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8F7AF83A8E4F40C5B3FD6E3E /* RemoteMacGroupNewWorkspaceTests.swift */; };
 		6923C5465022CE52370DEB54 /* RemoteMacGroupOpening.swift in Sources */ = {isa = PBXBuildFile; fileRef = 47500258C790E74A845B975D /* RemoteMacGroupOpening.swift */; };
 		AB2D8B1E96A034C6AC17F202 /* RemoteMacGroupProblem.swift in Sources */ = {isa = PBXBuildFile; fileRef = 78070307C6B0E7A724068835 /* RemoteMacGroupProblem.swift */; };
 		87F82E080F946D2333487C7C /* RemoteMacGroupProgress.swift in Sources */ = {isa = PBXBuildFile; fileRef = 18F7C8A8260538369A74D329 /* RemoteMacGroupProgress.swift */; };
@@ -3970,6 +3971,7 @@
 		D86840000000000000000015 /* TabManager+DockSessionRestore.swift in Sources */ = {isa = PBXBuildFile; fileRef = D86840000000000000000016 /* TabManager+DockSessionRestore.swift */; };
 		E3309A03 /* TabManager+EqualizeSplits.swift in Sources */ = {isa = PBXBuildFile; fileRef = E3309A04 /* TabManager+EqualizeSplits.swift */; };
 		E3B7A400000000000000000B /* TabManager+FocusHistoryHosting.swift in Sources */ = {isa = PBXBuildFile; fileRef = E3B7A400000000000000000C /* TabManager+FocusHistoryHosting.swift */; };
+		B29AAB395BCDF0DCFA70E7D3 /* TabManager+GroupPlus.swift in Sources */ = {isa = PBXBuildFile; fileRef = 62C6B606BA73D0399B7389C7 /* TabManager+GroupPlus.swift */; };
 		737100000000000000000001 /* TabManager+NonInteractiveClose.swift in Sources */ = {isa = PBXBuildFile; fileRef = 737100000000000000000002 /* TabManager+NonInteractiveClose.swift */; };
 		E3B7A4000000000000000009 /* TabManager+NotificationDismissalHosting.swift in Sources */ = {isa = PBXBuildFile; fileRef = E3B7A400000000000000000A /* TabManager+NotificationDismissalHosting.swift */; };
 		9164B0019164B0019164B001 /* TabManager+NumberedWorkspaceSelection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9164B0029164B0029164B002 /* TabManager+NumberedWorkspaceSelection.swift */; };
@@ -7783,6 +7785,7 @@
 		C3BB53A12C94814DDDB90D5C /* RemoteMacGroupFollower+Following.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "RemoteMac/RemoteMacGroupFollower+Following.swift"; sourceTree = "<group>"; };
 		03CE917A68406BD609BB1E10 /* RemoteMacGroupFollower.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteMac/RemoteMacGroupFollower.swift; sourceTree = "<group>"; };
 		09469EC5E37E8FA772C9F774 /* RemoteMacGroupFollowingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "RemoteMacGroupFollowingTests.swift"; sourceTree = "<group>"; };
+		8F7AF83A8E4F40C5B3FD6E3E /* RemoteMacGroupNewWorkspaceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "RemoteMacGroupNewWorkspaceTests.swift"; sourceTree = "<group>"; };
 		47500258C790E74A845B975D /* RemoteMacGroupOpening.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteMac/RemoteMacGroupOpening.swift; sourceTree = "<group>"; };
 		78070307C6B0E7A724068835 /* RemoteMacGroupProblem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteMac/RemoteMacGroupProblem.swift; sourceTree = "<group>"; };
 		18F7C8A8260538369A74D329 /* RemoteMacGroupProgress.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteMac/RemoteMacGroupProgress.swift; sourceTree = "<group>"; };
@@ -8733,6 +8736,7 @@
 		D86840000000000000000016 /* TabManager+DockSessionRestore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "TabManager+DockSessionRestore.swift"; sourceTree = "<group>"; };
 		E3309A04 /* TabManager+EqualizeSplits.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "TabManager+EqualizeSplits.swift"; sourceTree = "<group>"; };
 		E3B7A400000000000000000C /* TabManager+FocusHistoryHosting.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "TabManager+FocusHistoryHosting.swift"; sourceTree = "<group>"; };
+		62C6B606BA73D0399B7389C7 /* TabManager+GroupPlus.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "RemoteMac/TabManager+GroupPlus.swift"; sourceTree = "<group>"; };
 		737100000000000000000002 /* TabManager+NonInteractiveClose.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "TabManager+NonInteractiveClose.swift"; sourceTree = "<group>"; };
 		E3B7A400000000000000000A /* TabManager+NotificationDismissalHosting.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "TabManager+NotificationDismissalHosting.swift"; sourceTree = "<group>"; };
 		9164B0029164B0029164B002 /* TabManager+NumberedWorkspaceSelection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "TabManager+NumberedWorkspaceSelection.swift"; sourceTree = "<group>"; };
@@ -12918,6 +12922,7 @@
 				4D0CE4B34337C6CBE7B10437 /* RemoteMacGroupError.swift */,
 				A44551C5238631970A7B3050 /* RemoteMacWindows.swift */,
 				5E398C4B63D71866AAEC5674 /* RemoteMacNewWindow.swift */,
+				62C6B606BA73D0399B7389C7 /* TabManager+GroupPlus.swift */,
 			);
 			path = Sources;
 			sourceTree = "<group>";
@@ -14565,6 +14570,7 @@
 				F43B54070BE6ADDBCD0A2CF5 /* RemoteMacTestListFault.swift */,
 				09469EC5E37E8FA772C9F774 /* RemoteMacGroupFollowingTests.swift */,
 				F16FF09708AC26BBE8ECDDCE /* RemoteMacTestWindows.swift */,
+				8F7AF83A8E4F40C5B3FD6E3E /* RemoteMacGroupNewWorkspaceTests.swift */,
 			);
 			path = cmuxTests;
 			sourceTree = "<group>";
@@ -17593,6 +17599,7 @@
 				D86840000000000000000015 /* TabManager+DockSessionRestore.swift in Sources */,
 				E3309A03 /* TabManager+EqualizeSplits.swift in Sources */,
 				E3B7A400000000000000000B /* TabManager+FocusHistoryHosting.swift in Sources */,
+				B29AAB395BCDF0DCFA70E7D3 /* TabManager+GroupPlus.swift in Sources */,
 				737100000000000000000001 /* TabManager+NonInteractiveClose.swift in Sources */,
 				E3B7A4000000000000000009 /* TabManager+NotificationDismissalHosting.swift in Sources */,
 				9164B0019164B0019164B001 /* TabManager+NumberedWorkspaceSelection.swift in Sources */,
@@ -19529,6 +19536,7 @@
 				EF9772D8A9F28D48B1097591 /* RemoteMacConnectModelTests.swift in Sources */,
 				A51CA04BF94F1594D293E4DE /* RemoteMacDialer+Pair.swift in Sources */,
 				9116B08EB8E6F7B0B8001777 /* RemoteMacGroupFollowingTests.swift in Sources */,
+				A12788DE04DE6BA147F39F83 /* RemoteMacGroupNewWorkspaceTests.swift in Sources */,
 				EA1EB89F40A5A56B35D12E77 /* RemoteMacGroupTests.swift in Sources */,
 				ED14B80EC7169735020EA0D9 /* RemoteMacGroupWorkspaceTests.swift in Sources */,
 				3558D1FFF8A58A234D20FBFA /* RemoteMacHostsTests.swift in Sources */,

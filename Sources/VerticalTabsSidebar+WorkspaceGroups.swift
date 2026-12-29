@@ -474,10 +474,7 @@ extension VerticalTabsSidebar {
             },
             onTapPlus: { [weak tabManager] in
                 guard let tabManager else { return }
-                _ = tabManager.createWorkspaceInGroup(
-                    groupId: groupId,
-                    placement: resolvePlacement()
-                )
+                tabManager.addWorkspaceWithPlus(inGroup: groupId, placement: resolvePlacement()) // Fork
             },
             onRunResolvedItem: { [weak tabManager] item in
                 guard let tabManager else { return }

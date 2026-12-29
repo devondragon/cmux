@@ -13,6 +13,8 @@ import Foundation
 /// can ask again later, so each action runs only the first time.
 @MainActor
 final class RemoteMacTestLayoutHook {
+    /// Answers the requests for a new workspace, in place of the host.
+    var answerCreate: (@MainActor (MobileHostRPCRequest) async -> MobileHostRPCResult)?
     private var actions: [String: @MainActor () async -> Void] = [:]
     private var listChange: (@MainActor (MobileSyncFetchResponse) async -> MobileSyncFetchResponse)?
 
@@ -38,6 +40,11 @@ final class RemoteMacTestLayoutHook {
               let object = object as? [String: Any],
               let list = try? coder.decode(MobileSyncFetchResponse.self, fromJSONObject: object) else { return nil }
         return (try? coder.jsonObject(from: await change(list))).map(MobileHostRPCResult.ok)
+    }
+
+    /// The answer to a request for a new workspace, if a test gives one.
+    func createAnswer(for request: MobileHostRPCRequest) async -> MobileHostRPCResult? {
+        request.method == "workspace.create" ? await answerCreate?(request) : nil
     }
 
     func run(for request: MobileHostRPCRequest) async {

@@ -113,6 +113,20 @@ struct RemoteRelayCoreRPCPolicyTests {
         #expect(decision(method, [:]) != .allowed)
     }
 
+    /// Fork: in a group that follows a paired Mac, these would go on to that Mac.
+    @Test("a new workspace in a group is never reachable from a relay", arguments: [
+        "workspace.create", "workspace.group.new_workspace"
+    ])
+    func newWorkspaceInAGroupIsDenied(method: String) throws {
+        let params: [String: Any] = ["group_id": UUID().uuidString, "workspace_id": owner.uuidString]
+        #expect(decision(method, params) == .denied(code: "remote_relay_method_denied",
+            message: "Relay method is not permitted"))
+        #expect(RemoteRelayCommandPolicy().permittedMethods(from: [method]).isEmpty)
+        let request = try JSONSerialization.data(withJSONObject: ["method": method, "params": params])
+        #expect(RemoteRelayCommandPolicy().evaluate(commandLine: request,
+            workspaceAliases: [owner: owner], surfaceAliases: [:]) != .allow)
+    }
+
     @Test("window capture is never reachable from a relay", arguments: [
         "window.record.start", "window.record.stop", "window.record.status",
         "window.record.note", "window.record.list", "window.screenshot"

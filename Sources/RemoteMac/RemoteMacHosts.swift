@@ -65,6 +65,7 @@ final class RemoteMacHosts: PairedMacPaneOwner, RemoteMacHostList {
     private let name: @Sendable () async -> String
     private let windows: any RemoteMacWindows
     private let whenWindowsAreRestored: @MainActor () async -> Void
+    private let clock: any Clock<Duration>
     private let makeDialer: @Sendable (RemoteMacIdentity) -> any RemoteMacDialing
 
     /// Opens workspaces and groups, one after another for each host, and keeps the groups in step.
@@ -99,6 +100,7 @@ final class RemoteMacHosts: PairedMacPaneOwner, RemoteMacHostList {
     ///   - windows: Where workspaces and groups open.
     ///   - whenWindowsAreRestored: Returns once this Mac's windows are back after a start. Until then, nobody
     ///     knows which workspaces of a followed group are open.
+    ///   - clock: Limits how long a script waits for a new workspace.
     ///   - makeDialer: Makes the dialer, which must ask the same policy.
     init(
         store: PairedMacStore,
@@ -110,6 +112,7 @@ final class RemoteMacHosts: PairedMacPaneOwner, RemoteMacHostList {
         name: @escaping @Sendable () async -> String,
         windows: any RemoteMacWindows,
         whenWindowsAreRestored: @escaping @MainActor () async -> Void,
+        clock: any Clock<Duration> = ContinuousClock(),
         makeDialer: @escaping @Sendable (RemoteMacIdentity) -> any RemoteMacDialing
     ) {
         self.store = store
@@ -121,6 +124,7 @@ final class RemoteMacHosts: PairedMacPaneOwner, RemoteMacHostList {
         self.name = name
         self.windows = windows
         self.whenWindowsAreRestored = whenWindowsAreRestored
+        self.clock = clock
         self.makeDialer = makeDialer
         follower = RemoteMacGroupFollower(
             catalog: catalog, managers: { AppDelegate.shared?.liveWorkspaceIdentityTabManagers() ?? [] },
