@@ -7,9 +7,11 @@ final class RemoteMacTestNames {
     /// The address of each lookup, in order.
     private(set) var asked: [String] = []
     @ObservationIgnored private var waiting: [Int: CheckedContinuation<String?, Never>] = [:]
+    @ObservationIgnored private var isFinished = false
 
     func find(_ address: String) async -> String? {
-        await withCheckedContinuation { continuation in
+        guard !isFinished else { return nil }
+        return await withCheckedContinuation { continuation in
             waiting[asked.count] = continuation
             asked.append(address)
         }
@@ -20,8 +22,9 @@ final class RemoteMacTestNames {
         waiting.removeValue(forKey: lookup)?.resume(returning: name)
     }
 
-    /// Ends the lookups that are left.
+    /// Ends the lookups that are left, and the ones that follow at once.
     func finish() {
+        isFinished = true
         for lookup in waiting.keys { answer(lookup, with: nil) }
     }
 }

@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import os
 import Testing
 
 #if canImport(cmux_DEV)
@@ -16,6 +17,7 @@ struct RemoteMacAddressBookTests {
     private nonisolated static let second = "100.101.102.104"
 
     private let names = RemoteMacTestNames()
+    private let waits = RemoteMacTestWaits()
     private let hasTailscale = RemoteMacTestSwitch()
     private let hasSecondAddress = RemoteMacTestSwitch()
     private let book: RemoteMacAddressBook
@@ -29,7 +31,8 @@ struct RemoteMacAddressBookTests {
                 RemoteMacInterfaceAddress(interface: "utun4", address: hasSecondAddress.isOn ? Self.second : Self.first),
                 RemoteMacInterfaceAddress(interface: "utun4", address: "fd7a:115c:a1e0::1"),
             ] : [])
-        }, findName: { [names] in await names.find($0) }, networkChanges: { changes })
+        }, findName: { [names] in await names.find($0) }, wait: { [waits] in await waits.wait($0) },
+        networkChanges: { changes })
         hasTailscale.turnOn()
     }
 
@@ -38,6 +41,7 @@ struct RemoteMacAddressBookTests {
         let task = Task { await book.follow() }
         defer {
             task.cancel()
+            waits.finish()
             names.finish()
         }
         try await body()
@@ -110,11 +114,94 @@ struct RemoteMacAddressBookTests {
             change.yield()
             try await wait { names.asked.count == 3 }
             #expect(book.current.tailscaleName == "mini")
-            // For example because MagicDNS was turned off.
-            names.answer(2, with: nil)
+            // For example because MagicDNS was turned off. The name goes after the last attempt.
+            for attempt in 0..<2 {
+                names.answer(2 + attempt, with: nil)
+                try await wait { waits.asked.count == attempt + 1 }
+                #expect(book.current.tailscaleName == "mini")
+                waits.end(attempt)
+                try await wait { names.asked.count == attempt + 4 }
+                #expect(book.current.tailscaleName == "mini")
+            }
+            names.answer(4, with: nil)
             try await wait { book.current.tailscaleName == nil }
             #expect(book.current.tailscaleAddress == Self.first)
         }
+    }
+
+    /// Tailscale's name server may not answer yet when the address has just appeared.
+    @Test(arguments: [1, 2])
+    func aNameThatIsNotFoundIsLookedUpAgain(failures: Int) async throws {
+        try await following {
+            for attempt in 0..<failures {
+                try await wait { names.asked.count == attempt + 1 }
+                names.answer(attempt, with: nil)
+                try await wait { waits.asked.count == attempt + 1 }
+                // Not before the wait is over.
+                await settle()
+                #expect(names.asked.count == attempt + 1)
+                waits.end(attempt)
+            }
+            try await wait { names.asked.count == failures + 1 }
+            names.answer(failures, with: "studio")
+            try await wait { book.current.tailscaleName == "studio" }
+            await settle()
+            #expect(names.asked == Array(repeating: Self.first, count: failures + 1))
+            #expect(waits.asked == Array([.seconds(2), .seconds(10)].prefix(failures)))
+        }
+    }
+
+    @Test func theThirdAttemptIsTheLast() async throws {
+        try await following {
+            for attempt in 0..<2 {
+                try await wait { names.asked.count == attempt + 1 }
+                names.answer(attempt, with: nil)
+                try await wait { waits.asked.count == attempt + 1 }
+                waits.end(attempt)
+            }
+            try await wait { names.asked.count == 3 }
+            names.answer(2, with: nil)
+            await settle()
+            #expect(names.asked.count == 3)
+            #expect(waits.asked == [.seconds(2), .seconds(10)])
+            #expect(book.current.tailscaleName == nil)
+        }
+    }
+
+    @Test func anUpdateEndsTheWaitForAnotherAttempt() async throws {
+        try await following {
+            try await wait { names.asked == [Self.first] }
+            names.answer(0, with: nil)
+            try await wait { waits.asked.count == 1 }
+            hasSecondAddress.turnOn()
+            change.yield()
+            try await wait { names.asked == [Self.first, Self.second] }
+            waits.end(0)
+            await settle()
+            #expect(names.asked == [Self.first, Self.second])
+            names.answer(1, with: "studio")
+            try await wait { book.current.tailscaleName == "studio" }
+            #expect(waits.asked.count == 1)
+        }
+    }
+
+    /// Closing the settings page ends one `follow()`, and opening it again starts the next.
+    @Test func aFollowThatEndsWhileItReadsPublishesNothing() async throws {
+        let old = OSAllocatedUnfairLock<Task<Void, Never>?>(initialState: nil)
+        let book = RemoteMacAddressBook(read: {
+            old.withLock { $0?.cancel() }
+            return RemoteMacLocalAddresses(localHostName: "old", interfaces: [
+                RemoteMacInterfaceAddress(interface: "utun4", address: Self.first)
+            ])
+        }, findName: { [names] in await names.find($0) }, networkChanges: { AsyncStream { $0.finish() } })
+        // It starts once this test waits for it.
+        let task = Task { await book.follow() }
+        old.withLock { $0 = task }
+        await task.value
+        await settle()
+        #expect(book.current == RemoteMacLocalAddresses(localHostName: nil, interfaces: []))
+        #expect(names.asked.isEmpty)
+        names.finish()
     }
 
     @Test func theNameIsNotKeptForAnotherAddress() async throws {

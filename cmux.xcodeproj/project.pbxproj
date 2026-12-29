@@ -3025,6 +3025,7 @@
 		69C7FF987CD4BA3EC4D99F34 /* RemoteMacTestRequests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A74A0B35B5989E2AAAAB8A83 /* RemoteMacTestRequests.swift */; };
 		CBA0A6808BB6D8B98BF58A2E /* RemoteMacTestResolver.swift in Sources */ = {isa = PBXBuildFile; fileRef = C7BE2583565BFA8A0FE231FD /* RemoteMacTestResolver.swift */; };
 		0B6E70990769B10909FEA3D3 /* RemoteMacTestSwitch.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A9F82E742E535AB2E60F9D7 /* RemoteMacTestSwitch.swift */; };
+		AB8725DCD0A22E239B599A86 /* RemoteMacTestWaits.swift in Sources */ = {isa = PBXBuildFile; fileRef = 469071221B922BCD7DEC58AE /* RemoteMacTestWaits.swift */; };
 		68D8C8A8C5042B31CD219C9B /* RemoteMacTransportProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = D9105404A202BE5E89B86890 /* RemoteMacTransportProvider.swift */; };
 		4A9D9B1916AF8BE46329238C /* RemoteMacWindowCaptureTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A71B43227158A17F6867DDC /* RemoteMacWindowCaptureTests.swift */; };
 		E30790000000000000000004 /* RemotePTYBridgeStrings+App.swift in Sources */ = {isa = PBXBuildFile; fileRef = E30790000000000000000003 /* RemotePTYBridgeStrings+App.swift */; };
@@ -7766,6 +7767,7 @@
 		A74A0B35B5989E2AAAAB8A83 /* RemoteMacTestRequests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "RemoteMacTestRequests.swift"; sourceTree = "<group>"; };
 		C7BE2583565BFA8A0FE231FD /* RemoteMacTestResolver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "RemoteMacTestResolver.swift"; sourceTree = "<group>"; };
 		1A9F82E742E535AB2E60F9D7 /* RemoteMacTestSwitch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "RemoteMacTestSwitch.swift"; sourceTree = "<group>"; };
+		469071221B922BCD7DEC58AE /* RemoteMacTestWaits.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "RemoteMacTestWaits.swift"; sourceTree = "<group>"; };
 		D9105404A202BE5E89B86890 /* RemoteMacTransportProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteMac/RemoteMacTransportProvider.swift; sourceTree = "<group>"; };
 		8A71B43227158A17F6867DDC /* RemoteMacWindowCaptureTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "RemoteMacWindowCaptureTests.swift"; sourceTree = "<group>"; };
 		E30790000000000000000003 /* RemotePTYBridgeStrings+App.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "RemotePTYBridgeStrings+App.swift"; sourceTree = "<group>"; };
@@ -14463,6 +14465,7 @@
 				8A71B43227158A17F6867DDC /* RemoteMacWindowCaptureTests.swift */,
 				CA8401DC88EBEC03DA27DDDE /* RemoteMacAddressBookTests.swift */,
 				44D48E71645F391A43EB973C /* RemoteMacTestNames.swift */,
+				469071221B922BCD7DEC58AE /* RemoteMacTestWaits.swift */,
 			);
 			path = cmuxTests;
 			sourceTree = "<group>";
@@ -19418,6 +19421,7 @@
 				69C7FF987CD4BA3EC4D99F34 /* RemoteMacTestRequests.swift in Sources */,
 				CBA0A6808BB6D8B98BF58A2E /* RemoteMacTestResolver.swift in Sources */,
 				0B6E70990769B10909FEA3D3 /* RemoteMacTestSwitch.swift in Sources */,
+				AB8725DCD0A22E239B599A86 /* RemoteMacTestWaits.swift in Sources */,
 				4A9D9B1916AF8BE46329238C /* RemoteMacWindowCaptureTests.swift in Sources */,
 				B11049000000000000000003 /* RemoteRelayTmuxCompatAuthorizationTests.swift in Sources */,
 				7989A0017989A0017989A001 /* RemoteResumeBindingTests.swift in Sources */,
