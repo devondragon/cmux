@@ -886,7 +886,7 @@ final class MobileHostService {
             configuredPort: desiredPort,
             usesEphemeralFallback: state.usesEphemeralFallback,
             routes: state.isRunning ? routes : [],
-            activeConnectionCount: MobileHostConnectionRegistry.shared.count,
+            activeConnectionCount: MobileHostConnectionRegistry.shared.countWithoutPairedMacs, // Fork
             lastErrorDescription: state.failureDescription,
             pendingPortChange: state.isRunning && state.preferredPort != desiredPort,
             localSocketAddresses: state.localSocketAddresses,

@@ -106,6 +106,17 @@ final class MobileHostConnectionRegistry: @unchecked Sendable {
         return connections.count
     }
 
+    /// Fork: what the app shows as connected iPhones. The limit in ``insert(_:id:authorization:limit:)``
+    /// counts paired Macs too.
+    var countWithoutPairedMacs: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return connections.values.count { entry in
+            if case .pairedMac = entry.authorization { return false }
+            return true
+        }
+    }
+
     func insert(
         _ connection: MobileHostConnection,
         id: UUID,
