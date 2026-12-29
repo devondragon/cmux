@@ -7,6 +7,8 @@ struct RemoteMacConnectWorkspaceView: View {
     static let indent: CGFloat = 22
 
     let workspace: RemoteMacConnectRow.WorkspaceLine
+    /// Whether it is below the heading of a group, and so one step further in.
+    let isInGroup: Bool
     let canOpen: Bool
     let onOpen: () -> Void
 
@@ -29,7 +31,7 @@ struct RemoteMacConnectWorkspaceView: View {
                 ))
                 .frame(width: Row.stateWidth, alignment: .leading)
         }
-        .padding(.leading, Self.indent)
+        .padding(.leading, isInGroup ? 2 * Self.indent : Self.indent)
         .padding(.vertical, 2)
     }
 }

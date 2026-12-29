@@ -35,13 +35,25 @@ extension RemoteMacConnectRow {
         )
     }
 
+    /// Keeps the host's order. A group stands where its first workspace does and has all of its workspaces.
     private static func sections(of entry: RemoteMacHosts.Entry) -> [Section] {
-        guard !entry.workspaces.isEmpty else { return [] }
-        return [Section(group: nil, workspaces: entry.workspaces.map { workspace in
-            WorkspaceLine(
+        var sections: [Section] = []
+        var places: [String: Int] = [:]
+        for workspace in entry.workspaces {
+            let line = WorkspaceLine(
                 id: workspace.id, name: workspace.name,
                 terminals: CloudTreeRowContentView.count(entry.terminalCounts[workspace.id] ?? 0)
             )
-        })]
+            let group = entry.groups[workspace.id]
+            if let group, let place = places[group.id] {
+                sections[place].workspaces.append(line)
+            } else if group == nil, let last = sections.last, last.group == nil {
+                sections[sections.count - 1].workspaces.append(line)
+            } else {
+                if let group { places[group.id] = sections.count }
+                sections.append(Section(group: group, workspaces: [line]))
+            }
+        }
+        return sections
     }
 }

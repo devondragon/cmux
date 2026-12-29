@@ -160,6 +160,9 @@ Connect to Remote dmux Host
 
   Studio          studio.local         connected
       api server          3 terminals          [Open]
+      Website
+          Website         1 terminal           [Open]
+          docs            2 terminals          [Open]
       release notes       1 terminal           [Open]
 
   [Pair with Another Mac...]
@@ -169,6 +172,8 @@ Connect to Remote dmux Host
   and hyphens in the code don't matter.
 - Choosing a paired Mac connects without a prompt and lists its workspaces.
   "Open" mirrors one as a local workspace, as the prototype did.
+- Workspaces in one of the host's groups are listed below a heading with the
+  group's name, which has no button.
 - A paired Mac's address can be edited without pairing again (my call),
   because the key identifies the host and the address only locates it.
 - The link reconnects by itself while dmux runs. After dmux restarts, it

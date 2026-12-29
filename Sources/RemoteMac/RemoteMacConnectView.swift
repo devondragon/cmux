@@ -26,11 +26,13 @@ struct RemoteMacConnectView: View {
     /// What one line of the list shows. Only hosts can be selected.
     private enum Line: Identifiable {
         case host(RemoteMacConnectRow)
-        case workspace(RemoteMacConnectRow.WorkspaceLine, host: RemoteMacID)
+        case group(RemoteMacWorkspaceGroup, host: RemoteMacID)
+        case workspace(RemoteMacConnectRow.WorkspaceLine, isInGroup: Bool, host: RemoteMacID)
         case noWorkspaces(host: RemoteMacID)
 
         enum ID: Hashable {
             case host(RemoteMacID)
+            case group(String, host: RemoteMacID)
             case workspace(String, host: RemoteMacID)
             case noWorkspaces(host: RemoteMacID)
         }
@@ -38,7 +40,8 @@ struct RemoteMacConnectView: View {
         var id: ID {
             switch self {
             case .host(let row): .host(row.id)
-            case .workspace(let workspace, let host): .workspace(workspace.id, host: host)
+            case .group(let group, let host): .group(group.id, host: host)
+            case .workspace(let workspace, _, let host): .workspace(workspace.id, host: host)
             case .noWorkspaces(let host): .noWorkspaces(host: host)
             }
         }
@@ -51,8 +54,13 @@ struct RemoteMacConnectView: View {
     private var lines: [Line] {
         rows.flatMap { row -> [Line] in
             guard row.state == .connected else { return [.host(row)] }
-            guard !row.workspaces.isEmpty else { return [.host(row), .noWorkspaces(host: row.id)] }
-            return [.host(row)] + row.workspaces.map { .workspace($0, host: row.id) }
+            guard !row.sections.isEmpty else { return [.host(row), .noWorkspaces(host: row.id)] }
+            return [.host(row)] + row.sections.flatMap { section -> [Line] in
+                let heading = section.group.map { [Line.group($0, host: row.id)] } ?? []
+                return heading + section.workspaces.map {
+                    .workspace($0, isInGroup: section.group != nil, host: row.id)
+                }
+            }
         }
     }
 
@@ -123,8 +131,12 @@ struct RemoteMacConnectView: View {
                         switch line {
                         case .host(let row):
                             RemoteMacConnectRowView(row: row)
-                        case .workspace(let workspace, let host):
-                            RemoteMacConnectWorkspaceView(workspace: workspace, canOpen: !isOpening) {
+                        case .group(let group, _):
+                            RemoteMacConnectGroupView(name: group.name)
+                        case .workspace(let workspace, let isInGroup, let host):
+                            RemoteMacConnectWorkspaceView(
+                                workspace: workspace, isInGroup: isInGroup, canOpen: !isOpening
+                            ) {
                                 onOpen(workspace.id, host)
                             }
                         case .noWorkspaces:

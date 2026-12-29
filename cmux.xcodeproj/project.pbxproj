@@ -2984,6 +2984,7 @@
 		EB34D56CF9E02031D18D7C4B /* RemoteMacAddressForm.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0E694715E1C74283014DE3C /* RemoteMacAddressForm.swift */; };
 		F532F53B598EF2658F471206 /* RemoteMacAlerting.swift in Sources */ = {isa = PBXBuildFile; fileRef = CBF6B4D0343CC856FB1472DF /* RemoteMacAlerting.swift */; };
 		1245F7DCC82924A580E39709 /* RemoteMacAlerts.swift in Sources */ = {isa = PBXBuildFile; fileRef = EC8163EC4DE544C5D192BF04 /* RemoteMacAlerts.swift */; };
+		16496DB4ED3E1CF2FE95C8C9 /* RemoteMacConnectGroupView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F018D79FDC039F442860DA3 /* RemoteMacConnectGroupView.swift */; };
 		E3E2A97636237A0DBA0FBE28 /* RemoteMacConnectModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B6161E8E05FB556854063E1 /* RemoteMacConnectModel.swift */; };
 		EF9772D8A9F28D48B1097591 /* RemoteMacConnectModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D5834F247D80A49D42C4C703 /* RemoteMacConnectModelTests.swift */; };
 		CF9A73ED21993E4DDDDC4099 /* RemoteMacConnectRootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 25703007B813145119F05EC1 /* RemoteMacConnectRootView.swift */; };
@@ -7728,6 +7729,7 @@
 		A0E694715E1C74283014DE3C /* RemoteMacAddressForm.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteMac/RemoteMacAddressForm.swift; sourceTree = "<group>"; };
 		CBF6B4D0343CC856FB1472DF /* RemoteMacAlerting.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteMac/RemoteMacAlerting.swift; sourceTree = "<group>"; };
 		EC8163EC4DE544C5D192BF04 /* RemoteMacAlerts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteMac/RemoteMacAlerts.swift; sourceTree = "<group>"; };
+		7F018D79FDC039F442860DA3 /* RemoteMacConnectGroupView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteMac/RemoteMacConnectGroupView.swift; sourceTree = "<group>"; };
 		7B6161E8E05FB556854063E1 /* RemoteMacConnectModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteMac/RemoteMacConnectModel.swift; sourceTree = "<group>"; };
 		D5834F247D80A49D42C4C703 /* RemoteMacConnectModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "RemoteMacConnectModelTests.swift"; sourceTree = "<group>"; };
 		25703007B813145119F05EC1 /* RemoteMacConnectRootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteMac/RemoteMacConnectRootView.swift; sourceTree = "<group>"; };
@@ -12835,6 +12837,7 @@
 				1D11DF41A0A8258295812B30 /* DeviceTerminalGrid.swift */,
 				53507DDA733A522FD022F3A3 /* MobileHostRPCRequest+PairedMac.swift */,
 				1313A28E00E5D894E8D8B177 /* RemoteMacWorkspaceGroup.swift */,
+				7F018D79FDC039F442860DA3 /* RemoteMacConnectGroupView.swift */,
 			);
 			path = Sources;
 			sourceTree = "<group>";
@@ -16857,6 +16860,7 @@
 				EB34D56CF9E02031D18D7C4B /* RemoteMacAddressForm.swift in Sources */,
 				F532F53B598EF2658F471206 /* RemoteMacAlerting.swift in Sources */,
 				1245F7DCC82924A580E39709 /* RemoteMacAlerts.swift in Sources */,
+				16496DB4ED3E1CF2FE95C8C9 /* RemoteMacConnectGroupView.swift in Sources */,
 				E3E2A97636237A0DBA0FBE28 /* RemoteMacConnectModel.swift in Sources */,
 				CF9A73ED21993E4DDDDC4099 /* RemoteMacConnectRootView.swift in Sources */,
 				2A3038B85FE829B2BEB5FF45 /* RemoteMacConnectRow+Entry.swift in Sources */,
