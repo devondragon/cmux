@@ -109,6 +109,9 @@ final class MobileWorkspaceListObserver {
         reconcilePipelines()
     }
 
+    /// Fork: Whether this observer is for this manager, and not for an earlier one that had the same address.
+    func watches(_ other: TabManager) -> Bool { tabManager === other }
+
     func updateConfigStore(_ next: CmuxConfigStore?) {
         if let configStore, let next, configStore === next {
             return
