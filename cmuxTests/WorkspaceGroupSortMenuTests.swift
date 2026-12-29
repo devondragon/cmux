@@ -307,6 +307,34 @@ struct WorkspaceGroupSortMenuTests {
         #expect(try item(Self.keepSortedTitle, in: unchecked).state == .off)
     }
 
+    /// Fork: `+` and this menu item share one closure. In a group of another Mac it must not make a shell here.
+    /// That Mac isn't paired, so all that happens is a message.
+    @Test(arguments: [true, false], [true, false])
+    func newWorkspaceInGroupAsksTheHostOfAFollowedGroup(usesAppKitList: Bool, isFollowed: Bool) async throws {
+        let sidebar = try Sidebar(usesAppKitList: usesAppKitList, memberTitles: ["a"])
+        defer { sidebar.tearDown() }
+        let manager = sidebar.manager
+        let group = try #require(manager.workspaceGroups.first?.id)
+        if isFollowed {
+            manager.setFollowedGroup(groupId: group, FollowedGroup(
+                hostID: String(repeating: "ab", count: 32), groupID: "remote-group", name: "Group"
+            ))
+        }
+        let selected = try #require(manager.selectedWorkspace), count = manager.tabs.count
+        let menu = try await sidebar.headerMenu()
+        choose(try item(String(
+            localized: "workspaceGroup.plus.contextMenu.newWorkspace", defaultValue: "New Workspace in Group"
+        ), in: menu))
+        #expect(manager.tabs.count == count + (isFollowed ? 0 : 1))
+        guard isFollowed else { return }
+        for _ in 0..<500 where selected.cloudPaneCreationFailureStore.failure == nil {
+            SidebarLazyLayoutScaleTests.turnMainRunLoopOnce(layingOut: sidebar.window)
+            await Task.yield()
+        }
+        #expect(selected.cloudPaneCreationFailureStore.failure?.errorText.contains("list of paired Macs") == true)
+        #expect(manager.tabs.count == count)
+    }
+
     @Test(arguments: [true, false])
     func sortingNeedsTwoWorkspacesBesidesTheHeader(usesAppKitList: Bool) async throws {
         let sidebar = try Sidebar(usesAppKitList: usesAppKitList, memberTitles: ["a"])

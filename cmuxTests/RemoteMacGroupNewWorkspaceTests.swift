@@ -66,18 +66,23 @@ extension MobileHostAuthorizationTests.RemoteMacGroupTests {
         case .plusMenu:
             #expect(app.runWorkspaceGroupConfiguredAction(.builtIn(.newWorkspace), tabManager: manager, groupId: group))
         case .cmdN, .cmdNOnHeader:
-            let event = try #require(NSEvent.keyEvent(
-                with: .keyDown, location: .zero, modifierFlags: .command, timestamp: ProcessInfo.processInfo.systemUptime,
-                windowNumber: window.windowNumber, context: nil, characters: "n", charactersIgnoringModifiers: "n",
-                isARepeat: false, keyCode: 45
-            ))
-            #expect(app.debugHandleCustomShortcut(event: event))
+            #expect(app.debugHandleCustomShortcut(event: try key("n", 45, .command)))
         case .menuOrButton: #expect(app.performNewWorkspaceAction(tabManager: manager, localOnly: true))
         case .newWorkspaceMenu: #expect(app.performNewWorkspaceAction(tabManager: manager, skipConfiguredAction: true))
         case .configuredShortcut:
             let context = try #require(app.mainWindowContext(for: manager))
             #expect(app.executeConfiguredCmuxAction(.builtIn(.newWorkspace), context: context))
         }
+    }
+
+    private func key(
+        _ character: String, _ code: UInt16, _ modifiers: NSEvent.ModifierFlags, isARepeat: Bool = false
+    ) throws -> NSEvent {
+        try #require(NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: modifiers, timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: window.windowNumber, context: nil, characters: character,
+            charactersIgnoringModifiers: character, isARepeat: isARepeat, keyCode: code
+        ))
     }
 
     /// Sends a command as a script does.
@@ -170,6 +175,88 @@ extension MobileHostAuthorizationTests.RemoteMacGroupTests {
         await tearDown(opened.host)
     }
 
+    /// How a key that is held down gets to New Workspace.
+    enum Held: CaseIterable, Sendable { case cmdN, configuredShortcut, menu, plus }
+
+    /// Nothing appears until the host answers, so a long press is likely. Each repeat would be a shell there.
+    @Test(arguments: Held.allCases)
+    func aHeldKeyMakesOne(_ held: Held) async throws {
+        let opened = try await shareThree()
+        let group = try await follow(opened)
+        let app = try app, folder = try useShortcutForNewWorkspace()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        bringToFront(window)
+        manager.selectWorkspace(try view(of: opened.members[1], on: opened.host))
+        func press(isARepeat: Bool) throws {
+            switch held {
+            case .cmdN:
+                #expect(app.debugHandleCustomShortcut(event: try key("n", 45, .command, isARepeat: isARepeat)))
+            case .configuredShortcut:
+                let event = try key("j", 38, [.command, .option, .control], isARepeat: isARepeat)
+                #expect(app.debugHandleCustomShortcut(event: event))
+            case .menu:
+                try makeCurrent(try key("n", 45, .command, isARepeat: isARepeat))
+                #expect(app.performNewWorkspaceAction(tabManager: manager, localOnly: true))
+            case .plus:
+                // With the keyboard focus on the button.
+                try makeCurrent(try key(" ", 49, [], isARepeat: isARepeat))
+                manager.addWorkspaceWithPlus(inGroup: group, placement: .end)
+            }
+        }
+        try press(isARepeat: false)
+        for _ in 0..<5 { try press(isARepeat: true) }
+        await waitForNew(1, opened)
+        // Also once it is there and selected.
+        await laptop.wait { manager.selectedTabId == views(of: added(to: opened)[0], on: opened.host).first?.id }
+        for _ in 0..<5 { try press(isARepeat: true) }
+        await finishPasses(opened.id)
+        #expect(count("workspace.create", opened) == 1)
+
+        try press(isARepeat: false)
+        await waitForNew(2, opened)
+        #expect(count("workspace.create", opened) == 2)
+        await tearDown(opened.host)
+    }
+
+    /// As before: an ordinary group gets one for each repeat.
+    @Test func aHeldKeyRepeatsInAnOrdinaryGroup() async throws {
+        let mine = try addWorkspace("mine")
+        let group = try #require(manager.createWorkspaceGroup(
+            name: "Mine", childWorkspaceIds: [mine.id], selectAnchor: false
+        ))
+        let app = try app, before = manager.tabs.count
+        bringToFront(window)
+        manager.selectWorkspace(mine)
+        for isARepeat in [false, true, true] {
+            #expect(app.debugHandleCustomShortcut(event: try key("n", 45, .command, isARepeat: isARepeat)))
+        }
+        #expect(manager.tabs.count == before + 3)
+        #expect(manager.tabs.filter { $0.groupId == group }.count == 4)
+        await tearDown()
+    }
+
+    /// Gives this window a cmux.json with a shortcut for the built-in New Workspace.
+    private func useShortcutForNewWorkspace() throws -> URL {
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("remote-mac-shortcut-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let file = folder.appendingPathComponent("cmux.json")
+        try #"{"actions": {"cmux.newWorkspace": {"shortcut": "cmd+opt+ctrl+j"}}}"#
+            .write(to: file, atomically: true, encoding: .utf8)
+        let store = CmuxConfigStore(globalConfigPath: file.path, localConfigPath: nil, startFileWatchers: false)
+        store.loadAll()
+        try #require(try app.mainWindowContext(for: manager)).cmuxConfigStore = store
+        return folder
+    }
+
+    /// Makes this the app's current event, as while AppKit handles it. A menu item gets no event of its own.
+    private func makeCurrent(_ event: NSEvent) throws {
+        NSApp.postEvent(event, atStart: true)
+        _ = NSApp.nextEvent(matching: .keyDown, until: .distantPast, inMode: .default, dequeue: true)
+        #expect(NSApp.currentEvent?.type == .keyDown)
+        #expect(NSApp.currentEvent?.isARepeat == event.isARepeat)
+    }
+
     /// The host's list can be faster than its answer.
     @Test func aPassThatOpensItFirstMakesNoSecondView() async throws {
         let opened = try await shareThree()
@@ -207,7 +294,9 @@ extension MobileHostAuthorizationTests.RemoteMacGroupTests {
     // MARK: When the host makes none
 
     enum Refusal: String, CaseIterable, Sendable {
-        case away, outdated = "method_not_allowed", gone = "not_found", another = "invalid_state", other = "internal_error"
+        case away, outdated = "method_not_allowed", gone = "not_found", another = "invalid_state", bad = "invalid_params"
+        /// These don't say whether the host had made it by then.
+        case unavailable, unknown = "internal_error"
 
         var message: String {
             switch self {
@@ -215,7 +304,8 @@ extension MobileHostAuthorizationTests.RemoteMacGroupTests {
             case .outdated: "No workspace was made, because the version of dmux on Studio is too old for this. Update dmux on Studio, then try again."
             case .gone: "No workspace was made, because this group is no longer open on Studio."
             case .another: "No workspace was made, because the group on Studio follows another Mac. Make the workspace on that Mac."
-            case .other: "Studio refused to make the workspace."
+            case .bad: "Studio refused to make the workspace."
+            case .unavailable, .unknown: "It isn't clear whether Studio made the workspace. If it did, the workspace opens in this group once Studio is connected. Check that before you try again."
             }
         }
     }
@@ -233,7 +323,9 @@ extension MobileHostAuthorizationTests.RemoteMacGroupTests {
         try makeNew(.cmdN, in: group)
         let selected = try #require(manager.selectedWorkspace)
         #expect(await waitForFailure(in: selected) == refusal.message)
-        #expect(selected.cloudPaneCreationFailureStore.failure?.displayTitle == "Failed to create workspace.")
+        #expect(selected.cloudPaneCreationFailureStore.failure?.displayTitle == (
+            [.unavailable, .unknown].contains(refusal) ? "New Workspace" : "Failed to create workspace."
+        ))
         // Nothing asks again by itself.
         #expect(!selected.cloudPaneCreationFailureStore.canRetry)
 
@@ -243,7 +335,7 @@ extension MobileHostAuthorizationTests.RemoteMacGroupTests {
             #expect(answer.message == refusal.message)
             #expect(answer.code == [
                 .away: "unavailable", .outdated: "unsupported", .gone: "not_found", .another: "invalid_state",
-                .other: "refused",
+                .bad: "refused", .unavailable: "unknown_result", .unknown: "unknown_result",
             ][refusal])
         }
         await finishPasses(opened.id)
@@ -263,7 +355,7 @@ extension MobileHostAuthorizationTests.RemoteMacGroupTests {
             return result
         }
         manager.addWorkspaceWithPlus(inGroup: group, placement: .end)
-        #expect(await waitForFailure(in: shared.workspace)?.hasPrefix("The answer from Studio got lost") == true)
+        #expect(await waitForFailure(in: shared.workspace)?.hasPrefix("It isn't clear whether Studio made the workspace") == true)
         #expect(shared.workspace.cloudPaneCreationFailureStore.failure?.displayTitle == "New Workspace")
         #expect(added(to: opened).count == 1)
 
@@ -482,11 +574,17 @@ extension MobileHostAuthorizationTests.RemoteMacGroupTests {
         let opened = try await shareThree()
         let group = try await follow(opened)
         let before = manager.tabs.map(\.id)
-        let answer = try await send(command, [
+        let params = [
             "group_id": group.uuidString,
             WorkspaceRemoteRelayCommandRewriter.remoteWorkspaceIDKey: shared.id.uuidString,
             WorkspaceRemoteRelayCommandRewriter.connectionIDKey: UUID().uuidString,
-        ])
+        ]
+        #expect(try await send(command, params).code?.hasPrefix("remote_relay") == true)
+        // Behind the first gate, the handler looks again. Both ways into it have the same check.
+        let request = ControlRequest(id: .string("1"), method: command.rawValue, params: params.mapValues { .string($0) })
+        let direct = try Answer(try await TerminalController.shared.hostWorkspaceResponse(request))
+        #expect(direct.code?.hasPrefix("remote_relay") == true)
+        let answer = try Answer(TerminalController.shared.runV2CommandLine(line(command, params)))
         #expect(answer.code?.hasPrefix("remote_relay") == true)
         #expect(manager.tabs.map(\.id) == before)
         #expect(count("workspace.create", opened) == 0)
