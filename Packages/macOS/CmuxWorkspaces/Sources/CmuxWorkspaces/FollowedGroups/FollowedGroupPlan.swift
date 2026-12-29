@@ -55,9 +55,8 @@ public struct FollowedGroupPlan: Equatable, Sendable {
     ///   - record: What the group last got from the host.
     ///   - list: What the host lists now.
     ///   - view: What is open here now.
-    ///   - hasSeenGroup: Whether an earlier list on this connection had the
-    ///     group or a workspace that the record knows. This list may be the
-    ///     first one.
+    ///   - hasSeenGroup: Whether ``HostGroupList/knows(_:)`` was true for an
+    ///     earlier list on this connection. This list may be the first one.
     public init(record: FollowedGroup, list: HostGroupList, view: FollowedGroupView, hasSeenGroup: Bool) {
         self.record = record
         opens = []
@@ -67,9 +66,8 @@ public struct FollowedGroupPlan: Equatable, Sendable {
         let members = Self.firstOfEach(view.members) { $0 }
         order = members
 
+        guard hasSeenGroup || list.knows(record) else { return }
         let listed = Set(list.workspaces.map(\.id))
-        let known = record.opened.union(record.dismissed).union(record.order)
-        guard hasSeenGroup || list.group != nil || !known.isDisjoint(with: listed) else { return }
 
         // Without the group, a workspace that names it changes nothing.
         let hostMembers = list.group == nil

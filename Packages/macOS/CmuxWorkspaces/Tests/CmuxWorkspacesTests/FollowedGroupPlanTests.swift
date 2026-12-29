@@ -457,6 +457,19 @@ struct FollowedGroupPlanTests {
         #expect(plan(list([], loose: ["b"], group: nil), hasSeenGroup: false).closes == ["a", "c"])
     }
 
+    /// Whoever reads the lists has to notice one that had the group, also when no plan is made from it.
+    @Test func aListKnowsARecordByItsGroupOrAnyOfItsWorkspaces() {
+        let away = record(header: "a", order: ["a"], opened: ["b"], dismissed: ["c"])
+        #expect(list([]).knows(away))
+        for id in ["a", "b", "c"] {
+            #expect(list([], loose: [id], group: nil).knows(away))
+        }
+        #expect(!list([], loose: ["y"], group: nil).knows(away))
+        // A workspace that names the group doesn't make up for the group itself.
+        #expect(!list(["y"], group: nil).knows(away))
+        #expect(!list([], group: nil).knows(away))
+    }
+
     /// `d` was closed here, or never had a terminal, so it never was open here.
     @Test func aWorkspaceThatOnlyTheRecordKnowsCountsAsSeen() {
         let list = list([], loose: ["d"], group: nil)

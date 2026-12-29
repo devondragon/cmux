@@ -59,4 +59,19 @@ public struct HostGroupList: Equatable, Sendable {
         self.group = group
         self.workspaces = workspaces
     }
+
+    /// Whether the list has the followed group, or a workspace that the group's
+    /// record knows.
+    ///
+    /// A host that came back without its session sends a list with neither, and
+    /// such a list must close nothing.
+    ///
+    /// - Parameter record: What the group last got from the host.
+    public func knows(_ record: FollowedGroup) -> Bool {
+        guard group == nil else { return true }
+        return workspaces.contains { workspace in
+            record.opened.contains(workspace.id) || record.dismissed.contains(workspace.id)
+                || record.order.contains(workspace.id)
+        }
+    }
 }
