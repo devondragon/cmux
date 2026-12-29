@@ -310,13 +310,16 @@ struct FollowedGroupPlanTests {
         #expect(back.order == ["a", "b", "c"])
     }
 
-    /// The panes of a view can close by themselves when the host closes the
-    /// workspace, before the plan is made. That isn't the user's doing.
-    @Test func aViewThatIsGoneTogetherWithItsWorkspaceWasNotClosedHere() {
-        let gone = plan(list(["a", "c"]), members: ["a", "c"])
+    /// A view doesn't close by itself. If the host closed the workspace too before the plan is made, and it
+    /// comes back there under the same ID, it stays closed here.
+    @Test(arguments: [true, false])
+    func aViewThatIsGoneWasClosedHereEvenIfTheHostClosedTheWorkspaceToo(isGroupListed: Bool) {
+        let without = isGroupListed ? list(["a", "c"]) : list([], loose: ["a", "c"], group: nil)
+        let gone = plan(without, members: ["a", "c"])
         #expect(!gone.removesAnything)
-        #expect(gone.record == record(order: ["a", "c"], opened: ["a", "c"]))
-        #expect(plan(gone.record, list(["a", "b", "c"]), members: ["a", "c"]).opens == ["b"])
+        #expect(gone.record.opened == ["a", "c"])
+        #expect(gone.record.dismissed == ["b"])
+        #expect(plan(gone.record, list(["a", "b", "c"]), members: ["a", "c"]).opens == [])
     }
 
     // MARK: Name, icon and header

@@ -54,6 +54,7 @@ extension MobileHostAuthorizationTests {
                 profile: RemoteMacProfile(name: name, instanceTag: MobileHostIdentity.instanceTag()),
                 handleLayout: { [hook, fault] in
                     if let answer = fault.answer($0) { return answer }
+                    if let list = await hook.lateList(for: $0) { return list }
                     await hook.run(for: $0)
                     return await MobileHostIrxRuntime.shared.deviceWorkspaceLayouts.handle($0)
                 }

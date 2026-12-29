@@ -1,3 +1,4 @@
+import CMUXMobileCore
 import Foundation
 
 #if canImport(cmux_DEV)
@@ -6,17 +7,37 @@ import Foundation
 @testable import cmux
 #endif
 
-/// What a test does while a laptop opens one of the host's workspaces.
+/// What a test does while a laptop opens one of the host's workspaces, or waits for its list.
 ///
 /// The laptop asks for a workspace's layout once before it opens the workspace. The layout coordinator
 /// can ask again later, so each action runs only the first time.
 @MainActor
 final class RemoteMacTestLayoutHook {
     private var actions: [String: @MainActor () async -> Void] = [:]
+    private var listChange: (@MainActor (MobileSyncFetchResponse) async -> MobileSyncFetchResponse)?
 
     /// Runs the action before the host answers for this workspace.
     func whileOpening(_ workspace: Workspace, _ action: @escaping @MainActor () async -> Void) {
         actions[workspace.id.uuidString] = action
+    }
+
+    /// Runs the action between the moment when the host makes its next list and the moment when it sends it.
+    /// What the host changes in the action reaches the laptop first.
+    ///
+    /// - Parameter change: Returns the list to send.
+    func beforeTheNextListArrives(_ change: @escaping @MainActor (MobileSyncFetchResponse) async -> MobileSyncFetchResponse) {
+        listChange = change
+    }
+
+    /// The host's answer to a request for its list, if a test waits for one.
+    func lateList(for request: MobileHostRPCRequest) async -> MobileHostRPCResult? {
+        guard request.method == "mobile.sync.fetch", let change = listChange else { return nil }
+        listChange = nil
+        let coder = MobileSyncFrameCoder()
+        guard case .ok(let object) = TerminalController.shared.v2MobileSyncFetch(params: request.params),
+              let object = object as? [String: Any],
+              let list = try? coder.decode(MobileSyncFetchResponse.self, fromJSONObject: object) else { return nil }
+        return (try? coder.jsonObject(from: await change(list))).map(MobileHostRPCResult.ok)
     }
 
     func run(for request: MobileHostRPCRequest) async {

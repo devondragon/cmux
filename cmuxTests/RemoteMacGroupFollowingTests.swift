@@ -357,6 +357,29 @@ extension MobileHostAuthorizationTests.RemoteMacGroupTests {
         await tearDown(opened.host)
     }
 
+    /// The host closes it too before a pass has noticed what the user did, and then reopens it. Here that
+    /// happens while the host is away. While it is connected, the host's list has the view too in this test,
+    /// because both Macs are in one app, so closing the view already causes a pass.
+    @Test func whatTheUserClosedStaysClosedWhenTheHostReopensIt() async throws {
+        let opened = try await shareThree()
+        let group = try await follow(opened)
+        let docs = opened.members[1].id
+        let view = try view(of: opened.members[1], on: opened.host)
+        try await change(opened, .away) {
+            close(view)
+            manager.closeWorkspace(opened.members[1])
+        }
+        try reopenLastClosed(docs)
+        await laptop.wait {
+            laptop.provider(opened.host)?.link.mirror.workspaces.orderedRecords
+                .first { $0.id == docs.uuidString }.map { $0.groupID == opened.group.uuidString && !$0.terminals.isEmpty } == true
+        }
+        await finishPasses(opened.id)
+        #expect(titles(in: group) == ["Website", "blog"])
+        #expect(try followed(group).dismissed == [docs.uuidString])
+        await tearDown(opened.host)
+    }
+
     /// A local workspace kept the group while the host's one was gone, and gives the header back.
     @Test func aGroupThatComesBackHasItsHeaderAgain() async throws {
         let opened = try await share([try addWorkspace("Website")])
@@ -546,14 +569,18 @@ extension MobileHostAuthorizationTests.RemoteMacGroupTests {
 
     // MARK: What the user added
 
+    /// When the host closes a workspace.
+    enum Closing: CaseIterable, Sendable { case connected, away, duringARestart }
+
     /// The host closes a workspace whose view here has a shell of this Mac, next to it or in the Dock.
-    @Test(arguments: [false, true])
-    func theUsersTabsStay(isInDock: Bool) async throws {
+    @Test(arguments: [false, true], Closing.allCases)
+    func theUsersTabsStay(isInDock: Bool, _ closing: Closing) async throws {
         let opened = try await shareThree()
-        let group = try await follow(opened)
-        let docs = try view(of: opened.members[1], on: opened.host)
+        var window = try LaptopWindow()
+        let group = try await follow(opened, in: window)
+        var docs = try view(of: opened.members[1], on: opened.host)
         let mirrored = try #require(docs.focusedPanelId)
-        let local: UUID
+        var local: UUID?
         if isInDock {
             let dock = docs.requiredDockSplitForTesting
             let pane = try #require(dock.bonsplitController.allPaneIds.first)
@@ -566,13 +593,53 @@ extension MobileHostAuthorizationTests.RemoteMacGroupTests {
             let pane = try #require(docs.paneId(forPanelId: mirrored))
             local = try #require(docs.attachDetachedSurface(moved, inPane: pane, focus: false))
         }
-        try await change(opened) { close(opened.members[1]) }
+        switch closing {
+        case .connected: try await change(opened) { close(opened.members[1]) }
+        case .away: try await change(opened, .away) { close(opened.members[1]) }
+        case .duringARestart:
+            window = try await restart([window]) { close(opened.members[1]) }[0]
+            docs = try #require(window.manager.tabs.first { $0.groupId == group && $0.customTitle == "docs" })
+            // The tabs came back under new IDs.
+            let waiting = Set(laptop.catalog.pendingRestoredProjections.projections.map(\.panelID))
+            local = isInDock ? docs.requiredDockSplitForTesting.panels.keys.first : docs.panels.keys.first { !waiting.contains($0) }
+            #expect(docs.panels.count == (isInDock ? 1 : 2))
+            await laptop.wait { laptop.entry(opened.id)?.phase == .connected }
+            await catchUp(opened)
+        }
+        let kept = try #require(local)
         #expect(Workspace.liveWorkspace(id: docs.id) === docs)
         #expect(docs.panels[mirrored] == nil)
-        #expect((isInDock ? docs.requiredDockSplitForTesting.panels[local] : docs.panels[local]) != nil)
-        #expect(titles(in: group).count == 3)
-        #expect(views(of: opened.members[1], on: opened.host).isEmpty)
-        #expect(try followed(group).opened.count == 2)
+        #expect((isInDock ? docs.requiredDockSplitForTesting.panels[kept] : docs.panels[kept]) != nil)
+        #expect(docs.panels.count == 1)
+        #expect(titles(in: group, of: window).count == 3)
+        #expect(!window.manager.hostViews(of: laptop.machine(opened.host), in: laptop.catalog).contains { $0.workspace === docs })
+        #expect(try followed(group, in: window.manager).opened.count == 2)
+        #expect(try followed(group, in: window.manager).dismissed.isEmpty)
+        window.close()
+        await tearDown(opened.host)
+    }
+
+    /// The terminal of a pane that waited for the host is there, but whoever asked for it isn't done. The pane
+    /// is then known in two places.
+    @Test func aPaneThatIsKnownTwiceDoesNotTakeAShellAlong() async throws {
+        let opened = try await shareThree()
+        let docs = opened.members[1], mixed = try addWorkspace("mixed")
+        let shell = try #require(mixed.focusedPanelId), machine = laptop.machine(opened.host)
+        let reserved = try #require(mixed.reserveCloudTerminalPane(
+            machine: machine, at: .workspace(id: mixed.id, placement: .split), focus: false
+        ))
+        laptop.catalog.record(SurfaceProjection(
+            resource: SurfaceResourceID(
+                machine: machine, kind: .terminal, key: try #require(docs.focusedPanelId).uuidString
+            ),
+            workspaceID: mixed.id, panelID: reserved.panelID, remoteWorkspaceID: docs.id.uuidString
+        ))
+        #expect(mixed.cloudPendingCreations[reserved.panelID] != nil)
+        #expect(mixed.panels.count == 2)
+
+        RemoteMacPaneCloser(catalog: laptop.catalog, machine: machine).close(docs.id.uuidString, in: mixed)
+        #expect(Workspace.liveWorkspace(id: mixed.id) === mixed)
+        #expect(Set(mixed.panels.keys) == [shell])
         await tearDown(opened.host)
     }
 
@@ -761,6 +828,47 @@ extension MobileHostAuthorizationTests.RemoteMacGroupTests {
         try await change(opened) { manager.renameWorkspaceGroup(groupId: opened.group, name: "Shop") }
         #expect(titles(in: group) == ["Website"])
         #expect(try view(of: opened.members[2], on: opened.host).groupId == nil)
+        await tearDown(opened.host)
+    }
+
+    /// The host closes another workspace after it made its list and before the list arrives.
+    @Test func aChangeThatOvertakesTheListIsAskedForAgain() async throws {
+        let opened = try await shareThree()
+        let group = try await follow(opened)
+        let blog = opened.members[2].id.uuidString
+        hook.beforeTheNextListArrives { list in
+            close(opened.members[2])
+            await laptop.wait {
+                laptop.provider(opened.host)?.link.mirror.workspaces.orderedRecords.contains { $0.id == blog } == false
+            }
+            return list
+        }
+        try await change(opened) { close(opened.members[1]) }
+        #expect(titles(in: group) == ["Website"])
+        #expect(try followed(group).opened == [opened.members[0].id.uuidString])
+        await tearDown(opened.host)
+    }
+
+    /// The list goes further than the host's changes did, and never fits what comes after it.
+    @Test func aListThatNeverFitsIsNotAskedForForever() async throws {
+        let opened = try await shareThree()
+        let group = try await follow(opened)
+        hook.beforeTheNextListArrives { list in
+            guard let workspaces = list.workspaces else { return list }
+            return MobileSyncFetchResponse(
+                epoch: list.epoch,
+                workspaces: MobileSyncCollectionPayload(
+                    mode: workspaces.mode, rev: workspaces.rev + 1_000_000, fromRev: workspaces.fromRev,
+                    records: workspaces.records, removedIDs: workspaces.removedIDs
+                ),
+                groups: nil
+            )
+        }
+        let fetches = opened.host.requests.successes(of: "mobile.sync.fetch")
+        try await change(opened) { close(opened.members[1]) }
+        #expect((1...3).contains(opened.host.requests.successes(of: "mobile.sync.fetch") - fetches))
+        #expect(titles(in: group) == ["Website", "docs", "blog"])
+        #expect(try followed(group).opened.count == 3)
         await tearDown(opened.host)
     }
 
