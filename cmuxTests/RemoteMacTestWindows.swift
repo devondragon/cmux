@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 
 #if canImport(cmux_DEV)
 @testable import cmux_DEV
@@ -12,6 +12,8 @@ final class RemoteMacTestWindows: RemoteMacWindows {
     /// Whether only windows that were made here count.
     var isEmpty = false
     private(set) var made: [TabManager] = []
+    /// The last window that was made.
+    private(set) weak var window: NSWindow?
     private(set) var closed: [TabManager] = []
     private let app = RemoteMacAppWindows()
 
@@ -19,10 +21,18 @@ final class RemoteMacTestWindows: RemoteMacWindows {
         isEmpty ? made.last { manager in !closed.contains { $0 === manager } } : app.preferred
     }
 
-    func make() -> TabManager? {
-        guard let manager = app.make() else { return nil }
-        made.append(manager)
-        return manager
+    func make() -> (manager: TabManager, window: NSWindow?)? {
+        guard let new = app.make() else { return nil }
+        made.append(new.manager)
+        window = new.window
+        return new
+    }
+
+    /// Tells the app what macOS tells it when the user clicks into the last window that was made. The windows
+    /// of the test app never become key by themselves.
+    func use() {
+        NotificationCenter.default.post(name: NSWindow.didBecomeKeyNotification, object: window)
+        NotificationCenter.default.post(name: NSWindow.didResignKeyNotification, object: window)
     }
 
     func close(_ manager: TabManager) {

@@ -4,6 +4,8 @@ import SwiftUI
 /// Fork: owns the window that connects to paired hosts while it is open.
 @MainActor
 final class RemoteMacConnectWindowController: ReleasingWindowController {
+    static let identifier = NSUserInterfaceItemIdentifier("cmux.connectRemoteMac")
+
     private let hosts: any RemoteMacHostList
     private(set) var model: RemoteMacConnectModel?
     /// The model of a closed window that is still opening a workspace or a group, or that has yet to say what
@@ -35,7 +37,7 @@ final class RemoteMacConnectWindowController: ReleasingWindowController {
             backing: .buffered,
             defer: false
         )
-        window.identifier = NSUserInterfaceItemIdentifier("cmux.connectRemoteMac")
+        window.identifier = Self.identifier
         window.title = String(localized: "remoteMac.connect.title", defaultValue: "Connect to Remote dmux Host")
         window.isRestorable = false
         window.tabbingMode = .disallowed

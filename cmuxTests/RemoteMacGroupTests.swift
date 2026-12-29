@@ -545,6 +545,109 @@ extension MobileHostAuthorizationTests {
             await tearDown(shared.host)
         }
 
+        /// What the user does in the new window, and whether the opening ends well.
+        struct Use: Sendable {
+            enum Sign: CaseIterable, Sendable { case wasKey, secondPanel, runningCommand }
+
+            let sign: Sign
+            let endsWell: Bool
+
+            static let all = Sign.allCases.flatMap { sign in [true, false].map { Use(sign: sign, endsWell: $0) } }
+        }
+
+        /// The user can start something in the new window's shell while the host takes its time, and leave again.
+        @Test(arguments: Way.allCases, Use.all)
+        func aNewWindowThatWasUsedKeepsItsShell(_ way: Way, _ use: Use) async throws {
+            let shared = try await shareThree()
+            if !use.endsWell { try breakTerminals(of: shared.members, on: shared.host) }
+            laptop.windows.isEmpty = true
+            var shell: UUID?
+            let member = shared.members[way == .open ? 1 : 0]
+            hook.whileOpening(member) {
+                guard let workspace = laptop.windows.made.last?.tabs.first, let panel = workspace.focusedPanelId,
+                      let pane = workspace.bonsplitController.allPaneIds.first else {
+                    Issue.record("There is no new window")
+                    return
+                }
+                shell = workspace.id
+                switch use.sign {
+                case .wasKey: laptop.windows.use()
+                case .secondPanel: #expect(workspace.newTerminalSurface(inPane: pane, focus: false) != nil)
+                case .runningCommand: workspace.updatePanelShellActivityState(panelId: panel, state: .commandRunning)
+                }
+            }
+            let model = RemoteMacConnectModel(hosts: laptop.hosts)
+            switch way {
+            case .open: await model.open(workspaceID: member.id.uuidString, on: shared.id)
+            case .openGroup: await model.openGroup(shared.group.uuidString, on: shared.id)
+            }
+            #expect(model.notices.count == (use.endsWell ? 0 : 1))
+            #expect(laptop.windows.closed.isEmpty)
+            let new = try #require(laptop.windows.made.last)
+            #expect(shell != nil && new.tabs.contains { $0.id == shell })
+            #expect(new.tabs.count == (!use.endsWell ? 1 : way == .open ? 2 : 4))
+            #expect((new.selectedTabId == shell) == !use.endsWell)
+            RemoteMacAppWindows().close(new)
+            await tearDown(shared.host)
+        }
+
+        /// The user knows why nothing opened.
+        @Test(arguments: Way.allCases)
+        func closingTheNewWindowIsNoFailure(_ way: Way) async throws {
+            let shared = try await shareThree()
+            laptop.windows.isEmpty = true
+            let member = shared.members[way == .open ? 1 : 0], before = manager.tabs.map(\.id)
+            hook.whileOpening(member) {
+                if let new = laptop.windows.made.last { laptop.windows.close(new) }
+            }
+            let model = RemoteMacConnectModel(hosts: laptop.hosts)
+            switch way {
+            case .open: await model.open(workspaceID: member.id.uuidString, on: shared.id)
+            case .openGroup: await model.openGroup(shared.group.uuidString, on: shared.id)
+            }
+            #expect(model.notices.isEmpty)
+            #expect(laptop.windows.made.count == 1)
+            #expect(laptop.windows.closed.count == 1)
+            #expect(manager.tabs.map(\.id) == before)
+            #expect(laptop.panes(of: shared.host).isEmpty)
+            await tearDown(shared.host)
+        }
+
+        /// AppKit doesn't publish it.
+        private func waitForSheet(of window: NSWindow, isOpen: Bool) async {
+            let deadline = ContinuousClock.now + .seconds(10)
+            while (window.attachedSheet != nil) != isOpen, ContinuousClock.now < deadline {
+                await withCheckedContinuation { continuation in DispatchQueue.main.async { continuation.resume() } }
+            }
+            #expect((window.attachedSheet != nil) == isOpen)
+        }
+
+        /// A pairing code must not end up in a terminal.
+        @Test func openLeavesTheKeyboardToAForm() async throws {
+            let shared = try await shareThree()
+            let controller = RemoteMacConnectWindowController(hosts: laptop.hosts)
+            bringToFront(window)
+            await controller.show().value
+            let connect = try #require(controller.window)
+            var front: NSWindow? { NSApp.orderedWindows.first { $0 === connect || $0 === window } }
+            controller.model?.startPairing()
+            await waitForSheet(of: connect, isOpen: true)
+            #expect(front === connect)
+
+            // Once as a new one, and once when it is open already.
+            for member in [shared.members[1], shared.members[2], shared.members[1]] {
+                try await laptop.hosts.open(workspaceID: member.id.uuidString, on: shared.id, focus: true)
+                #expect(manager.selectedTabId == (try view(of: member, on: shared.host).id))
+                #expect(front === connect)
+            }
+            controller.model?.endPairing()
+            await waitForSheet(of: connect, isOpen: false)
+            try await laptop.hosts.open(workspaceID: shared.members[2].id.uuidString, on: shared.id, focus: true)
+            #expect(front === window)
+            connect.close()
+            await tearDown(shared.host)
+        }
+
         @Test func whatIsOpenAlreadyIsUsedAsItIs() async throws {
             let shared = try await share(["Website", "docs", "blog", "shop"].map { try addWorkspace($0) })
             for member in [shared.members[1], shared.members[3]] {
@@ -832,6 +935,13 @@ extension MobileHostAuthorizationTests {
             let before = manager.tabs.map(\.id)
             await #expect(throws: SurfaceCatalogError.self) { try await open(shared.members[1], of: shared, focus: true) }
             #expect(manager.tabs.map(\.id) == before)
+            #expect(manager.selectedTabId == self.shared.id)
+
+            // The user goes somewhere else meanwhile.
+            hook.whileOpening(shared.members[1]) { manager.selectWorkspace(shared.members[2]) }
+            await #expect(throws: SurfaceCatalogError.self) { try await open(shared.members[1], of: shared, focus: true) }
+            #expect(manager.tabs.map(\.id) == before)
+            #expect(manager.selectedTabId == shared.members[2].id)
             await tearDown(shared.host)
         }
 

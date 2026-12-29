@@ -11,7 +11,7 @@ struct RemoteMacNewWindow {
 
     /// Makes the window. Nil when the app can't.
     init?(in windows: any RemoteMacWindows) {
-        guard let manager = windows.make() else { return nil }
+        guard let manager = windows.make()?.manager else { return nil }
         self.manager = manager
         self.windows = windows
         firstWorkspace = manager.tabs.first?.id

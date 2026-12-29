@@ -6,13 +6,13 @@ struct RemoteMacAppWindows: RemoteMacWindows {
         AppDelegate.shared?.preferredMainWindowContextForWorkspaceCreation(debugSource: "remoteMac.open")?.tabManager
     }
 
-    func make() -> TabManager? {
+    func make() -> (manager: TabManager, window: NSWindow?)? {
         guard let app = AppDelegate.shared else { return nil }
         let front = NSApp.keyWindow
-        let manager = app.tabManagerFor(windowId: app.createMainWindow(shouldActivate: false))
+        let id = app.createMainWindow(shouldActivate: false)
         // A new window comes up in front, and would cover the Connect window with its progress and notices.
         (front?.sheetParent ?? front)?.orderFront(nil)
-        return manager
+        return app.tabManagerFor(windowId: id).map { ($0, app.mainWindow(for: id)) }
     }
 
     func close(_ manager: TabManager) {
