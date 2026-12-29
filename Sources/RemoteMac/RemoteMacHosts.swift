@@ -25,6 +25,8 @@ final class RemoteMacHosts: PairedMacPaneOwner, RemoteMacHostList {
         let workspaces: [SurfaceRemoteWorkspace]
         /// How many terminals each workspace has, by its ID.
         var terminalCounts: [String: Int] = [:]
+        /// The group of each workspace that is in one, by the workspace's ID.
+        var groups: [String: RemoteMacWorkspaceGroup] = [:]
         /// Whether its pairing is being removed. Nothing else can be done with it then.
         var isRemoving = false
 
@@ -594,6 +596,9 @@ final class RemoteMacHosts: PairedMacPaneOwner, RemoteMacHostList {
             failure: provider.link.phase == .idle ? nil : provider.link.lastFailure?.message,
             workspaces: provider.info.remoteWorkspaces ?? [],
             terminalCounts: provider.terminalWorkspaceIDs.values.reduce(into: [:]) { $0[$1, default: 0] += 1 },
+            groups: RemoteMacWorkspaceGroup.byWorkspace(
+                provider.link.mirror.workspaces.orderedRecords, groups: provider.link.mirror.groups.orderedRecords
+            ),
             isRemoving: removals.contains(host.id)
         )
     }

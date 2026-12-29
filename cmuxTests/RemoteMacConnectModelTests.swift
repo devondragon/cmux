@@ -70,7 +70,8 @@ extension MobileHostAuthorizationTests {
         }
 
         private func entry(
-            _ name: String, _ phase: DeviceLink.Phase = .idle, failure: String? = nil, workspaces: [String] = []
+            _ name: String, _ phase: DeviceLink.Phase = .idle, failure: String? = nil, workspaces: [String] = [],
+            groups: [String: RemoteMacWorkspaceGroup] = [:]
         ) -> RemoteMacHosts.Entry {
             RemoteMacHosts.Entry(
                 host: PairedHost(
@@ -80,7 +81,8 @@ extension MobileHostAuthorizationTests {
                 phase: phase, failure: failure,
                 workspaces: workspaces.enumerated().map {
                     SurfaceRemoteWorkspace(id: $1, name: $1, index: $0, focused: false)
-                }
+                },
+                groups: groups
             )
         }
 
@@ -481,12 +483,7 @@ extension MobileHostAuthorizationTests {
             override var isKeyWindow: Bool { true }
         }
 
-        @Test func returnAndADoubleClickConnectAndAClickSelects() async throws {
-            let connected = entry("Studio", .connected, workspaces: ["api server", "notes"])
-            let idle = entry("Mini"), last = entry("Air")
-            let list = RemoteMacTestHostList([connected, idle, last])
-            let model = RemoteMacConnectModel(hosts: list)
-            await model.reload()
+        private func showKeyWindow(_ model: RemoteMacConnectModel) -> (window: NSWindow, content: NSView) {
             let window = KeyWindow(
                 contentRect: NSRect(x: 0, y: 0, width: 760, height: 340), styleMask: [.titled], backing: .buffered,
                 defer: false
@@ -495,6 +492,16 @@ extension MobileHostAuthorizationTests {
             let content = NSHostingView(rootView: RemoteMacConnectRootView(model: model, onClose: {}))
             window.contentView = content
             window.orderFront(nil)
+            return (window, content)
+        }
+
+        @Test func returnAndADoubleClickConnectAndAClickSelects() async throws {
+            let connected = entry("Studio", .connected, workspaces: ["api server", "notes"])
+            let idle = entry("Mini"), last = entry("Air")
+            let list = RemoteMacTestHostList([connected, idle, last])
+            let model = RemoteMacConnectModel(hosts: list)
+            await model.reload()
+            let (window, content) = showKeyWindow(model)
             // Studio, its two workspaces, Mini and Air.
             #expect(await eventually { table(in: content)?.numberOfRows == 5 })
             let table = try #require(table(in: content))
@@ -516,6 +523,32 @@ extension MobileHostAuthorizationTests {
             try click(row: 4, of: table, count: 2)
             #expect(await eventually { list.calls == [.connect(idle.id), .connect(last.id)] })
             #expect(model.selection == last.id)
+            window.close()
+            await tearDown()
+        }
+
+        /// Two hosts can have a group with the same ID, for example after one was set up from a copy of the other.
+        @Test func aGroupHasAHeadingThatCannotBeSelected() async throws {
+            let website = RemoteMacWorkspaceGroup(id: "group", name: "Website")
+            let hosts = ["Studio", "Mini"].map {
+                entry($0, .connected, workspaces: ["notes", "docs", "shop"], groups: ["docs": website, "shop": website])
+            }
+            let model = RemoteMacConnectModel(hosts: RemoteMacTestHostList(hosts))
+            await model.reload()
+            let (window, content) = showKeyWindow(model)
+            // Each host, its three workspaces and the heading.
+            #expect(await eventually { table(in: content)?.numberOfRows == 10 })
+            let table = try #require(table(in: content))
+            window.makeFirstResponder(table)
+            for row in [2, 7] {
+                try click(row: row, of: table)
+                #expect(table.selectedRow == 0)
+                #expect(model.selection == hosts[0].id)
+            }
+            // A click on a host shows that clicks arrive.
+            try click(row: 5, of: table)
+            #expect(await eventually { model.selection == hosts[1].id })
+            #expect(table.numberOfRows == 10)
             window.close()
             await tearDown()
         }

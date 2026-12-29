@@ -1,6 +1,7 @@
 import AppKit
 import CMUXMobileCore
 import CmuxCloud
+import CmuxMobileRPC
 import CmuxMobileTransport
 import CmuxRemoteMac
 import CmuxSettings
@@ -151,6 +152,53 @@ extension MobileHostAuthorizationTests {
                 "workspace.create", "workspace.close", "workspace.action", "device.workspace.layout",
                 "device.workspace.terminal.create", "notification.feed.list", "notification.feed.mark_read",
             ]))
+            await tearDown(host)
+        }
+
+        @Test func groupsFollowTheHost() async throws {
+            let host = makeHost()
+            await start(host)
+            let id = try await laptop.addPairing(with: host)
+            await laptop.connect(id)
+            let workspace = shared.id.uuidString
+            await laptop.wait { laptop.entry(id)?.workspaces.contains { $0.id == workspace } == true }
+            #expect(laptop.entry(id)?.groups.isEmpty == true)
+
+            // The host sends its workspaces first, so the group is unknown for a moment.
+            let manager = try #require(shared.workspace.owningTabManager)
+            let group = try #require(manager.createWorkspaceGroup(name: "Website", childWorkspaceIds: [shared.id]))
+            await laptop.wait { laptop.entry(id)?.groups[workspace]?.name == "Website" }
+            #expect(laptop.entry(id)?.groups[workspace]?.id == group.uuidString)
+
+            // A new name changes only the group.
+            let workspaces = laptop.entry(id)?.workspaces
+            manager.renameWorkspaceGroup(groupId: group, name: "Shop")
+            await laptop.wait { laptop.entry(id)?.groups[workspace]?.name == "Shop" }
+            #expect(laptop.entry(id)?.workspaces == workspaces)
+
+            // Taking the group away and bringing it back, as when it comes later than its workspaces.
+            let link = try #require(laptop.provider(host)).link
+            func send(_ records: [GroupSyncRecord], removing ids: [String] = []) throws {
+                let cursor = try #require(link.mirror.groups.cursor)
+                link.handle(MobileEventEnvelope(
+                    topic: "mobile.sync.delta",
+                    payloadJSON: try JSONEncoder().encode(MobileSyncDeltaEvent(
+                        epoch: cursor.epoch, collection: .groups, fromRev: cursor.rev, toRev: cursor.rev + 1,
+                        records: records, removedIDs: ids
+                    )),
+                    streamID: nil
+                ))
+            }
+            let record = try #require(link.mirror.groups.orderedRecords.first { $0.id == group.uuidString })
+            try send([], removing: [record.id])
+            #expect(laptop.entry(id)?.groups.isEmpty == true)
+            #expect(laptop.entry(id)?.workspaces.contains { $0.id == workspace } == true)
+            try send([record])
+            #expect(laptop.entry(id)?.groups[workspace]?.name == "Shop")
+
+            manager.ungroupWorkspaceGroup(groupId: group)
+            await laptop.wait { laptop.entry(id)?.groups.isEmpty == true }
+            #expect(laptop.entry(id)?.workspaces.contains { $0.id == workspace } == true)
             await tearDown(host)
         }
 

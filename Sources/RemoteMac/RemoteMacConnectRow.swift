@@ -26,13 +26,23 @@ struct RemoteMacConnectRow: Identifiable, Equatable {
         let terminals: String
     }
 
+    /// Workspaces that are listed together.
+    struct Section: Equatable {
+        /// The group whose name is above them, or nil for workspaces without a heading.
+        let group: RemoteMacWorkspaceGroup?
+        var workspaces: [WorkspaceLine]
+    }
+
     let id: RemoteMacID
     let name: String
     let address: String
     let state: State
     /// Why there is no connection, or nil.
     let problem: String?
-    let workspaces: [WorkspaceLine]
+    /// The workspaces in the order in which they are listed. Empty unless the host is connected.
+    let sections: [Section]
     /// What the user can do with this host now.
     let actions: Set<Action>
+
+    var workspaces: [WorkspaceLine] { sections.flatMap(\.workspaces) }
 }

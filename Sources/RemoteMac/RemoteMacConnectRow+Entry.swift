@@ -30,13 +30,18 @@ extension RemoteMacConnectRow {
             // It stays during the next attempt, so that it can be read and the row keeps its height.
             problem: [.connecting, .retrying, .failed].contains(state) ? entry.failure : nil,
             // The last known list stays after a connection ends, but nothing in it can be opened then.
-            workspaces: state != .connected ? [] : entry.workspaces.map { workspace in
-                WorkspaceLine(
-                    id: workspace.id, name: workspace.name,
-                    terminals: CloudTreeRowContentView.count(entry.terminalCounts[workspace.id] ?? 0)
-                )
-            },
+            sections: state == .connected ? Self.sections(of: entry) : [],
             actions: actions
         )
+    }
+
+    private static func sections(of entry: RemoteMacHosts.Entry) -> [Section] {
+        guard !entry.workspaces.isEmpty else { return [] }
+        return [Section(group: nil, workspaces: entry.workspaces.map { workspace in
+            WorkspaceLine(
+                id: workspace.id, name: workspace.name,
+                terminals: CloudTreeRowContentView.count(entry.terminalCounts[workspace.id] ?? 0)
+            )
+        })]
     }
 }
