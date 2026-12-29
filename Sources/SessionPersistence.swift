@@ -1937,6 +1937,8 @@ struct SessionWorkspaceGroupSnapshot: Codable, Sendable, Equatable {
     var keepsSortedByName: Bool? = nil
     /// Fork: `true` when the open group ignores its saved copy, otherwise absent. A saved copy never has it.
     var ignoresSavedCopy: Bool? = nil
+    /// Fork: the group on another Mac that this group follows, absent for an ordinary group.
+    var follows: FollowedGroup? = nil
 }
 
 extension SessionWorkspaceSnapshot {

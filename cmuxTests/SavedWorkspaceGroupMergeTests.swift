@@ -205,6 +205,10 @@ import Testing
         .detail("pin", \SessionWorkspaceGroupSnapshot.isPinned, true),
         .detail("collapsed", \SessionWorkspaceGroupSnapshot.isCollapsed, true),
         .detail("sort setting", \SessionWorkspaceGroupSnapshot.keepsSortedByName, true),
+        .detail(
+            "followed group", \SessionWorkspaceGroupSnapshot.follows,
+            FollowedGroup(hostID: "host", groupID: "remote", name: "Website", dismissed: ["w1"])
+        ),
         DetailChange(
             testDescription: "workspace order",
             apply: { $0.workspaces.reverse() },
