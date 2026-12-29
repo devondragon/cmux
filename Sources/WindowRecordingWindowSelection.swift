@@ -1,5 +1,5 @@
 import AppKit
-import CmuxFoundation
+import CmuxFoundation // Fork
 import CoreGraphics
 
 /// Picks the cmux window a recording films, and validates its identifier.

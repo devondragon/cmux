@@ -42,35 +42,6 @@ final class RemoteMacHosts: PairedMacPaneOwner, RemoteMacHostList {
         case alreadyRunning
     }
 
-    /// What can be wrong besides the connection itself.
-    enum Failure: Error, Equatable, LocalizedError {
-        case invalidAddress
-        /// The host closed the workspace in the meantime.
-        case workspaceNotFound
-        /// This Mac is still telling a host that it was removed.
-        case removalInProgress
-
-        var errorDescription: String? {
-            switch self {
-            case .invalidAddress:
-                String(
-                    localized: "remoteMac.error.invalidAddress",
-                    defaultValue: "Enter a host name or an IP address, such as studio.local."
-                )
-            case .workspaceNotFound:
-                String(
-                    localized: "remoteMac.error.workspaceNotFound",
-                    defaultValue: "This workspace is no longer open on the other Mac."
-                )
-            case .removalInProgress:
-                String(
-                    localized: "remoteMac.error.removalInProgress",
-                    defaultValue: "A pairing is still being removed. Wait a few seconds, then pair again with a new code."
-                )
-            }
-        }
-    }
-
     private struct Link {
         let provider: DeviceSurfaceProvider
         let runtime: DeviceLinkRuntime

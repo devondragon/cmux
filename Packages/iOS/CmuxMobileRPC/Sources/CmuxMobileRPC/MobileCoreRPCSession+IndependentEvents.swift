@@ -130,7 +130,7 @@ extension MobileCoreRPCSession {
         }
         let laneScope = pendingLaneScope
         pendingLaneScope = nil
-        guard let envelope = Self.envelope(from: frame) else { return }
+        guard let envelope = Self.envelope(from: frame) else { return } // Fork
         if let laneScope,
            (envelope["kind"] as? String) == "event",
            !MobileEventLaneScope().eventBelongs(payload: envelope["payload"], toScope: laneScope) {
@@ -143,7 +143,7 @@ extension MobileCoreRPCSession {
     }
 
     func dispatch(frame: Data) {
-        guard let envelope = Self.envelope(from: frame) else { return }
+        guard let envelope = Self.envelope(from: frame) else { return } // Fork
         dispatch(envelope: envelope)
     }
 

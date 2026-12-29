@@ -415,7 +415,7 @@ final class DeviceTerminalMirrorSession {
             } else if let encoded = response["data_b64"] as? String, let data = Data(base64Encoded: encoded) {
                 bytes.append(data)
             }
-            return Replay(bytes: bytes, grid: DeviceTerminalGrid(columns: columns, rows: rows), sequence: sequence)
+            return Replay(bytes: bytes, grid: DeviceTerminalGrid(columns: columns, rows: rows), sequence: sequence) // Fork
         }
     }
 
@@ -487,6 +487,7 @@ final class DeviceTerminalMirrorSession {
     }
 
     /// Pins only the mirror to the source grid; local resizing clips or letterboxes it.
+    /// Fork: takes a `DeviceTerminalGrid`, which can't hold an impossible size.
     private func pin(_ grid: DeviceTerminalGrid) {
         guard grid != assignedGrid else { return }
         assignedGrid = grid

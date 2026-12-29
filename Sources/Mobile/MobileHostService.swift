@@ -1629,7 +1629,7 @@ actor MobileHostConnection {
         let transport = CmxNetworkByteTransport(acceptedConnection: connection)
         self.id = id
         self.transport = transport
-        self.authorization = .stackBearer
+        self.authorization = .stackBearer // Fork
         self.writer = MobileHostSerializedTransportWriter(transport: transport)
         self.independentEventWriter = independentEventWriter
         self.firstFrameTimeoutNanoseconds = firstFrameTimeoutNanoseconds
@@ -1646,7 +1646,7 @@ actor MobileHostConnection {
     init(
         id: UUID,
         transport: any CmxByteTransport,
-        authorization: MobileHostConnectionAuthorizationContext = .stackBearer,
+        authorization: MobileHostConnectionAuthorizationContext = .stackBearer, // Fork
         eventQueue: MobileHostConnectionEventQueue = MobileHostConnectionEventQueue(),
         firstFrameTimeoutNanoseconds: UInt64 = MobileHostConnection.defaultFirstFrameTimeoutNanoseconds,
         independentEventWriter: (any MobileHostIndependentEventWriting)? = nil,
@@ -1660,7 +1660,7 @@ actor MobileHostConnection {
     ) {
         self.id = id
         self.transport = transport
-        self.authorization = authorization
+        self.authorization = authorization // Fork
         self.writer = MobileHostSerializedTransportWriter(transport: transport)
         self.independentEventWriter = independentEventWriter
         self.firstFrameTimeoutNanoseconds = firstFrameTimeoutNanoseconds

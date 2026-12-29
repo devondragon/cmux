@@ -11,7 +11,8 @@ import Observation
 @MainActor
 @Observable
 final class RemoteMacAddressBook {
-    /// How long to wait before each further attempt to find the name.
+    /// How long to wait before each further attempt to find the name. The name server doesn't announce
+    /// that it knows a new name, so there is nothing else to wait for.
     private static let retryDelays: [Duration] = [.seconds(2), .seconds(10)]
 
     /// Empty until the first read.
