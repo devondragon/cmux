@@ -19,7 +19,7 @@ import Testing
     ) -> [String] {
         let records = workspaces.enumerated().map { index, workspace in
             WorkspaceSyncRecord(
-                id: "workspace-\(index)", windowID: nil, title: workspace.name, currentDirectory: nil,
+                id: "workspace-\(index)\u{200B}", windowID: nil, title: workspace.name, currentDirectory: nil,
                 isSelected: false, isPinned: false, groupID: workspace.group, preview: nil, previewAt: nil,
                 lastActivityAt: 0, hasUnread: false, sortIndex: index, terminals: []
             )
@@ -32,7 +32,8 @@ import Testing
             phase: phase, failure: nil, workspaces: records.map(DeviceWorkspaceProjection.remoteWorkspace),
             groups: RemoteMacWorkspaceGroup.byWorkspace(records, groups: groups)
         ))
-        #expect(row.workspaces.count == (phase == .connected ? workspaces.count : 0))
+        // Every workspace can be opened, so its ID has to be the one that the host sent.
+        #expect(Set(row.workspaces.map(\.id)) == Set(phase == .connected ? records.map(\.id) : []))
         return row.sections.flatMap { section in
             (section.group.map { ["[\($0.name)]"] } ?? []) + section.workspaces.map {
                 (section.group == nil ? "" : "- ") + $0.name
@@ -97,16 +98,34 @@ import Testing
         )
     }
 
-    /// The last one has only characters that can't be seen.
-    @Test(arguments: ["", " \n", "\u{200B}\u{202E}"])
+    @Test(arguments: ["", " \n", "\u{200B}\u{202E}", "\u{3164}"])
     func aNameWithNothingToSeeIsNoHeading(_ name: String) {
         #expect(
             lines([("one", "a"), ("two", nil), ("three", "a")], [group("a", name)]) == ["one", "two", "three"]
         )
     }
 
-    @Test func aNameStartsWithItsText() {
-        #expect(lines([("one", "a")], [group("a", "\n Website ")]) == ["[Website]", "- one"])
+    @Test func namesAreCleanedToBeShown() {
+        let name = "\n a\u{202E}b\nc\u{7} "
+        #expect(lines([(name, "a"), (name, nil)], [group("a", name)]) == ["[abc]", "- abc", "abc"])
+        let long = String(repeating: "x", count: 300), cut = String(repeating: "x", count: 256)
+        #expect(lines([(long, "a")], [group("a", long)]) == ["[\(cut)]", "- \(cut)"])
+    }
+
+    @Test(arguments: ["", " \n", "\u{200B}\u{202E}", "\u{3164}"])
+    func aWorkspaceWithNothingToSeeStaysListed(_ name: String) {
+        #expect(
+            lines([(name, nil), (name, "a")], [group("a", "Website")])
+                == ["Untitled Workspace", "[Website]", "- Untitled Workspace"]
+        )
+    }
+
+    /// Only the names are cleaned.
+    @Test func groupIDsAreComparedAsSent() {
+        #expect(
+            lines([("one", "a"), ("two", "a\u{200B}")], [group("a", "Website"), group("a\u{200B}", "Shop")])
+                == ["[Website]", "- one", "[Shop]", "- two"]
+        )
     }
 
     @Test func aGroupSentTwiceHasOneHeading() {
