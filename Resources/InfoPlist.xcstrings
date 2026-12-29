@@ -657,109 +657,109 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "A program running within cmux would like to discover devices on your local network."
+            "value": "This app connects to your other Macs on your local network. Programs running in it may also look for devices there."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "cmux 内で実行中のプログラムがローカルネットワーク上のデバイスの検出を求めています。"
+            "value": "このアプリは、ローカルネットワーク上にあるほかの Mac に接続します。アプリ内で実行中のプログラムも、ローカルネットワーク上のデバイスを検索することがあります。"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ein in cmux ausgeführtes Programm möchte Geräte in Ihrem lokalen Netzwerk finden."
+            "value": "Diese App verbindet sich mit Ihren anderen Macs in Ihrem lokalen Netzwerk. Auch darin ausgeführte Programme suchen dort möglicherweise nach Geräten."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Un programme s’exécutant dans cmux souhaite découvrir des appareils sur votre réseau local."
+            "value": "Cette app se connecte à vos autres Mac sur votre réseau local. Les programmes qui s’y exécutent peuvent aussi y rechercher des appareils."
           }
         },
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "يرغب برنامج يعمل داخل cmux في اكتشاف الأجهزة على شبكتك المحلية."
+            "value": "يتصل هذا التطبيق بأجهزة Mac الأخرى الخاصة بك على شبكتك المحلية. وقد تبحث البرامج التي تعمل داخله أيضًا عن أجهزة على هذه الشبكة."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Un programa que se ejecuta dentro de cmux desea buscar dispositivos en tu red local."
+            "value": "Esta app se conecta a tus otros Mac en tu red local. Los programas que se ejecutan en ella también pueden buscar dispositivos en esa red."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "在 cmux 中執行的程式想要尋找您區域網路上的裝置。"
+            "value": "此 App 會連線到您區域網路上的其他 Mac。在其中執行的程式也可能會尋找該網路上的裝置。"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "在 cmux 中运行的程序想要发现您本地网络上的设备。"
+            "value": "此 App 会连接到您本地网络上的其他 Mac。在其中运行的程序也可能会查找该网络上的设备。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "cmux 내에서 실행 중인 프로그램이 로컬 네트워크의 기기를 탐색하려고 합니다."
+            "value": "이 앱은 로컬 네트워크에 있는 사용자의 다른 Mac에 연결합니다. 앱에서 실행 중인 프로그램도 로컬 네트워크에서 기기를 찾을 수 있습니다."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Un programma in esecuzione in cmux desidera accedere alla rete locale."
+            "value": "Questa app si connette agli altri tuoi Mac sulla rete locale. Anche i programmi in esecuzione al suo interno possono cercare dispositivi su questa rete."
           }
         },
         "da": {
           "stringUnit": {
             "state": "translated",
-            "value": "Et program, der kører i cmux, vil gerne have adgang til det lokale netværk."
+            "value": "Denne app opretter forbindelse til dine andre Mac-computere på dit lokale netværk. Programmer, der kører i den, kan også søge efter enheder dér."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Program działający w cmux chciałby uzyskać dostęp do sieci lokalnej."
+            "value": "Ta aplikacja łączy się z Twoimi innymi komputerami Mac w sieci lokalnej. Działające w niej programy też mogą szukać urządzeń w tej sieci."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Программа, запущенная в cmux, хотела бы получить доступ к локальной сети."
+            "value": "Это приложение подключается к другим вашим компьютерам Mac в локальной сети. Запущенные в нём программы также могут искать устройства в этой сети."
           }
         },
         "bs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Program koji se izvršava unutar cmux želi pristupiti lokalnoj mreži."
+            "value": "Ova aplikacija se povezuje s vašim drugim Mac računarima na lokalnoj mreži. Programi koji se u njoj izvršavaju također mogu tražiti uređaje na toj mreži."
           }
         },
         "nb": {
           "stringUnit": {
             "state": "translated",
-            "value": "Et program som kjører i cmux ønsker å få tilgang til det lokale nettverket."
+            "value": "Denne appen kobler til de andre Mac-ene dine på det lokale nettverket. Programmer som kjører i den, kan også lete etter enheter der."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Um programa em execução no cmux gostaria de acessar a rede local."
+            "value": "Este app se conecta aos seus outros Macs na rede local. Os programas em execução nele também podem procurar dispositivos nessa rede."
           }
         },
         "th": {
           "stringUnit": {
             "state": "translated",
-            "value": "โปรแกรมที่ทำงานภายใน cmux ต้องการเข้าถึงเครือข่ายท้องถิ่น"
+            "value": "แอปนี้เชื่อมต่อกับ Mac เครื่องอื่นของคุณบนเครือข่ายท้องถิ่น โปรแกรมที่ทำงานภายในแอปอาจค้นหาอุปกรณ์บนเครือข่ายนี้ด้วย"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "cmux içinde çalışan bir program yerel ağa erişmek istiyor."
+            "value": "Bu uygulama, yerel ağınızdaki diğer Mac'lerinize bağlanır. İçinde çalışan programlar da bu ağda cihaz arayabilir."
           }
         }
       }
