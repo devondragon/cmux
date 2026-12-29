@@ -1,0 +1,410 @@
+import Testing
+@testable import CmuxWorkspaces
+
+/// What a followed group has to change after its host sent a list.
+///
+/// Unless a test says otherwise, `a`, `b` and `c` were opened from the host in
+/// that order, `a` is the header, and the host's list has not changed since.
+struct FollowedGroupPlanTests {
+    // MARK: Helpers
+
+    private func record(
+        header: String? = "a",
+        order: [String] = ["a", "b", "c"],
+        opened: Set<String> = ["a", "b", "c"],
+        dismissed: Set<String> = []
+    ) -> FollowedGroup {
+        FollowedGroup(
+            hostID: "host", groupID: "G", name: "Website", icon: "globe", header: header,
+            order: order, opened: opened, dismissed: dismissed
+        )
+    }
+
+    private func group(name: String = "Website", icon: String? = "globe", header: String? = "a") -> HostGroupList.Group {
+        .init(name: name, icon: icon, header: header)
+    }
+
+    /// A list with the group. `loose` workspaces are in no group, and `empty` ones have no terminal.
+    private func list(
+        _ members: [String],
+        loose: [String] = [],
+        empty: Set<String> = [],
+        group: HostGroupList.Group? = .init(name: "Website", icon: "globe", header: "a")
+    ) -> HostGroupList {
+        HostGroupList(
+            group: group,
+            workspaces: members.map { .init(id: $0, groupID: "G", hasTerminals: !empty.contains($0)) }
+                + loose.map { .init(id: $0, groupID: nil, hasTerminals: !empty.contains($0)) }
+        )
+    }
+
+    /// The plan for this record.
+    private func plan(
+        _ record: FollowedGroup,
+        _ list: HostGroupList,
+        members: [String] = ["a", "b", "c"],
+        joinable: Set<String> = [],
+        elsewhere: Set<String> = [],
+        hasSeenGroup: Bool = true
+    ) -> FollowedGroupPlan {
+        FollowedGroupPlan(
+            record: record,
+            list: list,
+            view: FollowedGroupView(members: members, joinable: joinable, elsewhere: elsewhere),
+            hasSeenGroup: hasSeenGroup
+        )
+    }
+
+    /// The plan for the usual record.
+    private func plan(
+        _ list: HostGroupList,
+        members: [String] = ["a", "b", "c"],
+        joinable: Set<String> = [],
+        elsewhere: Set<String> = [],
+        hasSeenGroup: Bool = true
+    ) -> FollowedGroupPlan {
+        plan(record(), list, members: members, joinable: joinable, elsewhere: elsewhere, hasSeenGroup: hasSeenGroup)
+    }
+
+    /// Expects a plan that does nothing and keeps the record and the local order.
+    private func expectNothing(
+        _ plan: FollowedGroupPlan,
+        keeping record: FollowedGroup? = nil,
+        order: [String] = ["a", "b", "c"],
+        sourceLocation: SourceLocation = #_sourceLocation
+    ) {
+        #expect(plan.record == record ?? self.record(), sourceLocation: sourceLocation)
+        #expect(plan.name == nil, sourceLocation: sourceLocation)
+        #expect(plan.icon == .none, sourceLocation: sourceLocation)
+        #expect(plan.header == nil, sourceLocation: sourceLocation)
+        #expect(plan.opens == [], sourceLocation: sourceLocation)
+        #expect(plan.joins == [], sourceLocation: sourceLocation)
+        #expect(plan.leaves == [], sourceLocation: sourceLocation)
+        #expect(plan.closes == [], sourceLocation: sourceLocation)
+        #expect(plan.order == order, sourceLocation: sourceLocation)
+        #expect(!plan.removesAnything, sourceLocation: sourceLocation)
+    }
+
+    // MARK: Nothing to do
+
+    @Test func anUnchangedListChangesNothing() {
+        expectNothing(plan(list(["a", "b", "c"], loose: ["z"])))
+    }
+
+    // MARK: New workspaces
+
+    @Test func aNewWorkspaceOpensAtItsPlace() {
+        let plan = plan(list(["a", "d", "b", "c"]))
+        #expect(plan.opens == ["d"])
+        #expect(plan.joins == [])
+        #expect(plan.order == ["a", "d", "b", "c"])
+        #expect(plan.record.opened == ["a", "b", "c"])
+        #expect(plan.record.dismissed == [])
+        #expect(!plan.removesAnything)
+    }
+
+    @Test func newWorkspacesOpenInTheHostsOrder() {
+        let plan = plan(list(["e", "a", "g", "f", "b", "c", "d"]))
+        #expect(plan.opens == ["e", "g", "f", "d"])
+        #expect(plan.order == ["e", "a", "g", "f", "b", "c", "d"])
+    }
+
+    @Test func aNewWorkspaceFollowsItsNeighborInAnOrderChangedHere() {
+        #expect(plan(list(["a", "d", "b", "c"]), members: ["c", "a", "b"]).order == ["c", "a", "d", "b"])
+        #expect(plan(list(["d", "a", "b", "c"]), members: ["c", "a", "b"]).order == ["c", "d", "a", "b"])
+    }
+
+    @Test func aWorkspaceThatCouldNotOpenIsTriedAgain() {
+        let first = plan(list(["a", "d", "b", "c"]))
+        let second = plan(first.record, list(["a", "d", "b", "c"]))
+        #expect(second.opens == ["d"])
+        #expect(second.order == ["a", "d", "b", "c"])
+    }
+
+    @Test func aWorkspaceWithoutATerminalOpensOnceItHasOne() {
+        let first = plan(list(["a", "d", "b", "c"], empty: ["d"]))
+        #expect(first.opens == [])
+        #expect(first.order == ["a", "b", "c"])
+        let second = plan(first.record, list(["a", "d", "b", "c"]))
+        #expect(second.opens == ["d"])
+        #expect(second.order == ["a", "d", "b", "c"])
+    }
+
+    @Test func aMemberThatLostItsTerminalsStays() {
+        expectNothing(plan(list(["a", "b", "c"], empty: ["b"])))
+    }
+
+    @Test func aWorkspaceThatIsOpenInNoGroupJoins() {
+        let plan = plan(list(["a", "d", "b", "c"]), joinable: ["d", "z"])
+        #expect(plan.joins == ["d"])
+        #expect(plan.opens == [])
+        #expect(plan.order == ["a", "d", "b", "c"])
+        #expect(plan.record.opened == ["a", "b", "c"])
+    }
+
+    @Test func aWorkspaceThatIsOpenElsewhereStaysThere() {
+        for joinable in [Set<String>(), ["d"]] {
+            let plan = plan(list(["a", "d", "b", "c"]), joinable: joinable, elsewhere: ["d"])
+            #expect(plan.opens == [])
+            #expect(plan.joins == [])
+            #expect(plan.order == ["a", "b", "c"])
+        }
+    }
+
+    @Test func aWorkspaceThatIsListedTwiceOpensOnce() {
+        let plan = plan(list(["a", "d", "b", "d", "c"]))
+        #expect(plan.opens == ["d"])
+        #expect(plan.order == ["a", "d", "b", "c"])
+        #expect(plan.record.order == ["a", "d", "b", "c"])
+    }
+
+    // MARK: Closed or moved out here
+
+    @Test(arguments: [Set<String>(), ["b"]])
+    func aWorkspaceClosedOrMovedOutHereStaysOut(joinable: Set<String>) {
+        let first = plan(list(["a", "b", "c"]), members: ["a", "c"], joinable: joinable)
+        expectNothing(first, keeping: record(opened: ["a", "c"], dismissed: ["b"]), order: ["a", "c"])
+        let second = plan(first.record, list(["a", "b", "c"]), members: ["a", "c"], joinable: joinable)
+        expectNothing(second, keeping: first.record, order: ["a", "c"])
+    }
+
+    @Test func closingHereCountsWhileTheGroupIsAwayOrWithoutTheWorkspace() {
+        let expected = record(opened: ["a", "c"], dismissed: ["b"])
+        expectNothing(
+            plan(list([], loose: ["a", "b", "c"], group: nil), members: ["a", "c"]),
+            keeping: expected, order: ["a", "c"]
+        )
+        let movedOut = plan(list(["a", "c"], loose: ["b"]), members: ["a", "c"])
+        #expect(movedOut.record.dismissed == ["b"])
+        #expect(!movedOut.removesAnything)
+        #expect(plan(movedOut.record, list(["a", "b", "c"]), members: ["a", "c"]).opens == [])
+    }
+
+    @Test func aWorkspaceClosedHereStaysOutAfterTheHostStoppedListingIt() {
+        let closedHere = record(opened: ["a", "c"], dismissed: ["b"])
+        let gone = plan(closedHere, list(["a", "c"]), members: ["a", "c"])
+        #expect(gone.record.dismissed == ["b"])
+        #expect(!gone.removesAnything)
+        #expect(plan(gone.record, list(["a", "b", "c"]), members: ["a", "c"]).opens == [])
+    }
+
+    @Test func aWorkspaceThatIsBackInTheGroupIsFollowedAgain() {
+        let plan = plan(record(opened: ["a", "c"], dismissed: ["b"]), list(["a", "b", "c"]))
+        expectNothing(plan, keeping: record())
+    }
+
+    @Test func aWorkspaceBroughtBackHereCountsAsOpenEvenIfItLeavesOrCloses() {
+        let both = record(dismissed: ["b"])
+        let left = plan(both, list(["a", "c"], loose: ["b"]))
+        #expect(left.leaves == ["b"])
+        #expect(left.record.dismissed == [])
+        let closed = plan(record(opened: ["a", "c"], dismissed: ["b"]), list(["a", "c"]))
+        #expect(closed.closes == ["b"])
+        #expect(closed.record.dismissed == [])
+        #expect(plan(closed.record, list(["a", "b", "c"]), members: ["a", "c"]).opens == ["b"])
+    }
+
+    // MARK: Workspaces the user added here
+
+    @Test func aWorkspaceTheUserAddedHereStaysWhileTheHostHasItInNoGroup() {
+        let members = ["a", "x", "b", "c"]
+        expectNothing(plan(list(["a", "b", "c"], loose: ["x"]), members: members), order: members)
+        let dismissed = record(dismissed: ["x"])
+        expectNothing(
+            plan(dismissed, list(["a", "b", "c"], loose: ["x"]), members: members),
+            keeping: dismissed, order: members
+        )
+        #expect(plan(list(["c", "b", "a"], loose: ["x"]), members: members).order == ["c", "x", "b", "a"])
+    }
+
+    @Test func aWorkspaceTheUserAddedHereIsNotClosedByThePlan() {
+        let plan = plan(list(["a", "b", "c"]), members: ["a", "x", "b", "c"])
+        expectNothing(plan, order: ["a", "x", "b", "c"])
+    }
+
+    @Test func aWorkspaceTheUserAddedHereIsFollowedOnceTheHostAddsItToo() {
+        let plan = plan(list(["a", "b", "c", "x"]), members: ["a", "x", "b", "c"])
+        #expect(plan.record.opened == ["a", "b", "c", "x"])
+        #expect(plan.opens == [])
+        #expect(plan.joins == [])
+        #expect(plan.order == ["a", "x", "b", "c"])
+    }
+
+    // MARK: Leaving and closing on the host
+
+    @Test func aWorkspaceThatLeftTheGroupLeavesAndCanJoinAgain() {
+        let left = plan(list(["a", "c"], loose: ["b"]))
+        #expect(left.leaves == ["b"])
+        #expect(left.closes == [])
+        #expect(left.removesAnything)
+        #expect(left.order == ["a", "c"])
+        #expect(left.record == record(order: ["a", "c"], opened: ["a", "c"]))
+        let back = plan(left.record, list(["b", "a", "c"]), members: ["a", "c"], joinable: ["b"])
+        #expect(back.joins == ["b"])
+        #expect(back.order == ["b", "a", "c"])
+    }
+
+    @Test func aWorkspaceThatMovedToAnotherGroupLeaves() {
+        let list = HostGroupList(group: group(), workspaces: [
+            .init(id: "a", groupID: "G", hasTerminals: true),
+            .init(id: "b", groupID: "other", hasTerminals: true),
+            .init(id: "c", groupID: "G", hasTerminals: true),
+        ])
+        #expect(plan(list).leaves == ["b"])
+        #expect(plan(list).closes == [])
+    }
+
+    @Test func aWorkspaceThatClosedClosesAndOpensAgainWhenItComesBack() {
+        let closed = plan(list(["a", "c"]))
+        #expect(closed.closes == ["b"])
+        #expect(closed.leaves == [])
+        #expect(closed.removesAnything)
+        #expect(closed.order == ["a", "c"])
+        #expect(closed.record == record(order: ["a", "c"], opened: ["a", "c"]))
+        let back = plan(closed.record, list(["a", "b", "c"]), members: ["a", "c"])
+        #expect(back.opens == ["b"])
+        #expect(back.order == ["a", "b", "c"])
+    }
+
+    /// The panes of a view can close by themselves when the host closes the
+    /// workspace, before the plan is made. That isn't the user's doing.
+    @Test func aViewThatIsGoneTogetherWithItsWorkspaceWasNotClosedHere() {
+        let gone = plan(list(["a", "c"]), members: ["a", "c"])
+        #expect(!gone.removesAnything)
+        #expect(gone.record == record(order: ["a", "c"], opened: ["a", "c"]))
+        #expect(plan(gone.record, list(["a", "b", "c"]), members: ["a", "c"]).opens == ["b"])
+    }
+
+    // MARK: Name, icon and header
+
+    @Test func aNewNameAndIconApplyOnce() {
+        let changed = plan(list(["a", "b", "c"], group: group(name: "Shop", icon: "cart")))
+        #expect(changed.name == "Shop")
+        #expect(changed.icon == .some("cart"))
+        #expect(changed.record.name == "Shop")
+        #expect(changed.record.icon == "cart")
+        let after = plan(changed.record, list(["a", "b", "c"], group: group(name: "Shop", icon: "cart")))
+        #expect(after.name == nil)
+        #expect(after.icon == .none)
+    }
+
+    @Test func anIconThatWasRemovedGivesTheDefaultIcon() {
+        let plan = plan(list(["a", "b", "c"], group: group(icon: nil)))
+        #expect(plan.icon == .some(.none))
+        #expect(plan.record.icon == nil)
+    }
+
+    @Test func aNewHeaderAppliesOnce() {
+        let changed = plan(list(["a", "b", "c"], group: group(header: "b")))
+        #expect(changed.header == "b")
+        #expect(changed.record.header == "b")
+        #expect(plan(changed.record, list(["a", "b", "c"], group: group(header: "b"))).header == nil)
+    }
+
+    @Test func aHeaderThatJoinsApplies() {
+        let plan = plan(list(["d", "a", "b", "c"], group: group(header: "d")), joinable: ["d"])
+        #expect(plan.header == "d")
+        #expect(plan.record.header == "d")
+    }
+
+    @Test func aHeaderThatIsNotOpenHereAppliesOnceItIs() {
+        let list = list(["d", "a", "b", "c"], group: group(header: "d"))
+        let first = plan(list)
+        #expect(first.opens == ["d"])
+        #expect(first.header == nil)
+        #expect(first.record.header == "a")
+        let second = plan(first.record, list, members: ["d", "a", "b", "c"])
+        #expect(second.header == "d")
+        #expect(second.record.header == "d")
+    }
+
+    @Test(arguments: [nil, "x", "z"])
+    func aHeaderThatIsNotInTheGroupIsIgnored(header: String?) {
+        let plan = plan(list(["a", "b", "c"], loose: ["x"], group: group(header: header)), members: ["a", "x", "b", "c"])
+        #expect(plan.header == nil)
+        #expect(plan.record.header == "a")
+    }
+
+    // MARK: Order
+
+    @Test func aNewOrderOnTheHostApplies() {
+        let plan = plan(list(["c", "a", "b"]), members: ["b", "a", "c"])
+        #expect(plan.order == ["c", "a", "b"])
+        #expect(plan.record.order == ["c", "a", "b"])
+    }
+
+    @Test func anOrderChangedHereStaysUntilTheHostChangesIts() {
+        expectNothing(plan(list(["a", "b", "c"]), members: ["c", "a", "b"]), order: ["c", "a", "b"])
+    }
+
+    @Test func movingAWorkspaceThatIsNotOpenHereKeepsTheOrder() {
+        let closedHere = record(opened: ["a", "c"], dismissed: ["b"])
+        let plan = plan(closedHere, list(["b", "a", "c"]), members: ["c", "a"])
+        #expect(plan.order == ["c", "a"])
+        #expect(plan.record.order == ["b", "a", "c"])
+    }
+
+    @Test func aNewOrderTogetherWithANewWorkspaceApplies() {
+        #expect(plan(list(["c", "d", "b", "a"])).order == ["c", "d", "b", "a"])
+    }
+
+    // MARK: The group is missing
+
+    @Test func ungroupingOnTheHostKeepsTheMembers() {
+        expectNothing(plan(list([], loose: ["a", "b", "c"], group: nil)))
+    }
+
+    @Test func onlyWorkspacesThatAreMissingTooClose() {
+        let plan = plan(list([], loose: ["a", "c"], group: nil))
+        #expect(plan.closes == ["b"])
+        #expect(plan.leaves == [])
+        #expect(plan.removesAnything)
+        #expect(plan.order == ["a", "c"])
+        #expect(plan.record == record(opened: ["a", "c"]))
+    }
+
+    @Test func deletingTheGroupOnTheHostClosesItsWorkspaces() {
+        let plan = plan(list([], loose: ["z"], group: nil))
+        #expect(plan.closes == ["a", "b", "c"])
+        #expect(plan.order == [])
+        #expect(plan.record.opened == [])
+    }
+
+    @Test func aWorkspaceWhoseGroupIsNotKnownYetChangesNothing() {
+        expectNothing(plan(list(["a", "b", "c", "d"], group: nil), joinable: ["d"]))
+        expectNothing(
+            plan(list(["a", "b", "c", "x"], group: nil), members: ["a", "x", "b", "c"]),
+            order: ["a", "x", "b", "c"]
+        )
+    }
+
+    @Test func aGroupThatComesBackKeepsTheOrderFromHere() {
+        let away = plan(list([], loose: ["c", "b", "a"], group: nil), members: ["c", "a", "b"])
+        let back = plan(away.record, list(["a", "b", "c"]), members: ["c", "a", "b"])
+        expectNothing(back, order: ["c", "a", "b"])
+    }
+
+    @Test func aGroupThatComesBackInANewOrderIsReordered() {
+        let away = plan(list([], loose: ["b", "c", "a"], group: nil))
+        #expect(plan(away.record, list(["b", "c", "a"])).order == ["b", "c", "a"])
+    }
+
+    // MARK: A host without its session
+
+    @Test(arguments: [[], ["y", "z"]])
+    func aListWithNothingOfTheGroupChangesNothingUntilOneHadIt(others: [String]) {
+        let list = list([], loose: others, group: nil)
+        expectNothing(plan(list, hasSeenGroup: false))
+        expectNothing(plan(list, members: ["a", "c"], hasSeenGroup: false), order: ["a", "c"])
+        #expect(plan(list, hasSeenGroup: true).closes == ["a", "b", "c"])
+    }
+
+    @Test func theFirstListWithTheGroupOrOneOfItsWorkspacesApplies() {
+        #expect(plan(list(["a", "b"]), hasSeenGroup: false).closes == ["c"])
+        #expect(plan(list([]), hasSeenGroup: false).closes == ["a", "b", "c"])
+        #expect(plan(list([], loose: ["b"], group: nil), hasSeenGroup: false).closes == ["a", "c"])
+        let closedHere = record(opened: ["a", "c"], dismissed: ["b"])
+        #expect(plan(closedHere, list([], loose: ["b"], group: nil), members: ["a", "c"], hasSeenGroup: false)
+            .closes == ["a", "c"])
+    }
+}
