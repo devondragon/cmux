@@ -19,6 +19,8 @@ final class RemoteMacTestSavedGroups: SavedWorkspaceGroupHosting {
     private(set) lazy var controller = SavedWorkspaceGroupController(store: store, host: self)
     /// Runs once, before Close and Save reads what is open.
     var whileLoadingIndexes: (() async -> Void)?
+    /// Runs once, right after a group opened or closed.
+    var whilePersisting: (() -> Void)?
 
     private var app: AppDelegate { AppDelegate.shared! }
 
@@ -57,7 +59,11 @@ final class RemoteMacTestSavedGroups: SavedWorkspaceGroupHosting {
         return .cached(restorableAgentIndex: .empty)
     }
 
-    func persistSession(keepingScrollbackOf workspaces: [Workspace]) async {}
+    func persistSession(keepingScrollbackOf workspaces: [Workspace]) async {
+        let action = whilePersisting
+        whilePersisting = nil
+        action?()
+    }
 
     func canCloseWindow(owning manager: TabManager) -> Bool { app.canCloseWindow(owning: manager) }
 

@@ -1,6 +1,7 @@
 import CMUXAgentLaunch
 import CmuxControlSocket
 import CmuxCore
+import CmuxWorkspaces
 import Foundation
 import Testing
 
@@ -69,6 +70,29 @@ struct SessionSnapshotImportTrustTests {
         #expect(fileTerminal.claudeBackgroundViewer == nil)
         let channelTerminal = try #require(channelRestored.windows.first?.tabManager.workspaces.first?.panels.first?.terminal)
         #expect(channelTerminal.claudeBackgroundViewer == terminal.claudeBackgroundViewer)
+    }
+
+    @Test("a file import makes no group follow another Mac, and keeps the group")
+    func fileImportFollowsNothing() throws {
+        var original = Self.snapshot(terminal: SessionTerminalPanelSnapshot())
+        var group = SessionWorkspaceGroupSnapshot(id: UUID(), name: "Website", isCollapsed: false, isPinned: true)
+        group.follows = FollowedGroup(
+            hostID: String(repeating: "ab", count: 32), groupID: "g1", name: "Website", opened: ["w1"]
+        )
+        original.windows[0].tabManager.workspaceGroups = [group]
+        original.windows.append(original.windows[0])
+
+        let (fileRestored, report) = SessionSnapshotImportTrust.snapshotForRestore(original, source: Self.fileImport)
+        let (channelRestored, _) = SessionSnapshotImportTrust.snapshotForRestore(original, source: Self.channelImport)
+
+        #expect(fileRestored.windows.count == 2)
+        for window in fileRestored.windows {
+            var expected = group
+            expected.follows = nil
+            #expect(window.tabManager.workspaceGroups == [expected])
+        }
+        #expect(report == SessionSnapshotImportTrustReport())
+        #expect(channelRestored.windows[0].tabManager.workspaceGroups == [group])
     }
 
     @Test("the untrusted binding would have auto-run without the import policy")

@@ -54,7 +54,7 @@ final class FollowedGroupPersistenceTests {
     }
 
     /// A way to bring back a window of an earlier time.
-    enum EarlierWindow: CaseIterable, Sendable { case recentlyClosed, previousLaunch, otherInstall }
+    enum EarlierWindow: CaseIterable, Sendable { case recentlyClosed, previousLaunch }
 
     enum RecordChange: CaseIterable, Sendable {
         case name, icon, header, order, opened, dismissed, stopped
@@ -315,7 +315,6 @@ final class FollowedGroupPersistenceTests {
         let window = switch earlier {
         case .recentlyClosed: saver.preparingToReopenClosedWindow(session.windows[0])
         case .previousLaunch: saver.preparingToRestorePreviousLaunch(session).windows[0]
-        case .otherInstall: saver.preparingToRestorePreviousLaunch(saver.preparingToImport(session)).windows[0]
         }
 
         #expect(window.tabManager.workspaceGroups?.map(\.id) == [groupId])

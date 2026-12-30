@@ -1,4 +1,5 @@
 import CMUXAgentLaunch
+import CmuxSurfaceCatalogModel
 import CmuxWorkspaces
 import Foundation
 import Testing
@@ -43,6 +44,13 @@ import Testing
             [.lastTabToOtherWorkspace, .lastTabToNewWorkspace, .lastTabToOtherDock].contains(self)
         }
     }
+
+    /// What a saved view of a workspace on another Mac has besides that workspace's own terminal.
+    enum Beside: CaseIterable, Sendable {
+        case nothing, tabOfAnotherMac, cloudTab, otherWorkspaceOfTheMac, paneWithoutAWorkspace, localTab, dockTab
+    }
+
+    private static let host = String(repeating: "ab", count: 32)
 
     private let groupId = UUID()
     private let savedAt = Date(timeIntervalSinceReferenceDate: 800_000_000)
@@ -805,6 +813,81 @@ import Testing
         var tooManyTabs = capture([workspaces[0]])
         tooManyTabs.exceedsTabLimit = true
         #expect(errorDescription { try tooManyTabs.merged(into: nil) } == "tooManyTabs(limit: 512)")
+    }
+
+    // MARK: A group that follows another Mac
+
+    /// "docs" didn't open, and the follower opened the Mac's version. The saved one goes only if that replaces
+    /// all of it. Otherwise its other tab would have no saved place any more.
+    @Test(arguments: Beside.allCases)
+    func aSavedViewGoesOnlyIfTheOpenOneReplacesIt(_ beside: Beside) throws {
+        let website = view("Website", of: "w1"), docs = view("docs", of: "w2")
+        var saved = view("docs", of: "w2")
+        let second = panel(SessionTerminalPanelSnapshot())
+        func add(_ machine: SurfaceMachineID, _ workspace: String?) {
+            saved.panels.append(second)
+            saved.surfaceProjections?.append(record(second, on: machine, workspace))
+        }
+        switch beside {
+        case .nothing: break
+        case .tabOfAnotherMac: add(mac(String(repeating: "cd", count: 32)), "w9")
+        case .cloudTab: add(.cloud("brave-otter"), nil)
+        case .otherWorkspaceOfTheMac: add(mac(Self.host), "w3")
+        case .paneWithoutAWorkspace: add(mac(Self.host), nil)
+        case .localTab: saved.panels.append(second)
+        case .dockTab: saved.dock = dock([second])
+        }
+        var capture = capture([website, docs])
+        #expect(try names(#require(try capture.merged(into: copy([website, saved])))) == ["Website", "docs", "docs"])
+
+        capture.group.follows = follows(opened: ["w1", "w2"])
+        let merged = try #require(try capture.merged(into: copy([website, saved])))
+        #expect(names(merged) == (beside == .nothing ? ["Website", "docs"] : ["Website", "docs", "docs"]))
+    }
+
+    /// The Mac closed everything in a pinned group. The copy keeps its last workspaces, and has to know which of
+    /// them the Mac had in the group. "notes" was put there by the user.
+    @Test func workspacesThatStayInTheCopyStayInItsRecord() throws {
+        let kept = [view("Website", of: "w1"), view("docs", of: "w2"), view("notes", of: "w7")]
+        var earlier = copy(kept)
+        earlier.snapshot.tabManager.workspaceGroups?[0].follows = follows(opened: ["w1", "w4"], dismissed: ["w2", "w5"])
+        var capture = capture([], departed: kept)
+        capture.group.follows = follows("Shop", dismissed: ["w6"])
+
+        let merged = try #require(try capture.merged(into: earlier))
+
+        #expect(names(merged) == ["Website", "docs", "notes"])
+        #expect(try savedGroup(merged).follows == follows("Shop", opened: ["w1"], dismissed: ["w2", "w6"]))
+        // The next automatic save finds no change.
+        #expect(try capture.merged(into: merged) == nil)
+
+        // The record of another group says nothing about this one.
+        capture.group.follows = FollowedGroup(hostID: Self.host, groupID: "another", name: "Shop")
+        #expect(try savedGroup(#require(try capture.merged(into: earlier))).follows == capture.group.follows)
+    }
+
+    private func mac(_ id: String) -> SurfaceMachineID { .device(SurfaceDeviceInstanceID(deviceID: id, tag: "dmux")) }
+
+    private func record(
+        _ panel: SessionPanelSnapshot, on machine: SurfaceMachineID, _ workspace: String?
+    ) -> SurfaceProjectionRecord {
+        SurfaceProjectionRecord(
+            panelID: panel.id, resource: SurfaceResourceID(machine: machine, kind: .terminal, key: panel.id.uuidString),
+            remoteWorkspaceID: workspace
+        )
+    }
+
+    /// A workspace that shows one terminal of a workspace on the followed Mac.
+    private func view(_ name: String, of remote: String) -> SessionWorkspaceSnapshot {
+        var view = workspace(name)
+        view.surfaceProjections = view.panels.map { record($0, on: mac(Self.host), remote) }
+        return view
+    }
+
+    private func follows(
+        _ name: String = "Website", opened: Set<String> = [], dismissed: Set<String> = []
+    ) -> FollowedGroup {
+        FollowedGroup(hostID: Self.host, groupID: "g1", name: name, opened: opened, dismissed: dismissed)
     }
 
     // MARK: Header workspace

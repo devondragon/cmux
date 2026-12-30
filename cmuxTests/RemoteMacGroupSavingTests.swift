@@ -58,12 +58,15 @@ extension MobileHostAuthorizationTests.RemoteMacGroupTests {
             manager.closeWorkspace(window.terminals.workspace, recordHistory: false)
             #expect(try await controller.close(groupId: group, in: manager, approval: .none).closedWindow)
         case .closeTheWindow:
-            _ = try await controller.save(groupId: group, in: manager)
-            controller.saver.windowWillClose(
-                saved.window(manager), manager: manager, agentIndex: .empty, recordHistory: { _ in }
-            )
-            #expect(saved.closeWindow(owning: manager))
-            #expect(await controller.saver.queue.waitForAll(within: .seconds(30)))
+            // As the app does it, with the app's own saved groups. Their folder is a temporary one in tests.
+            let app = try #require(AppDelegate.shared), appGroups = app.savedWorkspaceGroupController
+            _ = try await appGroups.save(groupId: group, in: manager)
+            #expect(app.closeMainWindow(windowId: try #require(app.windowId(for: manager))))
+            #expect(await appGroups.saver.queue.waitForAll(within: .seconds(30)))
+            let copy = try await appGroups.store.load(id: group)
+            #expect(copy.closedItsWindow)
+            try await saved.store.save(copy)
+            #expect(await appGroups.saver.queue.delete(group, revision: nil).value == nil)
         case .quit:
             _ = try await controller.save(groupId: group, in: manager)
             await saved.save(for: .quit)
@@ -88,7 +91,7 @@ extension MobileHostAuthorizationTests.RemoteMacGroupTests {
     // MARK: Saving and opening again
 
     /// The host changes while the group is closed. Everything applies once the group is open and the host is there.
-    @Test(arguments: SavingWay.allCases, Moment.allCases)
+    @Test(.cleansRecentlyClosed, arguments: SavingWay.allCases, Moment.allCases)
     func aSavedGroupFollowsAgain(_ way: SavingWay, _ moment: Moment) async throws {
         let opened = try await shareThree()
         let window = try LaptopWindow()
@@ -179,6 +182,9 @@ extension MobileHostAuthorizationTests.RemoteMacGroupTests {
             shop = try? addToHostGroup("shop", opened)
             close(opened.members[1])
             await laptop.wait { laptop.hosts.follower.waitingPasses[opened.id] != nil }
+            // It gets every chance to begin, and must not before the group is closed.
+            for _ in 0..<200 { await Task.yield() }
+            #expect(laptop.hosts.follower.waitingPasses[opened.id] != nil)
         }
         try await closeIntoCopy(group, of: window)
         await catchUp(opened)
@@ -293,6 +299,35 @@ extension MobileHostAuthorizationTests.RemoteMacGroupTests {
         await tearDown(opened.host)
     }
 
+    /// The host closed everything in a pinned group, so the copy still has its last workspaces. They go away when
+    /// it opens. What the user had put into the group stays.
+    @Test(arguments: [false, true])
+    func whatTheHostClosedGoesAwayFromACopyToo(isClosedMeanwhile: Bool) async throws {
+        let opened = try await shareThree()
+        let notes = try addWorkspace("notes")
+        let group = try await follow(opened)
+        try await open(notes, of: opened)
+        let own = try view(of: notes, on: opened.host)
+        manager.addWorkspaceToGroup(workspaceId: own.id, groupId: group)
+        manager.setWorkspaceGroupPinned(groupId: group, isPinned: true)
+        _ = try await saved.controller.save(groupId: group, in: manager)
+        try await change(opened) {
+            close(own)
+            for member in opened.members { close(member) }
+        }
+        #expect(try localGroup(group).isEmpty)
+        await saved.save()
+        #expect(try await saved.copy(group).snapshot.tabManager.workspaces.map(\.customTitle)
+            == ["Website", "docs", "blog", "notes"])
+
+        if isClosedMeanwhile { _ = try await saved.controller.close(groupId: group, in: manager, approval: .none) }
+        try await openCopy(group)
+        await finishPasses(opened.id)
+        #expect(titles(in: group) == ["notes"])
+        #expect(notes.panels.count == 1)
+        await tearDown(opened.host)
+    }
+
     // MARK: A workspace that doesn't open
 
     /// Makes one workspace of a copy fail: no split has its tabs any more.
@@ -402,6 +437,61 @@ extension MobileHostAuthorizationTests.RemoteMacGroupTests {
         #expect(titles(in: group) == ["Website", "docs", "blog"])
         #expect(followers().map(\.id) == [group])
         window.close()
+        await tearDown(opened.host)
+    }
+
+    /// The copy is open by then, and its placeholders wait for the host like any others.
+    @Test func openGroupEndsWellIfTheHostGoesAwayAfterTheCopyOpened() async throws {
+        let opened = try await shareThree()
+        let group = try await follow(opened)
+        _ = try await saved.controller.close(groupId: group, in: manager, approval: .none)
+        manager.selectWorkspace(shared.workspace)
+        saved.whilePersisting = { laptop.hosts.disconnect(opened.id) }
+
+        #expect(try await openGroup(opened) == RemoteMacGroupOpening(groupID: group, failed: []))
+        #expect(laptop.entry(opened.id)?.phase != .connected)
+        #expect(titles(in: group) == ["Website", "docs", "blog"])
+        #expect(manager.selectedTabId == manager.workspaceGroupAnchor(for: group)?.id)
+        try await change(opened, .away) { _ = try addToHostGroup("shop", opened) }
+        #expect(titles(in: group) == ["Website", "docs", "blog", "shop"])
+        await tearDown(opened.host)
+    }
+
+    @Test func openGroupSaysThatTheCopyDoesNotFit() async throws {
+        let opened = try await shareThree()
+        let group = try await follow(opened)
+        _ = try await saved.controller.close(groupId: group, in: manager, approval: .none)
+        var copy = try await saved.copy(group)
+        for _ in 0..<SessionPersistencePolicy.maxWorkspacesPerWindow {
+            var more = copy.snapshot.tabManager.workspaces[0]
+            more.stableId = UUID()
+            more.workspaceId = UUID()
+            copy.snapshot.tabManager.workspaces.append(more)
+        }
+        try await saved.store.save(copy)
+        let before = manager.tabs.map(\.id)
+        let model = RemoteMacConnectModel(hosts: laptop.hosts)
+        await model.openGroup(opened.group.uuidString, on: opened.id)
+        #expect(model.notices.map(\.text) == [
+            "The window can't hold any more workspaces. The limit is 128. Close some of them, then open Website again.",
+        ])
+        #expect(manager.tabs.map(\.id) == before)
+        #expect(followers().isEmpty)
+        await tearDown(opened.host)
+    }
+
+    /// The newest copy can't be read. The next one can.
+    @Test func openGroupPassesOverADamagedCopy() async throws {
+        let opened = try await shareThree()
+        let group = try await follow(opened)
+        _ = try await saved.controller.close(groupId: group, in: manager, approval: .none)
+        let damaged = try await duplicateCopy(of: group)
+        try Data("{".utf8).write(to: saved.file(damaged))
+        #expect(try await saved.controller.listings().map(\.id) == [damaged, group])
+
+        #expect(try await openGroup(opened).groupID == group)
+        #expect(titles(in: group) == ["Website", "docs", "blog"])
+        #expect(try Data(contentsOf: saved.file(damaged)) == Data("{".utf8))
         await tearDown(opened.host)
     }
 
@@ -562,6 +652,90 @@ extension MobileHostAuthorizationTests.RemoteMacGroupTests {
         #expect(titles(in: group, of: again) == ["Website", "docs", "blog"])
         again.close()
         await tearDown(opened.host)
+    }
+
+    enum EarlierRoute: Sendable { case recentlyClosed, previousLaunch, importedFile }
+
+    /// The app brings back a window from before. Its group follows again only if no other one does, and never
+    /// because a file says so.
+    @Test(.cleansRecentlyClosed, arguments: [
+        (EarlierRoute.recentlyClosed, true), (.previousLaunch, true), (.previousLaunch, false), (.importedFile, false),
+    ])
+    func anEarlierWindowComesBack(_ route: EarlierRoute, isFollowed: Bool) async throws {
+        let app = try #require(AppDelegate.shared)
+        let opened = try await shareThree()
+        let window = try LaptopWindow()
+        let group = try await follow(opened, in: window)
+        var session = saved.session()
+        session.windows = [saved.window(window.manager)]
+        session.windows[0].windowId = .ofWindowInEverySession()
+        window.close()
+        let new = isFollowed ? try await openGroup(opened).groupID : nil
+        let windowsBefore = Set(app.mainWindowContexts.values.map(\.windowId))
+
+        switch route {
+        case .recentlyClosed:
+            ClosedItemHistoryStore.shared.push(.window(ClosedWindowHistoryEntry(snapshot: session.windows[0])))
+            #expect(app.reopenMostRecentlyClosedItem(preferredTabManager: manager, shouldActivate: false))
+        case .previousLaunch:
+            #expect(app.restorePreviousSessionSnapshot(session, shouldActivate: false))
+        case .importedFile:
+            let file = saved.folder.deletingLastPathComponent().appendingPathComponent("\(UUID().uuidString).json")
+            try JSONEncoder().encode(session).write(to: file)
+            defer { try? FileManager.default.removeItem(at: file) }
+            guard case .restored = TerminalController.shared.controlSessionImport(source: .file(path: file.path)) else {
+                Issue.record("The file was not imported")
+                break
+            }
+        }
+        await finishPasses(opened.id)
+
+        let restored = try #require(app.liveManagers().first { $0.workspaceGroups.contains { $0.id == group } })
+        #expect(restored.tabs.count { $0.groupId == group } == 3)
+        let expected = isFollowed ? new.map { [$0] } ?? [] : route == .importedFile ? [] : [group]
+        #expect(followers().map(\.id) == expected)
+        #expect(followers().allSatisfy { $0.follows?.dismissed.isEmpty == true })
+        for id in app.mainWindowContexts.values.map(\.windowId) where !windowsBefore.contains(id) {
+            _ = app.closeMainWindow(windowId: id, recordHistory: false)
+        }
+        await tearDown(opened.host)
+    }
+
+    /// Both hosts are busy. Nothing opens before both are done, and another one that needs both can't block it.
+    @Test func copiesOfTwoMacsWaitForBoth() async throws {
+        let opened = try await shareThree()
+        let mini = makeHost(name: "Mini")
+        await mini.listen()
+        let miniID = try await laptop.addPairing(with: mini, at: "mini.local")
+        await laptop.connect(miniID)
+        await waitForGroup(opened.group, of: opened.members, on: mini)
+        let groups = [
+            try #require(try await openGroup(opened).groupID), try #require(try await openGroup(opened, on: miniID).groupID),
+        ]
+        for group in groups { _ = try await saved.controller.close(groupId: group, in: manager, approval: .none) }
+
+        let turns = laptop.hosts.follower.turns
+        var releases: [AsyncStream<Void>.Continuation] = []
+        for id in [opened.id, miniID] {
+            let (gate, release) = AsyncStream<Void>.makeStream()
+            releases.append(release)
+            turns.add(for: id) { for await _ in gate {} }
+        }
+        let opening = Task {
+            try await saved.controller.open(ids: groups, destination: .window(manager), activate: false)
+        }
+        let other = Task { try await laptop.hosts.inTurn(ofHosts: [miniID.hex, opened.id.hex]) { followers().count } }
+        for release in releases {
+            // The copies are read from disk first, which the listing waits for too.
+            _ = try await saved.controller.listings()
+            for _ in 0..<200 { await Task.yield() }
+            #expect(followers().isEmpty)
+            release.finish()
+        }
+        #expect(try await opening.value.openedGroupIds == groups)
+        #expect([0, 2].contains(try await other.value))
+        #expect(Set(followers().map(\.id)) == Set(groups))
+        await tearDown(opened.host, mini)
     }
 
     // MARK: Delete Group
