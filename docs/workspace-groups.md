@@ -214,6 +214,7 @@ A followed group can be saved like any other, and its copy remembers what it fol
 - If this Mac is no longer paired with the host, the tabs say so. Pair with the same Mac again, and the group follows it again.
 - Only one open group follows a group of the host. If you open a saved copy while another group follows it, the copy opens as an ordinary group. While it is open, automatic saves store it that way, so it doesn't follow the next time either.
 - If a saved copy can't be read, Open Group makes a new group and leaves the copy as it is.
+- A session file that you open with `cmux restore-session --from <path>` gives ordinary groups. A file can't make this Mac follow another one.
 - An older version of the app opens the copy as an ordinary group. A copy that an older version wrote gives an ordinary group too.
 
 **Delete Group** closes the views and deletes the saved copy. The question names the Macs where the remote workspaces keep running.
