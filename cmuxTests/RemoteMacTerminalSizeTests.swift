@@ -59,17 +59,21 @@ extension MobileHostAuthorizationTests.RemoteMacGroupTests {
         for _ in 0..<5 { await laptop.provider(opened.host)?.link.fetchNow() }
     }
 
-    /// Waits until the terminal has this size for the program in it. Nobody announces that, so this looks again after
-    /// each answer of the host, for 20 seconds at most.
+    /// Waits for something that nobody announces: it looks again after each answer of the host, for 20 seconds at most.
+    private func look(on opened: Opened, until condition: () -> Bool) async {
+        let deadline = ContinuousClock.now + .seconds(20)
+        while !condition(), ContinuousClock.now < deadline {
+            await laptop.provider(opened.host)?.link.fetchNow()
+            await withCheckedContinuation { continuation in DispatchQueue.main.async { continuation.resume() } }
+        }
+    }
+
+    /// Waits until the terminal has this size for the program in it.
     private func waitFor(
         _ size: TerminalGridSize, of terminal: TerminalPanel, on opened: Opened,
         sourceLocation: SourceLocation = #_sourceLocation
     ) async {
-        let deadline = ContinuousClock.now + .seconds(20)
-        while decidedSize(of: terminal) != size || actualSize(of: terminal) != size, ContinuousClock.now < deadline {
-            await laptop.provider(opened.host)?.link.fetchNow()
-            await withCheckedContinuation { continuation in DispatchQueue.main.async { continuation.resume() } }
-        }
+        await look(on: opened) { decidedSize(of: terminal) == size && actualSize(of: terminal) == size }
         #expect(decidedSize(of: terminal) == size, sourceLocation: sourceLocation)
         #expect(actualSize(of: terminal) == size, sourceLocation: sourceLocation)
     }
@@ -161,10 +165,11 @@ extension MobileHostAuthorizationTests.RemoteMacGroupTests {
         try use()
         let here = TerminalGridSize(cols: max(own.columns, 20), rows: max(own.rows, 5))
         await waitFor(here, of: source, on: opened)
-        await laptop.wait {
+        await look(on: opened) {
             opened.host.requests.successes(of: "mobile.terminal.size_policy.set") == 1
                 && sizing.localSizingHost(surfaceID: source.id, create: false)?.state.policy == .latest
         }
+        #expect(sizing.localSizingHost(surfaceID: source.id, create: false)?.state.policy == .latest)
         #expect(decidedSize(of: other) == before)
 
         // The person at the host goes on.
@@ -210,8 +215,11 @@ extension MobileHostAuthorizationTests.RemoteMacGroupTests {
         try await laptop.hosts.open(workspaceID: docs.id.uuidString, on: opened.id, focus: true)
         let made = try #require(laptop.windows.window), mirror = try terminal(of: try view(of: docs, on: opened.host))
         if arrival == .appBecomesActive { keyWindow = made }
-        await laptop.wait { mirror.hostedView.isSurfaceViewFirstResponder() && mirror.surface.hasLiveSurface }
-        await laptop.wait { mirror.deviceAttachment?.isConnected == true }
+        await look(on: opened) {
+            mirror.hostedView.isSurfaceViewFirstResponder() && mirror.surface.hasLiveSurface
+                && mirror.deviceAttachment?.isConnected == true
+        }
+        #expect(mirror.hostedView.isSurfaceViewFirstResponder())
         for _ in 0..<20 { await provider.link.fetchNow() }
         #expect(!made.isKeyWindow)
         #expect(decidedSize(of: source) == before)
@@ -323,11 +331,8 @@ extension MobileHostAuthorizationTests.RemoteMacGroupTests {
 
         // The host hears of a new size of the pane, and it still doesn't count.
         try await run(mirror, in: NSSize(width: 500, height: 300), of: there.window)
-        let new = try size(of: mirror), deadline = ContinuousClock.now + .seconds(20)
-        while participant()?.viewport != new, ContinuousClock.now < deadline {
-            await laptop.provider(opened.host)?.link.fetchNow()
-            await withCheckedContinuation { continuation in DispatchQueue.main.async { continuation.resume() } }
-        }
+        let new = try size(of: mirror)
+        await look(on: opened) { participant()?.viewport == new }
         #expect(participant()?.viewport == new)
         #expect(participant()?.countsOverride == false)
         #expect(decidedSize(of: source) == before)
@@ -384,10 +389,11 @@ extension MobileHostAuthorizationTests.RemoteMacGroupTests {
         provider.isAppActive = { true }
         provider.isKeyWindow = { _ in true }
         mirror.onTerminalFocus?()
-        await laptop.wait {
+        await look(on: opened) {
             opened.host.requests.successes(of: "mobile.terminal.viewport") > 0
                 && sizing.localSizingHost(surfaceID: source.id, create: false)?.phoneParticipantIDs.isEmpty == false
         }
+        #expect(sizing.localSizingHost(surfaceID: source.id, create: false)?.phoneParticipantIDs.isEmpty == false)
         for _ in 0..<5 { await laptop.provider(opened.host)?.link.fetchNow() }
         #expect(sizing.localSizingHost(surfaceID: source.id, create: false)?.state.policy == policy)
         there.close()
