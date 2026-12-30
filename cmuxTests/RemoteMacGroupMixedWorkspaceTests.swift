@@ -106,6 +106,19 @@ extension MobileHostAuthorizationTests.RemoteMacGroupTests {
         await tearDown(opened.host)
     }
 
+    /// The catalog guesses a workspace's binding from its terminals and browsers. Beside something else, such as a
+    /// file, a tab of the host is the only one that it sees. The guess must not make a view.
+    @Test func aTabBesideSomethingThatIsNoTerminalMakesNoView() async throws {
+        let opened = try await shareThree()
+        let own = try addWorkspace("own", .cloudVMLoading)
+        try await put(opened.members[1], of: opened, into: own, .openedThere)
+        #expect(own.cloudBindingState.viewedHostWorkspace == nil)
+        let opening = try await openGroup(opened)
+        #expect(titles(in: opening.groupID) == ["Website", "docs", "blog"])
+        #expect(own.groupId == nil)
+        await tearDown(opened.host)
+    }
+
     /// The user put their workspace into the group. It is neither the host's to take out nor to close.
     @Test(arguments: [true, false])
     func theUsersWorkspaceStaysWhenTheHostTakesItsTabsAway(closes: Bool) async throws {
