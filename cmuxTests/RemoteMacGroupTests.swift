@@ -429,7 +429,12 @@ extension MobileHostAuthorizationTests {
             let names = ["Website", "docs", "blog", "shop"]
             let shared = try await share(names.map { try addWorkspace($0) })
             hook.whileOpening(shared.members[1]) { fault.makesForget.turnOn() }
-            let opening = try await openGroup(shared)
+            var stepsWithoutList = 0
+            let opening = try await openGroup(shared) { _, _ in
+                if laptop.provider(shared.host)?.link.terminalList != .current { stepsWithoutList += 1 }
+            }
+            // The others aren't tried one by one.
+            #expect(stepsWithoutList == 1)
             #expect(laptop.provider(shared.host)?.link.isConnected == true)
             #expect(laptop.provider(shared.host)?.info.remoteWorkspaces == nil)
             #expect(opening.failed.contains("shop"))
@@ -858,6 +863,43 @@ extension MobileHostAuthorizationTests {
             let again = try await openGroup(shared)
             #expect(again == RemoteMacGroupOpening(groupID: opening.groupID, failed: []))
             #expect(titles(in: opening.groupID) == ["Website", "docs", "blog"])
+            await tearDown(shared.host)
+        }
+
+        /// All that is left has failed at once. A host can list thousands and then hang up.
+        @Test func aLostConnectionEndsTheOpeningAtOnce() async throws {
+            let names = ["Website", "docs", "blog", "shop", "news"]
+            let shared = try await share(names.map { try addWorkspace($0) })
+            hook.whileOpening(shared.members[1]) { laptop.hosts.disconnect(shared.id) }
+            var steps: [[Int]] = []
+            let opening = try await openGroup(shared) { steps.append([$0, $1]) }
+            #expect(steps == [[0, 5], [1, 5], [5, 5]])
+            #expect(opening.failed == ["docs", "blog", "shop", "news"])
+            #expect(opening.windowLimit == nil)
+            #expect(titles(in: opening.groupID) == ["Website"])
+
+            // The next connection brings the rest by itself.
+            await laptop.connect(shared.id)
+            await waitForGroup(shared.group, of: shared.members, on: shared.host)
+            await finishPasses(shared.id)
+            #expect(titles(in: opening.groupID) == names)
+            #expect(try localGroup(opening.groupID).follows?.dismissed.isEmpty == true)
+            await tearDown(shared.host)
+        }
+
+        /// Nothing more is tried for it.
+        @Test func aClosedWindowEndsTheOpeningAtOnce() async throws {
+            let shared = try await shareThree(), before = manager.tabs.map(\.id)
+            laptop.windows.isEmpty = true
+            hook.whileOpening(shared.members[0]) {
+                if let new = laptop.windows.made.last { laptop.windows.close(new) }
+            }
+            var steps: [[Int]] = []
+            let opening = try await openGroup(shared) { steps.append([$0, $1]) }
+            #expect(steps == [[0, 3]])
+            #expect(opening == RemoteMacGroupOpening(groupID: nil, failed: []))
+            #expect(laptop.windows.closed.count == 1)
+            #expect(manager.tabs.map(\.id) == before)
             await tearDown(shared.host)
         }
 
