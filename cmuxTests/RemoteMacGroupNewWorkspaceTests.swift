@@ -610,6 +610,24 @@ extension MobileHostAuthorizationTests.RemoteMacGroupTests {
         await tearDown(opened.host)
     }
 
+    /// The group is in another window than the one in use.
+    @Test func aScriptGetsTheWorkspaceInTheWindowOfTheGroup() async throws {
+        let opened = try await shareThree(), there = try LaptopWindow()
+        let group = try await follow(opened, in: there)
+        bringToFront(window)
+        TerminalController.shared.setActiveTabManager(manager)
+        let before = manager.tabs.map(\.id)
+        let answer = try await send(.create, ["group_id": group.uuidString, "title": "docs 2"])
+        let new = try theNewOne(opened), view = try view(of: new, on: opened.host)
+        #expect(answer.workspace == view.id)
+        #expect(Set(titles(in: group, of: there)) == ["Website", "docs", "blog", "docs 2"])
+        // This window has only the host's own.
+        #expect(Set(manager.tabs.map(\.id)) == Set(before + [new.id]))
+        await finishPasses(opened.id)
+        there.close()
+        await tearDown(opened.host)
+    }
+
     @Test func aScriptHearsWhatTheHostDoesNotTake() async throws {
         let opened = try await shareThree()
         let group = try await follow(opened)

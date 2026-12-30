@@ -1,3 +1,4 @@
+import AppKit
 import CmuxRemoteMac
 import CmuxSettings
 import CmuxWorkspaces
@@ -117,6 +118,31 @@ extension MobileHostAuthorizationTests {
 
             #expect(try created(by: await create(["group_id": group.uuidString])).customTitle == nil)
             #expect(members == ["Header", "a", "b", "docs", "new"])
+        }
+
+        /// The person at the host works in another window.
+        @Test func anotherWindowInFrontGetsNothing() async throws {
+            defer { tearDown() }
+            // The app looks for the group only in contexts that have a window.
+            let window = NSWindow(
+                contentRect: NSRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.titled], backing: .buffered,
+                defer: false
+            )
+            window.isReleasedWhenClosed = false
+            defer { window.close() }
+            try #require(app.mainWindowContext(for: manager)).window = window
+            let other = TabManager(autoWelcomeIfNeeded: false)
+            let otherID = app.registerMainWindowContextForTesting(tabManager: other)
+            defer {
+                other.tabs.forEach { $0.teardownAllPanels() }
+                app.unregisterMainWindowContextForTesting(windowId: otherID)
+                app.forgetRecoverableMainWindowRoute(windowId: otherID)
+            }
+            TerminalController.shared.setActiveTabManager(other)
+            let before = other.tabs.map(\.id)
+            _ = try created(by: await create(["group_id": group.uuidString, "title": "docs"]))
+            #expect(members == ["Header", "a", "b", "docs"])
+            #expect(other.tabs.map(\.id) == before)
         }
 
         enum BadGroup: CaseIterable, Sendable { case unknown, notAnID, number, null, list }
