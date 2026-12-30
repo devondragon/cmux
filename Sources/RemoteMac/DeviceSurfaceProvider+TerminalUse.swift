@@ -5,7 +5,7 @@ import Foundation
 /// Fork: notices when the user uses a paired Mac's terminal here, because only then it gets this Mac's size.
 ///
 /// Input always counts, and so does a click on the terminal, which is input too. The focus counts only in the key
-/// window of the active app: AppKit gives it to a terminal in every window that comes on screen, and to the next one
+/// window of the active app: AppKit can give it to a terminal in a window that comes on screen, and to the next one
 /// when another workspace is selected there, also behind the window in use.
 extension DeviceSurfaceProvider {
     /// - Parameter isInUse: Whether the user uses it already, whatever has the focus.
