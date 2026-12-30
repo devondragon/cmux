@@ -279,6 +279,8 @@ extension MobileHostAuthorizationTests.RemoteMacGroupTests {
             ? sizing.terminalSharing.setPolicy(.fitEveryone, surfaceID: mirror.id)
             : sizing.terminalSharing.setMode(mode, surfaceID: mirror.id))
         await waitFor(mode == .largest ? before : try size(of: mirror), of: source, on: opened)
+        // This Mac's own rule would come after the picture that has its pane's size.
+        await laptop.wait { opened.host.requests.successes(of: "mobile.terminal.viewport") > 0 }
         for _ in 0..<20 { await laptop.provider(opened.host)?.link.fetchNow() }
         let host = try #require(sizing.localSizingHost(surfaceID: source.id, create: false))
         #expect(host.phoneParticipantIDs.count == 1)
