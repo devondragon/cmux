@@ -110,11 +110,13 @@ extension MobileHostAuthorizationTests.RemoteMacGroupTests {
     /// file, a tab of the host is the only one that it sees. The guess must not make a view.
     @Test func aTabBesideSomethingThatIsNoTerminalMakesNoView() async throws {
         let opened = try await shareThree()
-        let own = try addWorkspace("own", .cloudVMLoading)
-        try await put(opened.members[1], of: opened, into: own, .openedThere)
+        let own = try addWorkspace("own", .cloudVMLoading), docs = opened.members[1]
+        try await put(docs, of: opened, into: own, .openedThere)
         #expect(own.cloudBindingState.viewedHostWorkspace == nil)
         let opening = try await openGroup(opened)
-        #expect(titles(in: opening.groupID) == ["Website", "docs", "blog"])
+        // Not by title: with this guess, the catalog also gives the host's workspace the name of the one here.
+        #expect(views(of: docs, on: opened.host).filter { $0 !== own }.map(\.groupId) == [opening.groupID])
+        #expect(titles(in: opening.groupID).count == 3)
         #expect(own.groupId == nil)
         await tearDown(opened.host)
     }
