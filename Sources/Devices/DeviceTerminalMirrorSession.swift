@@ -571,6 +571,7 @@ extension DeviceTerminalMirrorSession: TerminalSharingSurfaceControlling {
                 }
                 guard let self else { return }
                 self.viewer?.reattached()
+                self.userDidUse() // Fork: a lost link while this Mac was disconnected has cleared it
                 self.publishSharing()
                 // Re-anchor on a fresh replay: the host dropped this Mac's
                 // viewport and input while it was disconnected.
