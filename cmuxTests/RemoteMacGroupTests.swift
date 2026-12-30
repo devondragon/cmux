@@ -880,8 +880,7 @@ extension MobileHostAuthorizationTests {
 
             // The next connection brings the rest by itself.
             await laptop.connect(shared.id)
-            await waitForGroup(shared.group, of: shared.members, on: shared.host)
-            await finishPasses(shared.id)
+            await catchUp(shared)
             #expect(titles(in: opening.groupID) == names)
             #expect(try localGroup(opening.groupID).follows?.dismissed.isEmpty == true)
             await tearDown(shared.host)
