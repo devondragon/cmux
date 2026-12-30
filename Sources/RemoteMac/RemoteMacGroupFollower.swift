@@ -23,6 +23,7 @@ final class RemoteMacGroupFollower {
     let managers: @MainActor () -> [TabManager]
     private let windowLimit: Int
     private let savedGroups: @MainActor () -> SavedWorkspaceGroupController?
+    private let isUserElsewhere: @MainActor () -> Bool
     let turns: RemoteMacTurnQueue
     /// What is known from each host's current connection.
     var memories: [RemoteMacID: RemoteMacConnectionMemory] = [:]
@@ -34,6 +35,7 @@ final class RemoteMacGroupFollower {
     ///   - managers: All windows.
     ///   - windowLimit: How many workspaces a window can hold.
     ///   - savedGroups: Opens the closed copy of a group that is saved.
+    ///   - isUserElsewhere: See ``RemoteMacWindows/isUserElsewhere``.
     ///   - whenWindowsAreRestored: Returns once the windows are back after a start. Nothing is opened, closed
     ///     or decided before, because a workspace that isn't back yet would count as closed by the user.
     ///     Every later restore is over before anything else can run.
@@ -41,12 +43,14 @@ final class RemoteMacGroupFollower {
         catalog: SurfaceCatalog, managers: @escaping @MainActor () -> [TabManager],
         windowLimit: Int = SessionPersistencePolicy.maxWorkspacesPerWindow,
         savedGroups: @escaping @MainActor () -> SavedWorkspaceGroupController? = { nil },
+        isUserElsewhere: @escaping @MainActor () -> Bool = { RemoteMacAppWindows().isUserElsewhere },
         whenWindowsAreRestored: @escaping @MainActor () async -> Void = {}
     ) {
         self.catalog = catalog
         self.managers = managers
         self.windowLimit = windowLimit
         self.savedGroups = savedGroups
+        self.isUserElsewhere = isUserElsewhere
         turns = RemoteMacTurnQueue(whenReady: whenWindowsAreRestored)
     }
 
@@ -108,7 +112,7 @@ final class RemoteMacGroupFollower {
                 hasSelected = true
             }
             // With failures, the Connect window stays in front and names them.
-            if hasSelected, work.failed.isEmpty, !isUserElsewhere,
+            if hasSelected, work.failed.isEmpty, mayTakeKeyboard,
                let header = place.manager.workspaceGroupAnchor(for: place.group.id),
                place.manager.selectedTabId == header.id {
                 new?.closeFirstWorkspace()
@@ -529,12 +533,9 @@ final class RemoteMacGroupFollower {
         return true
     }
 
-    /// Whether the user went on to a terminal window, a form of the Connect window or another app while a
-    /// group opened. Then no window comes to the front.
-    private var isUserElsewhere: Bool {
-        guard NSApp.isActive, !isFormOpen, let window = NSApp.keyWindow else { return true }
-        return AppDelegate.shared?.contextForMainTerminalWindow(window) != nil
-    }
+    /// Whether a window may come to the front, and its terminal get the keyboard. Not if the user went on to a
+    /// terminal window, a form of the Connect window or another app in the meantime.
+    private var mayTakeKeyboard: Bool { !isFormOpen && !isUserElsewhere() }
 
     /// Whether the Connect window has a form or a question open. What the user types belongs there, and could
     /// be a pairing code.
@@ -544,9 +545,9 @@ final class RemoteMacGroupFollower {
         }
     }
 
-    /// Selects a workspace and gives it the focus, also in another window. A form keeps the keyboard.
+    /// Selects a workspace, and gives it the focus unless the user went on to something else. It can be in any window.
     private func focus(_ workspace: Workspace, panel: UUID? = nil) {
-        guard !isFormOpen, let panel = panel ?? workspace.focusedPanelId else {
+        guard mayTakeKeyboard, let panel = panel ?? workspace.focusedPanelId else {
             workspace.owningTabManager?.selectWorkspace(workspace)
             return
         }

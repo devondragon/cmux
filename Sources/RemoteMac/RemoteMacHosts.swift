@@ -133,7 +133,8 @@ final class RemoteMacHosts: PairedMacPaneOwner, RemoteMacHostList {
         self.makeDialer = makeDialer
         follower = RemoteMacGroupFollower(
             catalog: catalog, managers: { AppDelegate.shared?.liveWorkspaceIdentityTabManagers() ?? [] },
-            savedGroups: savedGroups, whenWindowsAreRestored: whenWindowsAreRestored
+            savedGroups: savedGroups, isUserElsewhere: { windows.isUserElsewhere },
+            whenWindowsAreRestored: whenWindowsAreRestored
         )
     }
 
@@ -426,7 +427,8 @@ final class RemoteMacHosts: PairedMacPaneOwner, RemoteMacHostList {
 
     /// Opens one of a host's workspaces as a new workspace here, unless it is open already.
     ///
-    /// - Parameter focus: Whether to select it, also when it was open.
+    /// - Parameter focus: Whether to select it, also when it was open. Its window comes to the front unless the user
+    ///   went on to another one.
     /// - Throws: ``RemoteMacGroupError/closedHere`` when the user closed it, or its window, while it was opening.
     func open(workspaceID: String, on id: RemoteMacID, focus: Bool) async throws {
         let (host, provider) = try connectedHost(id)
