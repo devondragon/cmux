@@ -48,6 +48,17 @@ extension Workspace {
     }
 }
 
+extension Workspace {
+    /// Fork: whether the name of this workspace is also the name of that one on another machine. A paired Mac takes
+    /// a workspace's name only from its view here. The catalog also guesses which one a workspace of the user with a
+    /// tab of the host stands for, and must not rename it there. It is always true for other machines.
+    func givesItsName(to remoteWorkspaceID: String, on machine: SurfaceMachineID) -> Bool {
+        guard let hostID = machine.pairedHostID?.hex else { return true }
+        let view = HostWorkspaceReference(hostID: hostID, workspaceID: remoteWorkspaceID)
+        return cloudBindingState.viewedHostWorkspace == view || hostContents(on: hostID).view == remoteWorkspaceID
+    }
+}
+
 extension SessionWorkspaceSnapshot {
     /// Fork: what this workspace has of a paired host.
     func hostContents(on hostID: String) -> HostWorkspaceContents {

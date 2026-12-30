@@ -68,6 +68,7 @@ extension SurfaceCatalog {
             ?? cloudWorkspaceRenameService.inferredRemoteWorkspaceTarget(
                 projections: projections.filter { $0.workspaceID == workspace.id }, resources: [], resourcesByID: resources
             ) else { return nil }
+        guard workspace.givesItsName(to: target.remoteWorkspaceID, on: target.machine) else { return nil } // Fork
         // Cloud workspaces have one nonempty daemon name. A local-only clear
         // would violate layout/sidebar parity. Local and SSH owners return nil
         // above and retain their existing clear semantics.

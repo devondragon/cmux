@@ -213,6 +213,7 @@ final class CloudWorkspaceRenameService {
             target = nil
         }
         guard let target else { return }
+        guard workspace.givesItsName(to: target.remoteWorkspaceID, on: target.machine) else { return } // Fork
         let remoteWorkspaceName = snapshot.resources(on: target.machine)
             .flatMap(\.remoteWorkspaces)
             .first(where: { $0.id == target.remoteWorkspaceID })?.name
