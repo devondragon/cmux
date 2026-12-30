@@ -903,6 +903,27 @@ extension MobileHostAuthorizationTests {
             await tearDown(shared.host)
         }
 
+        /// A host that means harm. A terminal is in one workspace, so the others have none. Trying thousands of those
+        /// would block this Mac.
+        @Test func workspacesThatNameTheSameTerminalAreNotTried() async throws {
+            let shared = try await shareThree()
+            let mirror = try #require(laptop.provider(shared.host)).link.mirror.workspaces
+            let record = try #require(mirror.orderedRecords.first { $0.id == shared.members[2].id.uuidString })
+            try pretend(["shop", "news"].map { title in
+                WorkspaceSyncRecord(
+                    id: UUID().uuidString, windowID: record.windowID, title: title, currentDirectory: nil,
+                    isSelected: false, isPinned: false, groupID: shared.group.uuidString, preview: nil, previewAt: nil,
+                    lastActivityAt: 0, hasUnread: false, sortIndex: record.sortIndex + 1, terminals: record.terminals
+                )
+            }, in: .workspaces, after: mirror.cursor, on: shared.host)
+            var steps: [[Int]] = []
+            let opening = try await openGroup(shared) { steps.append([$0, $1]) }
+            #expect(steps == [[0, 3], [1, 3], [2, 3], [3, 3]])
+            #expect(opening.failed.isEmpty)
+            #expect(titles(in: opening.groupID) == ["Website", "docs", "blog"])
+            await tearDown(shared.host)
+        }
+
         /// The user deletes the group at the first moment after the laptop has made a workspace for it. That one
         /// is in the group by then, with all of its tabs, so it goes too.
         @Test func aGroupDeletedWhileItOpensLeavesNothing() async throws {
