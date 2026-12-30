@@ -195,12 +195,13 @@ extension MobileHostAuthorizationTests.RemoteMacGroupTests {
             let pane = laptop.panes(of: opened.host).first { $0.resource.key == source.id.uuidString }
             return try #require(pane.flatMap { view.terminalPanel(for: $0.panelID) })
         }
-        for (index, mirror) in mirrors.enumerated() {
+        for mirror in mirrors {
             try await run(mirror, in: NSSize(width: 360, height: 200), of: window)
-            mirror.surface.setRendererPortalVisible(index < 2)
             await laptop.wait { mirror.deviceAttachment?.isConnected == true }
         }
         provider.isAppActive = { true }
+        // At once before the focus. No window of the app shows these panes, and it would say so at its next look.
+        for (index, mirror) in mirrors.enumerated() { mirror.surface.setRendererPortalVisible(index < 2) }
         mirrors[0].onTerminalFocus?()
         let own = try #require(mirrors[0].surface.naturalGridSize())
         let here = TerminalGridSize(cols: max(own.columns, 20), rows: max(own.rows, 5))
