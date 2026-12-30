@@ -453,9 +453,12 @@ extension MobileHostAuthorizationTests {
             }
             #expect(manager.workspaceGroups.map(\.id) == [shared.group])
 
+            var steps: [[Int]] = []
             let opening = try await follower(room: 1).open(
                 groupID: shared.group.uuidString, on: paired, provider: provider, in: manager
-            ) { _, _ in }
+            ) { steps.append([$0, $1]) }
+            // Once it is full, the others aren't tried one by one. A host can list thousands.
+            #expect(steps == [[0, 3], [1, 3], [3, 3]])
             #expect(opening.failed == ["docs", "blog"])
             #expect(opening.windowLimit == manager.tabs.count)
             #expect(titles(in: opening.groupID) == ["Website"])
