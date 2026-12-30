@@ -268,15 +268,16 @@ extension MobileHostAuthorizationTests.RemoteMacGroupTests {
         try await run(source, in: NSSize(width: 700, height: 500), of: window)
         let before = try #require(actualSize(of: source))
         _ = sizing.localSizingHost(surfaceID: source.id, create: true)
-        if mode == .smallest {
-            #expect(sizing.localSizingSetPolicy(surfaceID: source.id, policy: TerminalSizingPolicy(mode: .largest)))
-        }
         _ = try await follow(opened, in: there)
         try await runViews(of: opened.members, on: opened, in: there.window)
         let mirror = try terminal(of: try view(of: opened.members[1], on: opened.host))
         #expect(sizing.localSizingHost(surfaceID: source.id, create: false)?.phoneParticipantIDs.isEmpty == true)
 
-        #expect(sizing.terminalSharing.setMode(mode, surfaceID: mirror.id))
+        // "Smallest" is the default. `setMode` skips a rule that is set already, and this Mac's own rule must not
+        // replace it now.
+        #expect(mode == .smallest
+            ? sizing.terminalSharing.setPolicy(.fitEveryone, surfaceID: mirror.id)
+            : sizing.terminalSharing.setMode(mode, surfaceID: mirror.id))
         await waitFor(mode == .largest ? before : try size(of: mirror), of: source, on: opened)
         for _ in 0..<20 { await laptop.provider(opened.host)?.link.fetchNow() }
         let host = try #require(sizing.localSizingHost(surfaceID: source.id, create: false))
