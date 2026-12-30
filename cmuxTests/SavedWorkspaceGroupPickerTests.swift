@@ -118,7 +118,7 @@ private final class StubSavedWorkspaceGroupPrompts: SavedWorkspaceGroupPrompting
         return await answerClose(closeReviews.count)
     }
 
-    func confirmDeleteGroup(name: String, memberCount: Int, deletesSavedCopy: Bool) -> Bool {
+    func confirmDeleteGroup(name: String, memberCount: Int, deletesSavedCopy: Bool, remoteNote: String?) -> Bool {
         Issue.record("The picker does not ask this")
         return false
     }

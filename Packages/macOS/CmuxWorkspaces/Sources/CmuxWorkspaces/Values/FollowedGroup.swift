@@ -58,6 +58,14 @@ public struct FollowedGroup: Codable, Hashable, Sendable {
         self.dismissed = dismissed
     }
 
+    /// Returns whether both records are about the same group of the same Mac,
+    /// whatever else is in them.
+    ///
+    /// - Parameter other: The record to compare with.
+    public func followsSameGroup(as other: FollowedGroup) -> Bool {
+        hostID == other.hostID && groupID == other.groupID
+    }
+
     private enum CodingKeys: String, CodingKey {
         case hostID, groupID, name, icon, header, order, opened, dismissed
     }

@@ -112,11 +112,11 @@ extension MobileHostAuthorizationTests.RemoteMacGroupTests {
         try #require((other ?? manager).workspaceGroups.first { $0.id == group }?.follows)
     }
 
-    private func titles(in group: UUID, of other: LaptopWindow) -> [String?] {
+    func titles(in group: UUID, of other: LaptopWindow) -> [String?] {
         other.manager.tabs.filter { $0.groupId == group }.map(\.customTitle)
     }
 
-    private func addToHostGroup(_ title: String, _ shared: Opened) throws -> Workspace {
+    func addToHostGroup(_ title: String, _ shared: Opened) throws -> Workspace {
         let new = try addWorkspace(title)
         manager.addWorkspaceToGroup(workspaceId: new.id, groupId: shared.group)
         return new
@@ -466,7 +466,7 @@ extension MobileHostAuthorizationTests.RemoteMacGroupTests {
         await tearDown(opened.host)
     }
 
-    private func waitUntilFilled(_ member: Workspace, on host: RemoteMacTestHost) async {
+    func waitUntilFilled(_ member: Workspace, on host: RemoteMacTestHost) async {
         await laptop.wait {
             views(of: member, on: host).contains { view in
                 view.panels.values.contains { ($0 as? TerminalPanel)?.deviceAttachment?.isConnected == true }

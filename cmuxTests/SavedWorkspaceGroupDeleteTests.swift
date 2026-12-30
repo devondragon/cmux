@@ -18,6 +18,7 @@ private final class DeletePrompts: SavedWorkspaceGroupPrompting {
         let name: String
         let memberCount: Int
         let deletesSavedCopy: Bool
+        var remoteNote: String?
     }
 
     /// Runs while the question is up. The number counts questions from 1.
@@ -25,8 +26,10 @@ private final class DeletePrompts: SavedWorkspaceGroupPrompting {
     private(set) var questions: [Question] = []
     private(set) var messages: [SavedWorkspaceGroupMessage] = []
 
-    func confirmDeleteGroup(name: String, memberCount: Int, deletesSavedCopy: Bool) -> Bool {
-        questions.append(Question(name: name, memberCount: memberCount, deletesSavedCopy: deletesSavedCopy))
+    func confirmDeleteGroup(name: String, memberCount: Int, deletesSavedCopy: Bool, remoteNote: String?) -> Bool {
+        questions.append(Question(
+            name: name, memberCount: memberCount, deletesSavedCopy: deletesSavedCopy, remoteNote: remoteNote
+        ))
         return answer(questions.count)
     }
 
@@ -438,6 +441,24 @@ final class SavedWorkspaceGroupDeleteTests {
         #expect(alert.buttons.map(\.keyEquivalent) == [deletesSavedCopy ? "" : "\r", "\u{1b}"])
         #expect((alert.window.defaultButtonCell == nil) == deletesSavedCopy)
         #expect(alert.window.initialFirstResponder === alert.buttons[deletesSavedCopy ? 1 : 0])
+    }
+
+    /// What goes on on another Mac comes between the question and the warning about the copy.
+    @Test(arguments: [false, true], [0, 3])
+    func shownDialogSaysWhatKeepsRunning(deletesSavedCopy: Bool, memberCount: Int) throws {
+        var shown: NSAlert?
+        _ = confirmDeleteWorkspaceGroup(
+            groupName: "Website", memberCount: memberCount, deletesSavedCopy: deletesSavedCopy,
+            remoteNote: "The remote workspaces keep running on Studio."
+        ) {
+            shown = $0
+            return .alertSecondButtonReturn
+        }
+
+        let parts = try #require(shown).informativeText.components(separatedBy: "\n\n")
+        let question = "Delete the group \u{201C}Website\u{201D} and close its 3 workspaces?"
+        #expect(parts == (memberCount == 0 ? [] : [question]) + ["The remote workspaces keep running on Studio."]
+            + (deletesSavedCopy ? ["Its saved copy is deleted too. You can't undo that."] : []))
     }
 
     /// A group with only a header that is not saved closes without a question, so this needs no dialog.

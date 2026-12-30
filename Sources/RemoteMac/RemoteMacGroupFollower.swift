@@ -22,6 +22,7 @@ final class RemoteMacGroupFollower {
     let catalog: SurfaceCatalog
     let managers: @MainActor () -> [TabManager]
     private let windowLimit: Int
+    private let savedGroups: @MainActor () -> SavedWorkspaceGroupController?
     let turns: RemoteMacTurnQueue
     /// What is known from each host's current connection.
     var memories: [RemoteMacID: RemoteMacConnectionMemory] = [:]
@@ -32,17 +33,20 @@ final class RemoteMacGroupFollower {
     /// - Parameters:
     ///   - managers: All windows.
     ///   - windowLimit: How many workspaces a window can hold.
+    ///   - savedGroups: Opens the closed copy of a group that is saved.
     ///   - whenWindowsAreRestored: Returns once the windows are back after a start. Nothing is opened, closed
     ///     or decided before, because a workspace that isn't back yet would count as closed by the user.
     ///     Every later restore is over before anything else can run.
     init(
         catalog: SurfaceCatalog, managers: @escaping @MainActor () -> [TabManager],
         windowLimit: Int = SessionPersistencePolicy.maxWorkspacesPerWindow,
+        savedGroups: @escaping @MainActor () -> SavedWorkspaceGroupController? = { nil },
         whenWindowsAreRestored: @escaping @MainActor () async -> Void = {}
     ) {
         self.catalog = catalog
         self.managers = managers
         self.windowLimit = windowLimit
+        self.savedGroups = savedGroups
         turns = RemoteMacTurnQueue(whenReady: whenWindowsAreRestored)
     }
 

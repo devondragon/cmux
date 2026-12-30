@@ -27,7 +27,7 @@ struct SavedWorkspaceGroupDeleteFlow {
             if deletesSavedCopy || isPinned || confirmation.containedWorkspaceCount > 0 {
                 guard prompts.confirmDeleteGroup(
                     name: confirmation.groupName, memberCount: confirmation.containedWorkspaceCount,
-                    deletesSavedCopy: deletesSavedCopy
+                    deletesSavedCopy: deletesSavedCopy, remoteNote: nil
                 ) else { return nil }
             }
             // A save can finish while the question is up. Nobody agreed to delete that copy.

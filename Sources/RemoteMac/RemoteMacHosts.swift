@@ -102,6 +102,7 @@ final class RemoteMacHosts: PairedMacPaneOwner, RemoteMacHostList {
     ///   - whenWindowsAreRestored: Returns once this Mac's windows are back after a start. Until then, nobody
     ///     knows which workspaces of a followed group are open.
     ///   - clock: Limits how long a script waits for a new workspace.
+    ///   - savedGroups: Opens the saved copies of followed groups.
     ///   - makeDialer: Makes the dialer, which must ask the same policy.
     init(
         store: PairedMacStore,
@@ -114,6 +115,9 @@ final class RemoteMacHosts: PairedMacPaneOwner, RemoteMacHostList {
         windows: any RemoteMacWindows,
         whenWindowsAreRestored: @escaping @MainActor () async -> Void,
         clock: any Clock<Duration> = ContinuousClock(),
+        savedGroups: @escaping @MainActor () -> SavedWorkspaceGroupController? = {
+            AppDelegate.shared?.savedWorkspaceGroupController
+        },
         makeDialer: @escaping @Sendable (RemoteMacIdentity) -> any RemoteMacDialing
     ) {
         self.store = store
@@ -129,7 +133,7 @@ final class RemoteMacHosts: PairedMacPaneOwner, RemoteMacHostList {
         self.makeDialer = makeDialer
         follower = RemoteMacGroupFollower(
             catalog: catalog, managers: { AppDelegate.shared?.liveWorkspaceIdentityTabManagers() ?? [] },
-            whenWindowsAreRestored: whenWindowsAreRestored
+            savedGroups: savedGroups, whenWindowsAreRestored: whenWindowsAreRestored
         )
     }
 

@@ -24,7 +24,7 @@ private final class MessageRecorder: SavedWorkspaceGroupPrompting {
         return false
     }
 
-    func confirmDeleteGroup(name: String, memberCount: Int, deletesSavedCopy: Bool) -> Bool {
+    func confirmDeleteGroup(name: String, memberCount: Int, deletesSavedCopy: Bool, remoteNote: String?) -> Bool {
         Issue.record("Saving asks nothing")
         return false
     }

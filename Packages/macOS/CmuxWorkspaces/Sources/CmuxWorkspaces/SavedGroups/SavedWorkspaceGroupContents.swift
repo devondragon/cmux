@@ -14,4 +14,14 @@ public protocol SavedWorkspaceGroupContents: Codable, Sendable {
     ///
     /// The store keeps these for its list and lets go of the contents.
     var workspaceSummaries: [SavedWorkspaceSummary] { get }
+
+    /// The group on another Mac that this group follows, or `nil` for an ordinary group.
+    ///
+    /// It is `nil` unless a type says otherwise.
+    var followedGroup: FollowedGroup? { get }
+}
+
+extension SavedWorkspaceGroupContents {
+    /// Contents that know nothing about following belong to an ordinary group.
+    public var followedGroup: FollowedGroup? { nil }
 }

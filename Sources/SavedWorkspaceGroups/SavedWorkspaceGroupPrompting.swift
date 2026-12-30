@@ -10,7 +10,8 @@ protocol SavedWorkspaceGroupPrompting {
     /// - Parameters:
     ///   - memberCount: The workspaces in the group without its header.
     ///   - deletesSavedCopy: Whether the group's saved copy is deleted too.
-    func confirmDeleteGroup(name: String, memberCount: Int, deletesSavedCopy: Bool) -> Bool
+    ///   - remoteNote: Says which work goes on on other Macs, or `nil` if there is none.
+    func confirmDeleteGroup(name: String, memberCount: Int, deletesSavedCopy: Bool, remoteNote: String?) -> Bool
     /// Asks whether to delete saved groups for good.
     func confirmDelete(_ rows: [SavedWorkspaceGroupPickerRow], in window: NSWindow?) async -> Bool
     /// Shows a message and waits until it is dismissed.

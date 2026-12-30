@@ -2,9 +2,10 @@ import AppKit
 
 /// Confirmation dialog for destructive group deletion.
 @MainActor
-// Fork: `deletesSavedCopy` says that the group's saved copy is deleted too. `run` shows the finished dialog.
+// Fork: `deletesSavedCopy` says that the group's saved copy is deleted too. `remoteNote` says which work goes on
+// on other Macs. `run` shows the finished dialog.
 func confirmDeleteWorkspaceGroup(
-    groupName: String, memberCount: Int, deletesSavedCopy: Bool = false,
+    groupName: String, memberCount: Int, deletesSavedCopy: Bool = false, remoteNote: String? = nil,
     run: @MainActor (NSAlert) -> NSApplication.ModalResponse = { $0.runCmuxModal() }
 ) -> Bool {
     let title = String(

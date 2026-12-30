@@ -33,4 +33,22 @@ protocol SavedWorkspaceGroupHosting: AnyObject {
     ) -> (manager: TabManager, panelIdsByWorkspace: [[UUID: UUID]])?
     /// Brings the manager's window to the front.
     func activate(_ manager: TabManager)
+    /// Runs the work while nothing else opens or closes something because of these paired Macs.
+    ///
+    /// It waits for what is under way, for example for the workspaces of a group that is just being opened.
+    /// What comes up during the work runs after it, and then looks at what the work changed.
+    ///
+    /// - Parameter hostIDs: The paired Macs, as in ``FollowedGroup/hostID``.
+    func inTurn<Value: Sendable>(
+        ofHosts hostIDs: Set<String>, _ work: @escaping @MainActor () async throws -> Value
+    ) async throws -> Value
+}
+
+extension SavedWorkspaceGroupHosting {
+    /// Runs the work at once, because nothing follows another Mac here.
+    func inTurn<Value: Sendable>(
+        ofHosts hostIDs: Set<String>, _ work: @escaping @MainActor () async throws -> Value
+    ) async throws -> Value {
+        try await work()
+    }
 }

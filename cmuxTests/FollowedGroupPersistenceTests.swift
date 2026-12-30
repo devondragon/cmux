@@ -27,6 +27,35 @@ final class FollowedGroupPersistenceTests {
         var workspaceGroups: [OlderGroup]?
     }
 
+    /// A saved copy as a dmux without following reads it, with the checks of its store.
+    private struct OlderCopy: Decodable {
+        struct Contents: Decodable {
+            struct Window: Decodable {
+                struct Member: Decodable {
+                    var customTitle: String?
+                    var processTitle: String
+                    var groupId: UUID?
+                }
+
+                var workspaces: [Member]
+                var workspaceGroups: [OlderGroup]?
+            }
+
+            var tabManager: Window
+        }
+
+        var formatVersion: Int
+        var id: UUID
+        var name: String
+        var workspaceCount: Int
+        var savedAt: Date
+        var closedItsWindow: Bool
+        var snapshot: Contents
+    }
+
+    /// A way to bring back a window of an earlier time.
+    enum EarlierWindow: CaseIterable, Sendable { case recentlyClosed, previousLaunch, otherInstall }
+
     enum RecordChange: CaseIterable, Sendable {
         case name, icon, header, order, opened, dismissed, stopped
     }
@@ -163,6 +192,54 @@ final class FollowedGroupPersistenceTests {
         #expect(memberTitles(in: window) == ["Header", "a", "b"])
     }
 
+    @Test func anOlderAppReadsASavedCopy() async throws {
+        _ = try await controller.save(groupId: groupId, in: manager)
+        let file = folder.appendingPathComponent("groups/\(groupId.uuidString).json")
+        let data = try Data(contentsOf: file)
+        #expect(String(decoding: data, as: UTF8.self).contains(record.hostID))
+
+        let copy = try JSONDecoder().decode(OlderCopy.self, from: data)
+
+        // An older store refuses every other version, and a copy whose contents name another group.
+        #expect(copy.formatVersion == 1)
+        #expect(copy.id == groupId)
+        #expect(copy.snapshot.tabManager.workspaceGroups?.map(\.id) == [groupId])
+        #expect(copy.name == "Group")
+        #expect(copy.workspaceCount == 3)
+        #expect(copy.snapshot.tabManager.workspaces.map(\.customTitle) == ["Header", "a", "b"])
+        #expect(copy.snapshot.tabManager.workspaceGroups?.first?.anchorMemberIndex == 0)
+    }
+
+    @Test func aCopyWithoutTheKeyOpensAsAnOrdinaryGroup() async throws {
+        _ = try await controller.save(groupId: groupId, in: manager)
+        let file = folder.appendingPathComponent("groups/\(groupId.uuidString).json")
+        var copy = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])
+        var snapshot = try #require(copy["snapshot"] as? [String: Any])
+        var window = try #require(snapshot["tabManager"] as? [String: Any])
+        var groups = try #require(window["workspaceGroups"] as? [[String: Any]])
+        #expect(groups[0].removeValue(forKey: "follows") != nil)
+        window["workspaceGroups"] = groups
+        snapshot["tabManager"] = window
+        copy["snapshot"] = snapshot
+        try JSONSerialization.data(withJSONObject: copy).write(to: file)
+        manager.finalizeAllWorkspacesForWindowClose()
+        host.openManagers = [Self.makeManager()]
+
+        #expect(try await controller.listings().map(\.followedGroup) == [nil])
+        let result = try await controller.open(
+            ids: [groupId], destination: .window(host.openManagers[0]), activate: false
+        )
+
+        #expect(result.openedGroupIds == [groupId])
+        #expect(memberTitles(in: host.openManagers[0]) == ["Header", "a", "b"])
+        #expect(follows(in: host.openManagers[0]) == nil)
+    }
+
+    @Test func aSavedCopySaysWhatItFollows() async throws {
+        _ = try await controller.save(groupId: groupId, in: manager)
+        #expect(try await controller.listings().map(\.followedGroup) == [record])
+    }
+
     @Test func automaticSaveStoresAChangeOfOnlyTheRecord() async throws {
         _ = try await controller.save(groupId: groupId, in: manager)
 
@@ -216,6 +293,35 @@ final class FollowedGroupPersistenceTests {
         #expect(reopened)
         #expect(follows(in: window) == record)
         #expect(memberTitles(in: window) == ["Header", "a", "b"])
+    }
+
+    /// The window has an earlier version of a group. Another group may follow the same host group by now, in any
+    /// window, and only one may.
+    @Test(arguments: EarlierWindow.allCases, [true, false])
+    func anEarlierWindowBringsNoSecondFollower(_ earlier: EarlierWindow, isFollowed: Bool) throws {
+        let session = session()
+        let other = Self.makeManager()
+        let member = try #require(other.addWorkspaceIfActive(autoWelcomeIfNeeded: false)).id
+        let live = try #require(other.createWorkspaceGroup(name: "Live", childWorkspaceIds: [member]))
+        var current = record
+        // Only the host and the group count.
+        current.name = "Shop"
+        current.opened = []
+        if !isFollowed { current = FollowedGroup(hostID: record.hostID, groupID: "another", name: "Website") }
+        other.setFollowedGroup(groupId: live, current)
+        host.openManagers = [other]
+
+        let saver = controller.saver
+        let window = switch earlier {
+        case .recentlyClosed: saver.preparingToReopenClosedWindow(session.windows[0])
+        case .previousLaunch: saver.preparingToRestorePreviousLaunch(session).windows[0]
+        case .otherInstall: saver.preparingToRestorePreviousLaunch(saver.preparingToImport(session)).windows[0]
+        }
+
+        #expect(window.tabManager.workspaceGroups?.map(\.id) == [groupId])
+        #expect(window.tabManager.workspaceGroups?.first?.follows == (isFollowed ? nil : record))
+        #expect(window.tabManager.workspaces.count == 4)
+        #expect(other.workspaceGroups.first?.follows == current)
     }
 
     // MARK: The window's own methods
