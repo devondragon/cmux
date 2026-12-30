@@ -172,6 +172,8 @@ Each saved group is one file, `~/Library/Application Support/cmux/saved-workspac
 
 After you pair with another Mac in **File > Connect to Remote dmux Host**, that window lists the other Mac's workspaces and groups. **Open Group** opens a whole group on this Mac, with every workspace that has a terminal, and its tabs and splits. From then on the group here follows the group there. Below, the *host* is the Mac where the work runs, for example "Studio".
 
+Both Macs need a version of dmux with followed groups. Update the host first. While it quits, a host with an older version looks as if its workspaces were closed one by one, so their views here can close. They open again after the host has restarted, but a group whose views all closed is gone, and you have to use Open Group again.
+
 Open Group selects a group that is already open, and opens again what you closed in it. If the group isn't open but has a saved copy, it opens that copy.
 
 ### What follows the host
@@ -189,7 +191,9 @@ While the host is connected, these changes come over by themselves. After a reco
 
 Whether the group is collapsed or pinned is up to each Mac. A name, icon or order that you change here stays until the host changes the same thing. With **Keep Sorted by Name** on, the host's order is ignored.
 
-Nothing you do to the group here closes anything on the host, except closing a single tab or split. A workspace that you close here, or move out of the group, stays out until you open it again with Open Group. You can also drag local workspaces into the group. They stay local, and they keep their places.
+Nothing you do to the group here closes anything on the host, except closing a single tab or split. A workspace that you close here stays closed until you open it again with Open Group, or with **Open** beside the workspace itself. There is one exception: if the host had taken it out of the group before you closed it, it opens again when the host adds it to the group again. One that you move out of the group stays out until you use Open Group.
+
+You can also drag local workspaces into the group. They stay local, and they keep their places. A local workspace with a tab that you dragged over from the host stays local too. It doesn't stand for the host's workspace, so Open and Open Group still open that one in full.
 
 **Ungroup Workspaces** keeps the workspaces open and ends the following. Removing the pairing closes the remote workspaces and leaves an ordinary group with the local ones.
 
@@ -198,6 +202,8 @@ Nothing you do to the group here closes anything on the host, except closing a s
 The group's `+`, **New Workspace in Group**, and `⌘N` or **New Workspace** while a workspace of the group is selected make the workspace on the host, in the same group. The host puts it where its own `+` would, in the directory that its own group uses. Then it opens here and is selected, unless you selected something else in the meantime. Holding `⌘N` down makes only one.
 
 If the host isn't connected or refuses, a message says why, and no workspace is made on either Mac. If the answer gets lost, the message says that it isn't clear whether the workspace was made. If it was, it appears here by itself once the host is connected again. Check that before you try again.
+
+A double-click below the last row of the sidebar is outside every group. If a workspace of the host is selected, it makes the new workspace on the host too, but in no group.
 
 **New Local Workspace**, new browser and Cloud workspaces, and a New Workspace action that you configured to do something else stay on this Mac. In a group that no longer exists on the host, `+` makes a local workspace.
 

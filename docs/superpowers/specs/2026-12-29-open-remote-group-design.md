@@ -167,7 +167,9 @@ reconnects it applies whatever changed in the meantime.
   socket commands that make a workspace in a group. They share one path.
 - Today New Workspace never starts anything on another Mac because of the
   selection. This changes that for followed groups only. New Local Workspace
-  still makes a local one there.
+  still makes a local one there. A double-click below the last sidebar row did
+  so before and still does: it makes a workspace on the host of the selected
+  view, outside the group.
 - The CLI and socket wait for the host and answer with the laptop's ID for the
   new workspace. They refuse options that the host doesn't take from a paired
   Mac, such as a command or a directory, and name them (my call). Ignoring them
