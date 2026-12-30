@@ -1,4 +1,5 @@
 import AppKit
+import CmuxRemoteMac
 import Testing
 
 #if canImport(cmux_DEV)
@@ -123,6 +124,20 @@ final class StartupRestoreGateTests {
         defer { tearDown() }
         app.prepareForExplicitOpenIntentAtStartup()
         #expect(app.startupRestoreGate.isOpen)
+    }
+
+    /// Nothing opens or closes for a paired Mac before every window is back. A workspace that isn't back yet would
+    /// count as closed by the user.
+    @Test func theFollowedGroupsWaitUntilItOpens() async throws {
+        defer { tearDown() }
+        let host = try #require(RemoteMacID(hex: String(repeating: "ab", count: 32)))
+        var hasRun = false
+        let turn = app.remoteMacController.hosts.follower.turns.add(for: host) { hasRun = true }
+        for _ in 0..<50 { await Task.yield() }
+        #expect(!hasRun)
+        app.prepareForExplicitOpenIntentAtStartup()
+        try await turn.value
+        #expect(hasRun)
     }
 
     @Test func theHostHearsAboutAQuitAndItsEnd() {
