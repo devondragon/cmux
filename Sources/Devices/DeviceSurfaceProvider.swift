@@ -37,8 +37,10 @@ final class DeviceSurfaceProvider: SurfaceProvider {
     /// Fork: sizing this Mac asks for on each terminal it mirrors; nil keeps the host's.
     /// With one, this Mac's size counts only for terminals that the user uses here.
     var preferredSizingPolicy: TerminalSizingPolicy?
-    /// Fork: whether a terminal that gets the focus gets it from the user.
+    /// Fork: whether a terminal that gets the focus gets it from the user: the app is active, and the terminal's
+    /// window is the key window.
     var isAppActive: @MainActor () -> Bool = { NSApp.isActive }
+    var isKeyWindow: @MainActor (NSWindow) -> Bool = { $0.isKeyWindow }
     /// Fork: called after everything this Mac publishes, which includes each change of the link.
     var onPublish: (@MainActor () -> Void)?
     private var restoreTasks: [UUID: Task<Void, Never>] = [:]

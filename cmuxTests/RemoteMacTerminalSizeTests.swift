@@ -74,6 +74,12 @@ extension MobileHostAuthorizationTests.RemoteMacGroupTests {
         #expect(actualSize(of: terminal) == size, sourceLocation: sourceLocation)
     }
 
+    /// The size of a pane here, as the host takes it.
+    private func size(of mirror: TerminalPanel) throws -> TerminalGridSize {
+        let own = try #require(mirror.surface.naturalGridSize())
+        return TerminalGridSize(cols: max(own.columns, 20), rows: max(own.rows, 5))
+    }
+
     // MARK: Nobody uses it here
 
     @Test func openingAGroupKeepsTheSizesOnTheHost() async throws {
@@ -141,6 +147,7 @@ extension MobileHostAuthorizationTests.RemoteMacGroupTests {
         let provider = try #require(laptop.provider(opened.host))
         // The user is in another app, and macOS gives the focus to the terminal anyway.
         provider.isAppActive = { false }
+        provider.isKeyWindow = { _ in true }
         mirror.onTerminalFocus?()
         for _ in 0..<5 { await provider.link.fetchNow() }
         #expect(decidedSize(of: source) == before)
@@ -181,6 +188,150 @@ extension MobileHostAuthorizationTests.RemoteMacGroupTests {
         await tearDown(opened.host)
     }
 
+    /// How the user gets to a window in which the terminal has the focus already.
+    enum Arrival: CaseIterable, Sendable { case windowBecomesKey, appBecomesActive }
+
+    /// AppKit gives the focus to a terminal in every window that comes on screen, and to the next one when another
+    /// workspace is selected there, also behind the window in use. When the user clicks into such a window, the focus
+    /// doesn't change any more, and by default the click only brings the window to the front.
+    @Test(arguments: Arrival.allCases)
+    func aTerminalBehindTheWindowInUseWaitsForTheUser(_ arrival: Arrival) async throws {
+        let opened = try await shareThree(), docs = opened.members[1]
+        let source = try terminal(of: docs), provider = try #require(laptop.provider(opened.host))
+        try await run(source, in: NSSize(width: 700, height: 500), of: window)
+        let before = try #require(actualSize(of: source))
+        var isActive = arrival == .windowBecomesKey, keyWindow: NSWindow?
+        provider.isAppActive = { isActive }
+        provider.isKeyWindow = { $0 === keyWindow }
+
+        // A window of the app, with all of its views.
+        laptop.windows.isEmpty = true
+        laptop.windows.isUserElsewhere = true
+        try await laptop.hosts.open(workspaceID: docs.id.uuidString, on: opened.id, focus: true)
+        let made = try #require(laptop.windows.window), mirror = try terminal(of: try view(of: docs, on: opened.host))
+        if arrival == .appBecomesActive { keyWindow = made }
+        await laptop.wait { mirror.hostedView.isSurfaceViewFirstResponder() && mirror.surface.hasLiveSurface }
+        await laptop.wait { mirror.deviceAttachment?.isConnected == true }
+        for _ in 0..<20 { await provider.link.fetchNow() }
+        #expect(!made.isKeyWindow)
+        #expect(decidedSize(of: source) == before)
+
+        let here = try size(of: mirror)
+        #expect(here != before)
+        switch arrival {
+        case .windowBecomesKey:
+            keyWindow = made
+            NotificationCenter.default.post(name: NSWindow.didBecomeKeyNotification, object: made)
+        case .appBecomesActive:
+            isActive = true
+            NotificationCenter.default.post(name: NSApplication.didBecomeActiveNotification, object: NSApp)
+        }
+        await waitFor(here, of: source, on: opened)
+        if let manager = laptop.windows.made.first { laptop.windows.close(manager) }
+        await tearDown(opened.host)
+    }
+
+    /// The link is up, but its first list isn't there yet. The use counts for as long as the link is up.
+    @Test func aUseRightAfterAReconnectCounts() async throws {
+        let opened = try await shareThree(), there = try LaptopWindow()
+        let source = try terminal(of: opened.members[1])
+        try await run(source, in: NSSize(width: 700, height: 500), of: window)
+        try await laptop.hosts.open(workspaceID: opened.members[1].id.uuidString, on: opened.id, focus: false)
+        try await runViews(of: [opened.members[1]], on: opened, in: there.window)
+        let mirror = try terminal(of: try view(of: opened.members[1], on: opened.host))
+        let provider = try #require(laptop.provider(opened.host))
+        provider.isAppActive = { true }
+        provider.isKeyWindow = { _ in true }
+
+        laptop.hosts.disconnect(opened.id)
+        hook.beforeTheNextListArrives { list in
+            #expect(provider.link.isConnected)
+            mirror.onTerminalFocus?()
+            return list
+        }
+        await laptop.connect(opened.id)
+        await waitFor(try size(of: mirror), of: source, on: opened)
+        for _ in 0..<5 { await provider.link.fetchNow() }
+
+        // The host hears of a new size of the pane.
+        try await run(mirror, in: NSSize(width: 500, height: 300), of: there.window)
+        await waitFor(try size(of: mirror), of: source, on: opened)
+        there.close()
+        await tearDown(opened.host)
+    }
+
+    /// A rule that the user chooses here in the size panel is about this Mac's pane too.
+    @Test(arguments: [TerminalSizingMode.latest, .largest, .smallest])
+    func aRuleChosenHereCountsAsUse(_ mode: TerminalSizingMode) async throws {
+        let opened = try await shareThree(), there = try LaptopWindow()
+        let source = try terminal(of: opened.members[1])
+        try await run(source, in: NSSize(width: 700, height: 500), of: window)
+        let before = try #require(actualSize(of: source))
+        _ = sizing.localSizingHost(surfaceID: source.id, create: true)
+        if mode == .smallest {
+            #expect(sizing.localSizingSetPolicy(surfaceID: source.id, policy: TerminalSizingPolicy(mode: .largest)))
+        }
+        _ = try await follow(opened, in: there)
+        try await runViews(of: opened.members, on: opened, in: there.window)
+        let mirror = try terminal(of: try view(of: opened.members[1], on: opened.host))
+        #expect(sizing.localSizingHost(surfaceID: source.id, create: false)?.phoneParticipantIDs.isEmpty == true)
+
+        #expect(sizing.terminalSharing.setMode(mode, surfaceID: mirror.id))
+        await waitFor(mode == .largest ? before : try size(of: mirror), of: source, on: opened)
+        for _ in 0..<20 { await laptop.provider(opened.host)?.link.fetchNow() }
+        let host = try #require(sizing.localSizingHost(surfaceID: source.id, create: false))
+        #expect(host.phoneParticipantIDs.count == 1)
+        #expect(host.state.policy.mode == mode)
+        // The others stay as they are.
+        let other = try terminal(of: opened.members[2])
+        #expect(sizing.localSizingHost(surfaceID: other.id, create: false)?.phoneParticipantIDs.isEmpty != false)
+        there.close()
+        await tearDown(opened.host)
+    }
+
+    /// The host has forgotten this Mac, for example after a restart, and the panel still has its row.
+    @Test func aChoiceWhetherThisMacCountsIsUse() async throws {
+        let opened = try await shareThree(), there = try LaptopWindow()
+        let source = try terminal(of: opened.members[1])
+        try await run(source, in: NSSize(width: 700, height: 500), of: window)
+        let before = try #require(actualSize(of: source))
+        _ = try await follow(opened, in: there)
+        try await runViews(of: opened.members, on: opened, in: there.window)
+        let mirror = try terminal(of: try view(of: opened.members[1], on: opened.host))
+        mirror.onManualMirrorExplicitInput?()
+        await waitFor(try size(of: mirror), of: source, on: opened)
+        laptop.hosts.disconnect(opened.id)
+        await waitFor(before, of: source, on: opened)
+        sizing.removeLocalSizingHost(surfaceID: source.id)
+        await laptop.connect(opened.id)
+        await catchUp(opened)
+        try await runViews(of: [opened.members[1]], on: opened, in: there.window)
+        #expect(sizing.localSizingHost(surfaceID: source.id, create: false) == nil)
+
+        func participant() -> TerminalSizingParticipant? {
+            let host = sizing.localSizingHost(surfaceID: source.id, create: false)
+            return host?.phoneParticipantIDs.first.flatMap { host?.state.participant($0)?.participant }
+        }
+        let me = try #require(sizing.terminalSharing.snapshot(for: mirror.id)?.selfParticipantID)
+        #expect(sizing.terminalSharing.setCountsOverride(false, participantID: me, surfaceID: mirror.id))
+        for _ in 0..<20 where participant()?.countsOverride != false { await laptop.provider(opened.host)?.link.fetchNow() }
+        #expect(participant()?.countsOverride == false)
+        await waitFor(before, of: source, on: opened)
+
+        // The host hears of a new size of the pane, and it still doesn't count.
+        try await run(mirror, in: NSSize(width: 500, height: 300), of: there.window)
+        let new = try size(of: mirror), deadline = ContinuousClock.now + .seconds(20)
+        while participant()?.viewport != new, ContinuousClock.now < deadline {
+            await laptop.provider(opened.host)?.link.fetchNow()
+            await withCheckedContinuation { continuation in DispatchQueue.main.async { continuation.resume() } }
+        }
+        #expect(participant()?.viewport == new)
+        #expect(participant()?.countsOverride == false)
+        #expect(decidedSize(of: source) == before)
+        there.close()
+        await tearDown(opened.host)
+    }
+
     /// The user sees both panes of a split, and works in one of them.
     @Test func thePanesBesideTheOneInUseCountIfTheyAreOnScreen() async throws {
         let docs = try addWorkspace("docs"), first = try terminal(of: docs)
@@ -200,6 +351,7 @@ extension MobileHostAuthorizationTests.RemoteMacGroupTests {
             await laptop.wait { mirror.deviceAttachment?.isConnected == true }
         }
         provider.isAppActive = { true }
+        provider.isKeyWindow = { _ in true }
         // At once before the focus. No window of the app shows these panes, and it would say so at its next look.
         for (index, mirror) in mirrors.enumerated() { mirror.surface.setRendererPortalVisible(index < 2) }
         mirrors[0].onTerminalFocus?()
@@ -225,7 +377,9 @@ extension MobileHostAuthorizationTests.RemoteMacGroupTests {
         #expect(sizing.localSizingHost(surfaceID: source.id, create: false)?.state.policy == policy)
 
         let mirror = try terminal(of: try view(of: opened.members[1], on: opened.host))
-        try #require(laptop.provider(opened.host)).isAppActive = { true }
+        let provider = try #require(laptop.provider(opened.host))
+        provider.isAppActive = { true }
+        provider.isKeyWindow = { _ in true }
         mirror.onTerminalFocus?()
         await laptop.wait {
             opened.host.requests.successes(of: "mobile.terminal.viewport") > 0
