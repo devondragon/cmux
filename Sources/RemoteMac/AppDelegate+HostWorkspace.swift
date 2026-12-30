@@ -12,7 +12,11 @@ extension AppDelegate {
     /// - Returns: False when the group follows no host group that is still there. Its new workspaces are local.
     func startWorkspaceOnHost(inFollowedGroup groupID: UUID, of manager: TabManager, event: NSEvent? = nil) -> Bool {
         guard let starter = hostWorkspaceStarter(inFollowedGroup: groupID, of: manager) else { return false }
-        if let event = event ?? NSApp.currentEvent, event.type == .keyDown, event.isARepeat { return true }
+        // Return held in the command palette chooses New Workspace once its results are there, and closes the palette.
+        let isReturn = { (key: NSEvent) in
+            key.keyCode == 36 && key.modifierFlags.isDisjoint(with: [.command, .control, .option])
+        }
+        if let event = event ?? NSApp.currentEvent, event.type == .keyDown, event.isARepeat, !isReturn(event) { return true }
         starter.start(inFollowedGroup: groupID, of: manager)
         return true
     }
