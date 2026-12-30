@@ -3,16 +3,16 @@ import CmuxWorkspaces
 
 extension SessionWorkspaceSnapshot {
     /// Fork: the workspace of a paired host that this one is a view of, or nil when it has something else too,
-    /// such as a shell of this Mac.
+    /// such as a shell of this Mac, a tab in its Dock, or a tab of a third machine.
     ///
     /// - Parameter hostID: The host, as in `FollowedGroup.hostID`.
     func hostWorkspaceIfOnlyAView(on hostID: String) -> String? {
         let records = surfaceProjections ?? []
-        let shown = records.hostWorkspaces(on: hostID), views = Set(records.map(\.panelID))
-        guard shown.count == 1, dock?.panels.isEmpty != false, panels.allSatisfy({ views.contains($0.id) }) else {
-            return nil
-        }
-        return shown.first
+        guard let shown = records.first?.remoteWorkspaceID, dock?.panels.isEmpty != false, records.allSatisfy({
+            $0.resource.machine.pairedHostID?.hex == hostID && $0.remoteWorkspaceID == shown
+        }) else { return nil }
+        let views = Set(records.map(\.panelID))
+        return panels.allSatisfy { views.contains($0.id) } ? shown : nil
     }
 }
 

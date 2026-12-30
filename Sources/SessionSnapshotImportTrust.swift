@@ -55,6 +55,7 @@ struct SessionSnapshotImportTrustReport: Equatable, Sendable {
 /// - Workspace SSH/cloud connections, surface projections, and workspace
 ///   environment variables are dropped (SSH options such as `ProxyCommand`
 ///   and variables such as `BASH_ENV` execute locally).
+/// - Fork: groups follow no group on another Mac.
 ///
 /// Snapshots read from another install's own session file (a channel import)
 /// keep full trust and do not go through this.
@@ -124,6 +125,12 @@ enum SessionSnapshotImportTrust {
             if var dock = window.dock {
                 dock.panels = sanitize(dock.panels)
                 window.dock = dock
+            }
+            // Fork: a file must not make a group follow another Mac, and its views are gone.
+            window.tabManager.workspaceGroups = window.tabManager.workspaceGroups?.map { group in
+                var group = group
+                group.follows = nil
+                return group
             }
             sanitized.windows[windowIndex] = window
         }

@@ -65,6 +65,7 @@ struct SavedWorkspaceGroupOpenOperation {
             from: makePlans(for: copies, preparedWorkspaces: preparedWorkspaces), window: window
         ))
         try checkWorkspaceLimit(plans, window: window)
+        plans.forEach(rememberWorkspaces)
         let blankStableIds = saver.whilePuttingWorkspacesInPlace {
             // Restoring a viewer needs Claude's sessions again. Use the ones just found.
             Workspace.$preparedClaudeBackgroundSessions.withValue(preparation.backgroundSessions) {
@@ -179,6 +180,14 @@ struct SavedWorkspaceGroupOpenOperation {
             plan.contents.workspaceGroups?[0].follows = nil
             return plan
         }
+    }
+
+    /// Gives an open but empty group back what its copy's record says about the workspaces that come back.
+    private func rememberWorkspaces(of plan: SavedWorkspaceGroupOpenPlan) {
+        guard let manager = plan.openIn, let group = manager.workspaceGroups.first(where: { $0.id == plan.copy.id }),
+              group.isEmpty, var follows = group.follows else { return }
+        follows.remember(plan.contents.workspaces, from: plan.copy.snapshot.followedGroup)
+        manager.setFollowedGroup(groupId: group.id, follows)
     }
 
     /// Lets the follower open the host's version of workspaces that failed. In the group's record they would

@@ -62,6 +62,8 @@ final class RemoteMacGroupFollower {
     ///   - new: The same window, if it was made for this.
     ///   - progress: Hears how many of the workspaces that have to open are done.
     /// - Throws: When no workspace opened, for a reason that isn't one workspace's own. There is no new group then.
+    ///   A saved copy that opened is no failure, even if the connection ends right after. Its workspaces wait for
+    ///   the host.
     func open(
         groupID: String, on host: PairedHost, provider: DeviceSurfaceProvider, in manager: TabManager,
         new: RemoteMacNewWindow? = nil,
@@ -75,10 +77,12 @@ final class RemoteMacGroupFollower {
             }
             guard let group = work.list.group else { throw RemoteMacHosts.Failure.groupNotFound }
             if work.group == nil, try await openSavedCopy(of: groupID, on: host.id, in: manager) {
-                guard let current = await self.work(on: groupID, of: host.id, provider: provider, in: manager) else {
-                    throw DeviceLinkError.notConnected
+                if let current = await self.work(on: groupID, of: host.id, provider: provider, in: manager) {
+                    work = current
+                } else {
+                    // The connection has ended. The list from before still says what belongs to the group.
+                    work.group = place(ofGroup: groupID, on: host.id)?.group.id
                 }
-                work = current
             }
             bringBackMissing(&work)
             var hasSelected = false

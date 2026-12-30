@@ -716,7 +716,8 @@ extension MobileHostAuthorizationTests.RemoteMacGroupTests {
 
         let turns = laptop.hosts.follower.turns
         var releases: [AsyncStream<Void>.Continuation] = []
-        for id in [opened.id, miniID] {
+        // The turns are taken in this order, so the second one still holds everything up after the first is over.
+        for id in [opened.id, miniID].sorted(by: { $0.hex < $1.hex }) {
             let (gate, release) = AsyncStream<Void>.makeStream()
             releases.append(release)
             turns.add(for: id) { for await _ in gate {} }

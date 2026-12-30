@@ -2239,6 +2239,7 @@
 		5E55400000000000000000D1 /* FocusStealingResponderConformances.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E55400000000000000000D2 /* FocusStealingResponderConformances.swift */; };
 		C0DEFB100000000000000001 /* FocusSurfaceBroadcaster.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DEFB100000000000000002 /* FocusSurfaceBroadcaster.swift */; };
 		C0DEFB300000000000000001 /* FocusSurfaceBroadcasterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DEFB300000000000000002 /* FocusSurfaceBroadcasterTests.swift */; };
+		8BEF31D1AA86A6FCEBD4ED8A /* FollowedGroup+SavedCopy.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3B68BD3320E5E32815E548B /* FollowedGroup+SavedCopy.swift */; };
 		D717D39A63ABAB5D7E4D5546 /* FollowedGroupPersistenceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0BEC2DDDDF982027CB6235B /* FollowedGroupPersistenceTests.swift */; };
 		9F603D700B05CF539CCCC46B /* FollowedGroupView+TabManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5D20F7DA1DA71A8855C66011 /* FollowedGroupView+TabManager.swift */; };
 		AA5269A0C0DE0002FACE0002 /* ForeignFirstResponderPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA5269A0C0DE0001FACE0001 /* ForeignFirstResponderPolicy.swift */; };
@@ -7042,6 +7043,7 @@
 		5E55400000000000000000D2 /* FocusStealingResponderConformances.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FocusStealingResponderConformances.swift; sourceTree = "<group>"; };
 		C0DEFB100000000000000002 /* FocusSurfaceBroadcaster.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FocusSurfaceBroadcaster.swift; sourceTree = "<group>"; };
 		C0DEFB300000000000000002 /* FocusSurfaceBroadcasterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FocusSurfaceBroadcasterTests.swift; sourceTree = "<group>"; };
+		D3B68BD3320E5E32815E548B /* FollowedGroup+SavedCopy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "RemoteMac/FollowedGroup+SavedCopy.swift"; sourceTree = "<group>"; };
 		F0BEC2DDDDF982027CB6235B /* FollowedGroupPersistenceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "FollowedGroupPersistenceTests.swift"; sourceTree = "<group>"; };
 		5D20F7DA1DA71A8855C66011 /* FollowedGroupView+TabManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "RemoteMac/FollowedGroupView+TabManager.swift"; sourceTree = "<group>"; };
 		AA5269A0C0DE0001FACE0001 /* ForeignFirstResponderPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = App/ForeignFirstResponderPolicy.swift; sourceTree = "<group>"; };
@@ -12956,6 +12958,7 @@
 				62E0B8FD17CC724D3A7765DC /* AppDelegate+FollowedGroupTurns.swift */,
 				6A3BF9411256671BAD0CD418 /* SessionWorkspaceSnapshot+HostWorkspace.swift */,
 				EB0521BC8BE5DEC5B2068199 /* SurfaceProjectionRecord+HostWorkspaces.swift */,
+				D3B68BD3320E5E32815E548B /* FollowedGroup+SavedCopy.swift */,
 			);
 			path = Sources;
 			sourceTree = "<group>";
@@ -16531,6 +16534,7 @@
 				F0C05170000000000000002 /* FocusHistory.swift in Sources */,
 				5E55400000000000000000D1 /* FocusStealingResponderConformances.swift in Sources */,
 					C0DEFB100000000000000001 /* FocusSurfaceBroadcaster.swift in Sources */,
+				8BEF31D1AA86A6FCEBD4ED8A /* FollowedGroup+SavedCopy.swift in Sources */,
 				9F603D700B05CF539CCCC46B /* FollowedGroupView+TabManager.swift in Sources */,
 				AA5269A0C0DE0002FACE0002 /* ForeignFirstResponderPolicy.swift in Sources */,
 				85510001A1B2C3D4E5F60001 /* GhosttyApp+ChildExitPolicy.swift in Sources */,
