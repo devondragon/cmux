@@ -6,6 +6,7 @@ import CmuxRemoteMac
 import CmuxSurfaceCatalogModel
 import CmuxWorkspaces
 import Foundation
+import Observation
 import Testing
 
 #if canImport(cmux_DEV)
@@ -854,6 +855,42 @@ extension MobileHostAuthorizationTests {
             let again = try await openGroup(shared)
             #expect(again == RemoteMacGroupOpening(groupID: opening.groupID, failed: []))
             #expect(titles(in: opening.groupID) == ["Website", "docs", "blog"])
+            await tearDown(shared.host)
+        }
+
+        /// The user deletes the group at the first moment after the laptop has made a workspace for it. That one
+        /// is in the group by then, with all of its tabs, so it goes too.
+        @Test func aGroupDeletedWhileItOpensLeavesNothing() async throws {
+            let members = try ["Website", "docs", "blog"].map { try addWorkspace($0) }
+            for _ in 0..<2 {
+                let source = try #require(members[1].focusedPanelId)
+                _ = try #require(members[1].newTerminalSplit(from: source, orientation: .vertical, focus: false))
+            }
+            let shared = try await share(members), before = manager.tabs.map(\.id)
+            var deleted = 0
+            func deleteOnceDocsIsMade() {
+                withObservationTracking { _ = manager.tabs } onChange: {
+                    // The change isn't there yet. This comes as soon as the main thread is free.
+                    DispatchQueue.main.async {
+                        MainActor.assumeIsolated {
+                            let made = manager.tabs.filter { !before.contains($0.id) }
+                            guard made.count == 2 else { return deleteOnceDocsIsMade() }
+                            guard let group = made[0].groupId else {
+                                Issue.record("The first one isn't in a group")
+                                return
+                            }
+                            deleted = manager.deleteWorkspaceGroup(groupId: group, recordHistory: false)
+                        }
+                    }
+                }
+            }
+            deleteOnceDocsIsMade()
+            #expect(try await openGroup(shared) == RemoteMacGroupOpening(groupID: nil, failed: []))
+            #expect(deleted == 2)
+            await finishPasses(shared.id)
+            #expect(manager.tabs.map(\.id) == before)
+            #expect(manager.workspaceGroups.map(\.id) == [shared.group])
+            #expect(shared.host.requests.methods.isDisjoint(with: Self.changingRequests))
             await tearDown(shared.host)
         }
 
