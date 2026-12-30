@@ -10,6 +10,8 @@ extension HostGroupList {
     /// of a real group is a UUID, the cleaner cuts the name, and only the name of a known symbol is an icon.
     @MainActor
     init(groupID: String, mirror: MobileStateSyncMirror) {
+        // The catalog gives a terminal to the first workspace that names it. Another one has nothing to open.
+        var terminals: Set<String> = []
         self.init(
             group: mirror.groups.orderedRecords.first { $0.id == groupID && UUID(uuidString: groupID) != nil }.map {
                 Group(
@@ -19,8 +21,10 @@ extension HostGroupList {
                     header: $0.anchorWorkspaceID
                 )
             },
-            workspaces: mirror.workspaces.orderedRecords.map {
-                Workspace(id: $0.id, groupID: $0.groupID, hasTerminals: !$0.terminals.isEmpty)
+            workspaces: mirror.workspaces.orderedRecords.map { record in
+                let known = terminals.count
+                terminals.formUnion(record.terminals.map(\.id))
+                return Workspace(id: record.id, groupID: record.groupID, hasTerminals: terminals.count > known)
             }
         )
     }
