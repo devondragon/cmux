@@ -438,6 +438,8 @@ final class RemoteMacGroupFollower {
     }
 
     /// Remembers that the user closed a workspace before it got into the group.
+    ///
+    /// This needs no check of the record's size. The plan that opened the workspace counted it already.
     private func dismiss(_ id: String, _ work: inout Work) {
         work.record.dismissed.insert(id)
         guard let group = work.group, let place = place(of: group), var record = place.group.follows else { return }

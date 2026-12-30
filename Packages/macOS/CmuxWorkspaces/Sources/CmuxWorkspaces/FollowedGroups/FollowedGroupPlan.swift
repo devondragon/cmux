@@ -51,6 +51,10 @@ public struct FollowedGroupPlan: Equatable, Sendable {
     /// the group or a workspace that the record knows. A host that came back
     /// without its session sends a list with neither.
     ///
+    /// Nothing changes either when the list could make the record larger than
+    /// ``FollowedGroup/fitsLimits`` allows. Taking a part of such a list could
+    /// close, reopen or lose a workspace.
+    ///
     /// - Parameters:
     ///   - record: What the group last got from the host.
     ///   - list: What the host lists now.
@@ -72,6 +76,7 @@ public struct FollowedGroupPlan: Equatable, Sendable {
         // Without the group, a workspace that names it changes nothing.
         let hostMembers = list.group == nil
             ? [] : Self.firstOfEach(list.workspaces.filter { $0.groupID == record.groupID }, by: \.id)
+        guard Self.fits(hostMembers.map(\.id), header: list.group?.header, in: record) else { return }
         settleMembers(
             members, hostMembers: Set(hostMembers.map(\.id)), listed: listed,
             releasing: view.releasing, groupIsListed: list.group != nil
@@ -83,6 +88,17 @@ public struct FollowedGroupPlan: Equatable, Sendable {
         addWorkspaces(from: hostMembers, view: view)
         takeDetails(of: group, members: members, hostMembers: hostMembers.map(\.id))
         arrange(hostOrder: hostMembers.map(\.id))
+    }
+
+    /// Whether the record stays small enough, whatever becomes of these workspaces.
+    ///
+    /// Each one is stored in the order, and once more as opened or dismissed,
+    /// also if it still has to open. What the record has already stays in it at
+    /// most once.
+    private static func fits(_ hostMembers: [String], header: String?, in record: FollowedGroup) -> Bool {
+        let count = 2 * hostMembers.count + record.opened.count + record.dismissed.count
+        return count <= FollowedGroup.maximumIDCount
+            && (hostMembers + [header].compactMap { $0 }).allSatisfy { $0.utf8.count <= FollowedGroup.maximumIDLength }
     }
 
     /// Sorts out the workspaces that are in the local group or were opened in it.

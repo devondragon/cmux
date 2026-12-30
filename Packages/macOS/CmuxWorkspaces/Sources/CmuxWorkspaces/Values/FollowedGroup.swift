@@ -74,8 +74,16 @@ public struct FollowedGroup: Codable, Hashable, Sendable {
         hostID == other.hostID && groupID == other.groupID
     }
 
-    /// Whether the record is small enough to be stored.
-    public var fitsLimits: Bool { true }
+    /// Whether the record is small enough to be stored: no more IDs than
+    /// ``maximumIDCount``, and none longer than ``maximumIDLength``.
+    ///
+    /// A record that doesn't fit must not be shortened, because a workspace that
+    /// is missing from it could open again or never close. Keep the earlier one.
+    public var fitsLimits: Bool {
+        let ids = [order, Array(opened), Array(dismissed), [header].compactMap { $0 }]
+        return order.count + opened.count + dismissed.count <= Self.maximumIDCount
+            && ids.joined().allSatisfy { $0.utf8.count <= Self.maximumIDLength }
+    }
 
     private enum CodingKeys: String, CodingKey {
         case hostID, groupID, name, icon, header, order, opened, dismissed
