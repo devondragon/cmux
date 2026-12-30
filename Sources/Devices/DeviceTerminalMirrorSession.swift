@@ -273,8 +273,9 @@ final class DeviceTerminalMirrorSession {
                 linkDropped()
             }
         case .linkReconnected:
-            sizingPolicyPending = true // Fork
-            isInUse = false // Fork
+            // Fork: `isInUse` stays. The loss of the link cleared it, and the user can have used the terminal since,
+            // because the link is up for a moment before this arrives.
+            sizingPolicyPending = true
             isLive = false
             temporaryRetries = 0
             scheduleAttach()
@@ -294,7 +295,7 @@ final class DeviceTerminalMirrorSession {
     /// sticks resumes forwarding from what is typed after it.
     private func linkDropped() {
         adoptedRelay?.discard()
-        isInUse = false // Fork: also here, so that an attach that is under way claims nothing on the next link
+        isInUse = false // Fork: the next link starts with the host's size
         if phase == .attached || phase == .attaching { phase = .detached }
     }
 
