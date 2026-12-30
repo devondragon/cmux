@@ -91,7 +91,9 @@ extension RemoteMacGroupFollower {
     /// - Returns: Whether a workspace left the group and is still open.
     private func follow(_ groupID: String, on host: RemoteMacID, _ provider: DeviceSurfaceProvider) async -> Bool {
         guard let place = place(ofGroup: groupID, on: host),
-              var work = await work(on: groupID, of: host, provider: provider, in: place.manager) else { return false }
+              var work = await work(on: groupID, of: host, provider: provider, in: place.manager),
+              // A pass makes no group, also if the user ungrouped this one during the wait.
+              work.group != nil else { return false }
         var removal: FollowedGroupPlan
         repeat {
             guard let plan = plan(for: &work) else { return false }

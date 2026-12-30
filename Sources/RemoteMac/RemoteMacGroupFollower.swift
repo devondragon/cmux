@@ -76,13 +76,18 @@ final class RemoteMacGroupFollower {
         // Whatever the user selects from now on stays selected.
         let selection = (place(ofGroup: groupID, on: host.id)?.manager ?? manager).selectedTabId
         return try await turns.add(for: host.id) { [self] in
+            let known = place(ofGroup: groupID, on: host.id) != nil
             guard var work = await work(on: groupID, of: host.id, provider: provider, in: manager) else {
                 throw DeviceLinkError.notConnected
             }
+            // The user closed or ungrouped it during the wait. A new one would undo that.
+            if known, work.group == nil { return RemoteMacGroupOpening(groupID: nil, failed: []) }
             guard let group = work.list.group else { throw RemoteMacHosts.Failure.groupNotFound }
             if work.group == nil, try await openSavedCopy(of: groupID, on: host.id, in: manager) {
+                let known = place(ofGroup: groupID, on: host.id) != nil
                 if let current = await self.work(on: groupID, of: host.id, provider: provider, in: manager) {
                     work = current
+                    if known, work.group == nil { return RemoteMacGroupOpening(groupID: nil, failed: []) }
                 } else {
                     // The connection has ended. The list from before still says what belongs to the group.
                     work.group = place(ofGroup: groupID, on: host.id)?.group.id
@@ -218,6 +223,8 @@ final class RemoteMacGroupFollower {
             guard var work = await work(on: groupID, of: host.id, provider: provider, in: place.manager) else {
                 throw DeviceLinkError.notConnected
             }
+            // The user closed or ungrouped it during the wait. A new one would undo that.
+            guard work.group != nil else { throw RemoteMacGroupError.closedHere }
             // The user asks for this one, so an empty one gets a terminal, as without a group.
             guard let opened = try await openWorkspace(
                 workspace, from: provider, in: work.manager, group: work.group, makesTerminal: group == nil
