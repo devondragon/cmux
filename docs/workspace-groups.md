@@ -191,7 +191,7 @@ While the host is connected, these changes come over by themselves. After a reco
 
 Whether the group is collapsed or pinned is up to each Mac. A name, icon or order that you change here stays until the host changes the same thing. With **Keep Sorted by Name** on, the host's order is ignored.
 
-A terminal keeps its size on the host while it is only open here. When you click it or type into it, it gets the size of its pane here, and so do the panes beside it on screen. When someone goes on with it at the host, it gets its size there again. If the host's user chose a size rule for a terminal, it stays.
+A terminal keeps its size on the host while it is only open here. When you click it or type into it, it gets the size of its pane here, and so do the panes beside it on screen. When someone goes on with it at the host, it gets its size there again. A choice in the size panel here counts as use too. If the host's user chose a size rule for a terminal, it stays, except for **Fit Everyone**: that is also the default, so dmux can't tell that somebody chose it, and changes it to **Follow Latest** when you first use the terminal here.
 
 Nothing you do to the group here closes anything on the host, except closing a single tab or split. A workspace that you close here stays closed until you open it again with Open Group, or with **Open** beside the workspace itself. There is one exception: if the host had taken it out of the group before you closed it, it opens again when the host adds it to the group again. One that you move out of the group stays out until you use Open Group.
 
