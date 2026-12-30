@@ -41,6 +41,8 @@ final class DeviceSurfaceProvider: SurfaceProvider {
     /// window is the key window.
     var isAppActive: @MainActor () -> Bool = { NSApp.isActive }
     var isKeyWindow: @MainActor (NSWindow) -> Bool = { $0.isKeyWindow }
+    /// Fork: for terminals that have the focus before the user comes to their window.
+    var arrivals: RemoteMacWindowArrivals?
     /// Fork: called after everything this Mac publishes, which includes each change of the link.
     var onPublish: (@MainActor () -> Void)?
     private var restoreTasks: [UUID: Task<Void, Never>] = [:]
@@ -341,8 +343,8 @@ final class DeviceSurfaceProvider: SurfaceProvider {
         // reservation that fell through to a new pane keeps its own owner.
         if let adoptedRelay { session.adopt(adoptedRelay) }
         sessions[created.panelID] = session
-        // Fork: a pane that asks for the focus, or that the user made here, is in use.
-        watchUse(of: created.panelID, in: created.workspaceID, isInUse: focus && isAppActive() || adoptedRelay != nil)
+        // Fork: a terminal that the user made here is in use.
+        watchUse(of: created.panelID, in: created.workspaceID, isInUse: adoptedRelay != nil)
         session.start()
         Self.setInitialTitle(resource.title, panelID: created.panelID, workspaceID: created.workspaceID)
         return SurfaceProjection(
