@@ -158,6 +158,54 @@ extension MobileHostAuthorizationTests.RemoteMacGroupTests {
         await tearDown(opened.host)
     }
 
+    // MARK: Names
+
+    /// How a workspace of the user gets a tab of the host as its only terminal.
+    enum Alone: CaseIterable, Sendable { case besideSomethingElse, afterItsShellClosed }
+
+    /// The user named their own workspace, not the host's.
+    @Test(arguments: Alone.allCases)
+    func aWorkspaceWithATabOfTheHostKeepsItsNameToItself(_ alone: Alone) async throws {
+        let opened = try await shareThree(), docs = opened.members[1]
+        let own = try addWorkspace("own", alone == .besideSomethingElse ? .cloudVMLoading : .terminal)
+        let first = try #require(own.focusedPanelId)
+        try await put(docs, of: opened, into: own, .openedThere)
+        if alone == .afterItsShellClosed { #expect(own.closePanel(first, force: true)) }
+        // Each new tab makes the catalog guess again.
+        laptop.catalog.reconcileCloudWorkspaceBinding(localWorkspaceID: own.id)
+        await catchUp(opened)
+        #expect(docs.customTitle == "docs")
+
+        if alone == .besideSomethingElse {
+            #expect(manager.setCustomTitle(tabId: own.id, title: "mine"))
+            #expect(own.customTitle == "mine")
+            await catchUp(opened)
+            #expect(docs.customTitle == "docs")
+        }
+        #expect(!opened.host.requests.methods.contains("workspace.action"))
+        await tearDown(opened.host)
+    }
+
+    @Test func renamingAViewRenamesTheHostsWorkspace() async throws {
+        let opened = try await shareThree(), docs = opened.members[1]
+        try await open(docs, of: opened)
+        let view = try view(of: docs, on: opened.host)
+        #expect(manager.setCustomTitle(tabId: view.id, title: "api"))
+        await laptop.wait { docs.customTitle == "api" && view.customTitle == "api" }
+
+        // One that the host is still making: the user names it before the host has said which one it is.
+        let blog = opened.members[2], new = try addWorkspace("notes"), shell = try #require(new.focusedPanelId)
+        try await put(blog, of: opened, into: new, .openedThere)
+        #expect(new.closePanel(shell, force: true))
+        laptop.catalog.bindCloudWorkspace(
+            localWorkspaceID: new.id, machine: laptop.machine(opened.host), remoteWorkspaceID: blog.id.uuidString,
+            generatedTitle: "blog"
+        )
+        await laptop.wait { blog.customTitle == "notes" }
+        await opened.host.wait { opened.host.requests.successes(of: "workspace.action") == 2 }
+        await tearDown(opened.host)
+    }
+
     // MARK: A real view
 
     /// The opposite mistake would open a workspace twice.
