@@ -10,10 +10,10 @@ import Security
 /// Fork: lets paired Macs use this Mac's workspaces while the setting is on.
 ///
 /// The listener decides who gets in. From then on a connection belongs to this type, which ends
-/// it when the pairing is removed, the setting is turned off, a policy forbids it or the pairings
-/// can't be read.
+/// it when the pairing is removed, the setting is turned off, a policy forbids it, the pairings
+/// can't be read or the app quits.
 ///
-/// Ending access always goes in this order: first the setting, the policy or the pairing changes,
+/// Ending access always goes in this order: first the setting, the policy, the pairing or the quit changes,
 /// and then the registered connections close. A new connection goes the other way: it is
 /// registered first and then checked. So one of the two always sees the other.
 @MainActor

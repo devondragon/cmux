@@ -452,7 +452,7 @@ final class DeviceLink {
             let params = try coder.jsonObject(from: mirror.fetchRequest)
             let object = try await request("mobile.sync.fetch", params: params)
             guard generation == self.generation else { return nil }
-            var response = try coder.decode(MobileSyncFetchResponse.self, fromJSONObject: object)
+            var response = try coder.decode(MobileSyncFetchResponse.self, fromJSONObject: object) // Fork: `var`
             if mirror.apply(response: response) == .gap {
                 // The cursor fell behind the host's tombstone ring: cold start.
                 mirror.reset()
@@ -460,7 +460,7 @@ final class DeviceLink {
                 let cold = try coder.jsonObject(from: mirror.fetchRequest)
                 let retry = try await request("mobile.sync.fetch", params: cold)
                 guard generation == self.generation else { return nil }
-                response = try coder.decode(MobileSyncFetchResponse.self, fromJSONObject: retry)
+                response = try coder.decode(MobileSyncFetchResponse.self, fromJSONObject: retry) // Fork: kept for its position
                 _ = mirror.apply(response: response)
             }
             terminalList = mirror.workspaces.hasState ? .current : .failed // Fork

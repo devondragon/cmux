@@ -42,7 +42,7 @@ public struct CloudPaneCreationFailure: Identifiable, Equatable {
 
     /// The localized text copied from the card's context menu for troubleshooting.
     public var copyableText: String {
-        [displayTitle, errorText, recoveryText, diagnosticReference].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "\n")
+        [displayTitle, errorText, recoveryText, diagnosticReference].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "\n") // Fork: without empty ones
     }
 
     /// Only known, structured errors may supply detail. A process response can
