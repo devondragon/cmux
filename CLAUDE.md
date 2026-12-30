@@ -37,6 +37,7 @@ These notes take precedence over the upstream rules below wherever they conflict
   `scripts/test-unit.sh`. It signs the test app with the Developer ID
   certificate, so macOS doesn't ask for folder and privacy access again after
   every build.
+- Windows of app tests are invisible; `TEST_RUNNER_CMUX_SHOW_TEST_WINDOWS=1` shows them.
 - Fork code changes are marked with a `// Fork:` comment. Keep them small and
   local so upstream cherry-picks apply cleanly.
 
