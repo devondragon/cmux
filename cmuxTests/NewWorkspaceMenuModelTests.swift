@@ -30,8 +30,9 @@ struct NewWorkspaceMenuModelTests {
         return (store, root)
     }
 
+    // Fork: puts `AppDelegate.shared` back, which the new delegate replaces.
     @MainActor
-    @Test func emptyMenuStillOffersSaveWorkspaceAsLayout() throws {
+    @Test(.exclusiveAppContext) func emptyMenuStillOffersSaveWorkspaceAsLayout() throws {
         let model = NewWorkspaceMenuModel.build(
             newWorkspaceContextMenuItems: [],
             agentChatAction: nil,

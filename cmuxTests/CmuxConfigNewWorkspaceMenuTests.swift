@@ -10,7 +10,9 @@ import Testing
 
 /// Plus-button menu resolution: auto-append of workspace actions, opt-in/out,
 /// validation of workspaceCommand references, and de-duplication.
-@Suite(.serialized)
+///
+/// Fork: `.exclusiveAppContext` puts `AppDelegate.shared` back, which each new delegate replaces.
+@Suite(.serialized, .exclusiveAppContext)
 struct CmuxConfigNewWorkspaceMenuTests {
 
     // MARK: - Store: plus-button menu auto-append

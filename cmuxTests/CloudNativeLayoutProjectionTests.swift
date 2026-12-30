@@ -828,7 +828,8 @@ struct CloudNativeLayoutProjectionTests {
         #expect(try viewer.deviceWorkspaceLayoutSnapshot()?.remappingSurfaceIDs(restoredMapping).hasSameArrangement(as: source) == true)
     }
 
-    @Test(arguments: [false, true])
+    // Fork: puts `AppDelegate.shared` back, which the new delegate replaces.
+    @Test(.exclusiveAppContext, arguments: [false, true])
     func newWorkspaceActionKeepsTheSelectedDeviceContext(fromSidebar: Bool) async throws {
         let manager = TabManager(createInitialWorkspace: false)
         let workspace = Workspace(title: "Other Mac", initialSurface: .cloudVMLoading)
