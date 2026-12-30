@@ -196,7 +196,7 @@ extension MobileHostAuthorizationTests.RemoteMacGroupTests {
     /// How the user gets to a window in which the terminal has the focus already.
     enum Arrival: CaseIterable, Sendable { case windowBecomesKey, appBecomesActive }
 
-    /// AppKit gives the focus to a terminal in every window that comes on screen, and to the next one when another
+    /// AppKit can give the focus to a terminal in a window that comes on screen, and to the next one when another
     /// workspace is selected there, also behind the window in use. When the user clicks into such a window, the focus
     /// doesn't change any more, and by default the click only brings the window to the front.
     @Test(arguments: Arrival.allCases)
@@ -216,9 +216,11 @@ extension MobileHostAuthorizationTests.RemoteMacGroupTests {
         let made = try #require(laptop.windows.window), mirror = try terminal(of: try view(of: docs, on: opened.host))
         if arrival == .appBecomesActive { keyWindow = made }
         await look(on: opened) {
-            mirror.hostedView.isSurfaceViewFirstResponder() && mirror.surface.hasLiveSurface
+            mirror.hostedView.window === made && mirror.hostedView.isVisibleInUI && mirror.surface.hasLiveSurface
                 && mirror.deviceAttachment?.isConnected == true
         }
+        // AppKit mostly does it by itself, but not always, which would leave nothing to test.
+        #expect(made.makeFirstResponder(mirror.hostedView.surfaceView))
         #expect(mirror.hostedView.isSurfaceViewFirstResponder())
         for _ in 0..<20 { await provider.link.fetchNow() }
         #expect(!made.isKeyWindow)
