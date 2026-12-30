@@ -153,6 +153,9 @@ owns these risks, which remain even when every protection above works:
 - Agents and scripts that can use the laptop's automation socket can open host
   terminals and type into mirrored ones while the laptop is connected.
 - A host can send hostile terminal output to the laptop, as an SSH server can.
+- A host can list thousands of workspaces with terminals that don't exist. When
+  the laptop opens that group, it asks for them one by one and can be slow until
+  the user deletes the group, closes its window or removes the pairing.
 - Devices on the same local or Tailscale network can see the open port. They can
   delay pairing or connecting by using up the unfinished handshakes: two for each
   address and eight in total, for up to five seconds each. One device with
