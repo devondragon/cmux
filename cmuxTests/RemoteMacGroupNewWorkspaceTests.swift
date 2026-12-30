@@ -551,7 +551,7 @@ extension MobileHostAuthorizationTests.RemoteMacGroupTests {
         await tearDown(opened.host)
     }
 
-    enum Local: CaseIterable, Sendable { case newLocalWorkspace, browser, configuredAction }
+    enum Local: CaseIterable, Sendable { case newLocalWorkspace, browser, configuredAction, belowTheSidebar }
 
     @Test(arguments: Local.allCases)
     func whatIsLocalStaysLocal(_ kind: Local) async throws {
@@ -563,24 +563,37 @@ extension MobileHostAuthorizationTests.RemoteMacGroupTests {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
         manager.selectWorkspace(try view(of: opened.members[1], on: opened.host))
+        // Below the sidebar, a selected workspace of the host makes one there. The user's own one in the group doesn't.
+        if kind == .belowTheSidebar {
+            let mine = try addWorkspace("mine")
+            manager.addWorkspaceToGroup(workspaceId: mine.id, groupId: group)
+            manager.selectWorkspace(mine)
+        }
         let before = Set(manager.tabs.map(\.id))
+        func useConfiguration(_ json: String) throws {
+            let file = folder.appendingPathComponent("cmux.json")
+            try json.write(to: file, atomically: true, encoding: .utf8)
+            let store = CmuxConfigStore(globalConfigPath: file.path, localConfigPath: nil, startFileWatchers: false)
+            store.loadAll()
+            try #require(app.mainWindowContext(for: manager)).cmuxConfigStore = store
+        }
         switch kind {
         case .newLocalWorkspace: #expect(app.performNewLocalWorkspaceAction(tabManager: manager))
         case .browser: #expect(app.performNewBrowserWorkspaceAction(tabManager: manager))
         case .configuredAction:
-            let file = folder.appendingPathComponent("cmux.json")
-            try """
+            try useConfiguration("""
             {"actions": {"mine": {"type": "workspace", "title": "Mine", "workspace": {"name": "Mine"}}},
              "ui": {"newWorkspace": {"action": "mine"}}}
-            """.write(to: file, atomically: true, encoding: .utf8)
-            let store = CmuxConfigStore(globalConfigPath: file.path, localConfigPath: nil, startFileWatchers: false)
-            store.loadAll()
-            try #require(app.mainWindowContext(for: manager)).cmuxConfigStore = store
+            """)
             #expect(app.performNewWorkspaceAction(tabManager: manager, localOnly: true))
+        case .belowTheSidebar:
+            try useConfiguration(#"{"ui": {"newWorkspace": {"action": "cmux.newWorkspace"}}}"#)
+            #expect(app.performSidebarEmptyAreaNewWorkspaceAction(tabManager: manager))
         }
         await laptop.wait { manager.tabs.count == before.count + 1 }
         let new = try #require(manager.tabs.first { !before.contains($0.id) })
-        #expect(new.groupId == group)
+        #expect(new.groupId == (kind == .belowTheSidebar ? nil : group))
+        if kind == .belowTheSidebar { #expect(manager.tabs.last === new) }
         #expect(new.panels.values.contains { $0 is BrowserPanel } == (kind == .browser))
         await finishPasses(opened.id)
         #expect(count("workspace.create", opened) == 0)
