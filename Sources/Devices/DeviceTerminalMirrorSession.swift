@@ -564,7 +564,11 @@ extension DeviceTerminalMirrorSession: TerminalSharingSurfaceControlling {
         let requestData = requestData
         Task { @MainActor [weak self] in
             do {
-                _ = try await requestData("mobile.terminal.reattach", params)
+                do {
+                    _ = try await requestData("mobile.terminal.reattach", params)
+                } catch where Self.isViewportTransition(error) {
+                    // Fork: the host has let this Mac in again, and is still resizing for it. The replay below waits.
+                }
                 guard let self else { return }
                 self.viewer?.reattached()
                 self.publishSharing()
