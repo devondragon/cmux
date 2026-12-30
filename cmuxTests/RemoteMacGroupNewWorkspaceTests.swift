@@ -501,6 +501,13 @@ extension MobileHostAuthorizationTests.RemoteMacGroupTests {
                 #expect(answer.workspace != nil, sourceLocation: sourceLocation)
             }
         }
+        // For another Mac, this one is the host.
+        try await expectOne {
+            guard case .ok = TerminalController.shared.createWorkspaceForPairedMac(params: ["group_id": group.uuidString]) else {
+                Issue.record("This Mac refused", sourceLocation: sourceLocation)
+                return
+            }
+        }
     }
 
     /// File > New Local Workspace is there when New Workspace goes to the host, also while the host is away.
