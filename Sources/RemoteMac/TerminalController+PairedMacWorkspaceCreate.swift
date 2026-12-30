@@ -25,9 +25,10 @@ extension TerminalController {
             code: "not_found", message: "Group not found", data: ["group_id": groupID.uuidString]
         )
         guard let manager = resolveTabManager(routing: routing),
-              let group = manager.workspaceGroups.first(where: { $0.id == groupID }) else { return notFound }
-        // Its workspaces are on a third Mac, so a new one here would not belong to it.
-        guard group.follows == nil else {
+              manager.workspaceGroups.contains(where: { $0.id == groupID }) else { return notFound }
+        // Its workspaces are on a third Mac, so a new one here would not belong to it. Once the third Mac doesn't
+        // have the group any more, new ones are local, as for everybody else.
+        guard AppDelegate.shared?.hostWorkspaceStarter(inFollowedGroup: groupID, of: manager) == nil else {
             return .err(
                 code: "invalid_state", message: "The group belongs to another Mac",
                 data: ["group_id": groupID.uuidString]
