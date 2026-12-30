@@ -72,6 +72,7 @@ struct SessionSnapshotImportTrustTests {
         #expect(channelTerminal.claudeBackgroundViewer == terminal.claudeBackgroundViewer)
     }
 
+    /// Fork: a session file must not make a group follow another Mac.
     @Test("a file import makes no group follow another Mac, and keeps the group")
     func fileImportFollowsNothing() throws {
         var original = Self.snapshot(terminal: SessionTerminalPanelSnapshot())
