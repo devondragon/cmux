@@ -1469,7 +1469,8 @@ struct cmuxApp: App {
 
     /// Whether the "New Local Workspace" File-menu item should be shown: true only
     /// when plain New Workspace in the active window would route to a remote tmux
-    /// host. Reads `historyMenuCoordinator.state` so the menu re-evaluates on
+    /// host. Fork: or to the paired Mac that the group of the selected workspace follows.
+    /// Reads `historyMenuCoordinator.state` so the menu re-evaluates on
     /// window-focus and workspace-selection changes: the coordinator refreshes its
     /// state when focus history changes and when a window becomes key, and a window
     /// must become key before its menu bar opens. Also reads the controller's
@@ -1483,6 +1484,7 @@ struct cmuxApp: App {
         guard let appDelegate = AppDelegate.shared else { return false }
         let _ = appDelegate.remoteTmuxController.mirrorMembership.workspaceIDs
         return appDelegate.remoteTmuxController.wouldNewWorkspaceSpawnRemote(in: activeTabManager)
+            || appDelegate.makesNewWorkspaceOnHost(in: activeTabManager) // Fork
     }
 
     private func notificationMenuItemTitle(for notification: TerminalNotification) -> String {

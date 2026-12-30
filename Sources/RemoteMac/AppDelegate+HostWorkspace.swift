@@ -27,6 +27,13 @@ extension AppDelegate {
         return startWorkspaceOnHost(inFollowedGroup: groupID, of: manager, event: event)
     }
 
+    /// Whether New Workspace makes the workspace on a host, because of the selected workspace's group. The File menu
+    /// offers New Local Workspace then.
+    func makesNewWorkspaceOnHost(in manager: TabManager) -> Bool {
+        guard let groupID = manager.selectedWorkspace?.groupId else { return false }
+        return hostWorkspaceStarter(inFollowedGroup: groupID, of: manager) != nil
+    }
+
     /// What makes this group's new workspaces, or nil when they are local.
     func hostWorkspaceStarter(
         inFollowedGroup groupID: UUID, of manager: TabManager

@@ -3,6 +3,7 @@ import CmuxControlSocket
 import CmuxRemoteMac
 import CmuxWorkspaces
 import Foundation
+import Observation
 import Testing
 
 #if canImport(cmux_DEV)
@@ -500,6 +501,47 @@ extension MobileHostAuthorizationTests.RemoteMacGroupTests {
                 #expect(answer.workspace != nil, sourceLocation: sourceLocation)
             }
         }
+    }
+
+    /// File > New Local Workspace is there when New Workspace goes to the host, also while the host is away.
+    @Test func theMenuOffersALocalWorkspaceInAFollowedGroup() async throws {
+        let opened = try await shareThree()
+        let mine = try addWorkspace("mine")
+        let group = try await follow(opened), app = try app
+        var changes = 0
+        /// What the menu shows. It reads this while SwiftUI watches what changes.
+        func isOffered() -> Bool {
+            withObservationTracking { app.makesNewWorkspaceOnHost(in: manager) } onChange: {
+                MainActor.assumeIsolated { changes += 1 }
+            }
+        }
+        manager.selectWorkspace(mine)
+        #expect(!isOffered())
+        // The menu hears that the selected workspace goes into the group, and that it leaves.
+        manager.addWorkspaceToGroup(workspaceId: mine.id, groupId: group)
+        #expect(changes == 1)
+        #expect(isOffered())
+        manager.removeWorkspaceFromGroup(workspaceId: mine.id)
+        #expect(changes == 2)
+        #expect(!isOffered())
+        manager.selectWorkspace(try view(of: opened.members[1], on: opened.host))
+        #expect(changes == 3)
+        #expect(isOffered())
+        laptop.hosts.disconnect(opened.id)
+        #expect(isOffered())
+
+        // On the host, and in a group that it has ungrouped, New Workspace makes a local one.
+        await laptop.connect(opened.id)
+        await catchUp(opened)
+        let selected = manager.selectedTabId
+        manager.selectWorkspace(opened.members[1])
+        #expect(!isOffered())
+        manager.selectedTabId = selected
+        #expect(isOffered())
+        try await change(opened) { manager.ungroupWorkspaceGroup(groupId: opened.group) }
+        #expect(!isOffered())
+        #expect(try followed(group).groupID == opened.group.uuidString)
+        await tearDown(opened.host)
     }
 
     enum Local: CaseIterable, Sendable { case newLocalWorkspace, browser, configuredAction }
