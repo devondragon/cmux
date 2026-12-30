@@ -353,6 +353,41 @@ extension MobileHostAuthorizationTests {
             await tearDown(shared.host)
         }
 
+        /// A host that means harm. The session here is saved with what a followed group knows of the host.
+        @Test func aGroupWithAnIDThatIsTooLongDoesNotOpen() async throws {
+            let shared = try await shareThree()
+            let group = shared.group.uuidString
+            let mirror = try #require(laptop.provider(shared.host)).link.mirror.workspaces
+            let record = try #require(mirror.orderedRecords.first { $0.id == shared.members[2].id.uuidString })
+            try pretend([WorkspaceSyncRecord(
+                id: String(repeating: "x", count: 5000), windowID: record.windowID, title: "long", currentDirectory: nil,
+                isSelected: false, isPinned: false, groupID: group, preview: nil, previewAt: nil, lastActivityAt: 0,
+                hasUnread: false, sortIndex: record.sortIndex + 1, terminals: record.terminals
+            )], in: .workspaces, after: mirror.cursor, on: shared.host)
+            let before = manager.tabs.map(\.id)
+            let model = RemoteMacConnectModel(hosts: laptop.hosts)
+            bringToFront(window)
+            await model.openGroup(group, on: shared.id)
+            // Any existing sentence is good enough for that.
+            #expect(model.notices.map(\.text) == [
+                "No workspace of Website has a terminal, so there is nothing to open.",
+            ])
+            #expect(manager.tabs.map(\.id) == before)
+            #expect(manager.workspaceGroups.map(\.id) == [shared.group])
+
+            // One that isn't a UUID is no group of the host.
+            let groups = try #require(laptop.provider(shared.host)).link.mirror.groups
+            let real = try #require(groups.orderedRecords.first { $0.id == group })
+            try pretend([GroupSyncRecord(
+                id: "not-a-group", name: "Other", isCollapsed: false, isPinned: false, anchorWorkspaceID: nil,
+                sortIndex: real.sortIndex + 1
+            )], in: .groups, after: groups.cursor, on: shared.host)
+            let link = try #require(laptop.provider(shared.host)).link
+            #expect(HostGroupList(groupID: group, mirror: link.mirror).group?.name == "Website")
+            #expect(HostGroupList(groupID: "not-a-group", mirror: link.mirror).group == nil)
+            await tearDown(shared.host)
+        }
+
         @Test func theConnectWindowSaysThatAGroupHasNoTerminals() async throws {
             let shared = try await share([try addWorkspace("Website", .browser)])
             let model = RemoteMacConnectModel(hosts: laptop.hosts)

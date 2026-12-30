@@ -880,6 +880,18 @@ import Testing
         #expect(try savedGroup(#require(try capture.merged(into: earlier))).follows == capture.group.follows)
     }
 
+    /// A record that is full takes nothing back from its copy. The views then count as the user's own, and stay.
+    @Test func aFullRecordTakesNothingFromItsCopy() {
+        let copy = follows(opened: ["w1", "w2"])
+        for (room, fits) in [(2, true), (1, false)] {
+            let full = follows(dismissed: Set((0..<(FollowedGroup.maximumIDCount - room)).map { "closed-\($0)" }))
+            var now = full
+            now.remember([view("Website", of: "w1"), view("docs", of: "w2")], from: copy)
+            #expect(now.opened == (fits ? ["w1", "w2"] : []))
+            #expect(now.dismissed == full.dismissed)
+        }
+    }
+
     private func mac(_ id: String) -> SurfaceMachineID { .device(SurfaceDeviceInstanceID(deviceID: id, tag: "dmux")) }
 
     private func record(

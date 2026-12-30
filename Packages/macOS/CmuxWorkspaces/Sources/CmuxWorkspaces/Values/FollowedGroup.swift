@@ -74,6 +74,9 @@ public struct FollowedGroup: Codable, Hashable, Sendable {
         hostID == other.hostID && groupID == other.groupID
     }
 
+    /// Whether the record is small enough to be stored.
+    public var fitsLimits: Bool { true }
+
     private enum CodingKeys: String, CodingKey {
         case hostID, groupID, name, icon, header, order, opened, dismissed
     }
