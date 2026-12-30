@@ -62,7 +62,9 @@ From the ticket:
 - Either Mac can remove a pairing. Removing it on the host ends any live
   connection.
 - "Allow connections from my other Macs" is off by default.
-- Terminals resize to the Mac in use, and the link reconnects by itself.
+- Terminals resize to the Mac in use, and the link reconnects by itself. A Mac
+  is in use for a terminal once its user focuses it there or types into it. A
+  terminal that is only open there keeps its size.
 
 On December 27, 2026:
 

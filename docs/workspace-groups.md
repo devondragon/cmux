@@ -191,6 +191,8 @@ While the host is connected, these changes come over by themselves. After a reco
 
 Whether the group is collapsed or pinned is up to each Mac. A name, icon or order that you change here stays until the host changes the same thing. With **Keep Sorted by Name** on, the host's order is ignored.
 
+A terminal keeps its size on the host while it is only open here. When you click it or type into it, it gets the size of its pane here, and so do the panes beside it on screen. When someone goes on with it at the host, it gets its size there again. If the host's user chose a size rule for a terminal, it stays.
+
 Nothing you do to the group here closes anything on the host, except closing a single tab or split. A workspace that you close here stays closed until you open it again with Open Group, or with **Open** beside the workspace itself. There is one exception: if the host had taken it out of the group before you closed it, it opens again when the host adds it to the group again. One that you move out of the group stays out until you use Open Group.
 
 You can also drag local workspaces into the group. They stay local, and they keep their places. A local workspace with a tab that you dragged over from the host stays local too. It doesn't stand for the host's workspace, so Open and Open Group still open that one in full.
