@@ -741,6 +741,25 @@ extension MobileHostAuthorizationTests.RemoteMacGroupTests {
         await tearDown()
     }
 
+    /// The group goes on with the new ones. If the old ones closed first, it would end.
+    @Test(arguments: Moment.allCases)
+    func aGroupWhoseWorkspacesAreAllReplacedGoesOn(_ moment: Moment) async throws {
+        let opened = try await shareThree()
+        let group = try await follow(opened)
+        var new: [Workspace] = []
+        try await change(opened, moment) {
+            new = try ["shop", "news"].map { try addToHostGroup($0, opened) }
+            manager.setWorkspaceGroupAnchor(groupId: opened.group, workspaceId: new[0].id)
+            for member in opened.members { close(member) }
+        }
+        #expect(titles(in: group) == ["shop", "news"])
+        #expect(try followed(group).opened == Set(new.map(\.id.uuidString)))
+        let header = try view(of: new[0], on: opened.host)
+        #expect(try localGroup(group).liveAnchorWorkspaceId == header.id)
+        #expect(header.groupId == group)
+        await tearDown(opened.host)
+    }
+
     /// The last member leaves, so the group ends, and is not followed any more.
     @Test func aGroupEndsWithItsLastWorkspace() async throws {
         let opened = try await share([try addWorkspace("Website"), try addWorkspace("docs")])
