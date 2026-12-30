@@ -15,6 +15,8 @@ import Foundation
 final class RemoteMacTestLayoutHook {
     /// Answers the requests for a new workspace, in place of the host.
     var answerCreate: (@MainActor (MobileHostRPCRequest) async -> MobileHostRPCResult)?
+    /// The workspaces whose layout the laptop asked for, once for each request. That is the first step of opening one.
+    private(set) var layoutRequests: [String] = []
     private var actions: [String: @MainActor () async -> Void] = [:]
     private var listChange: (@MainActor (MobileSyncFetchResponse) async -> MobileSyncFetchResponse)?
 
@@ -49,6 +51,7 @@ final class RemoteMacTestLayoutHook {
 
     func run(for request: MobileHostRPCRequest) async {
         guard request.method == "device.workspace.layout", let id = request.params["workspace_id"] as? String else { return }
+        layoutRequests.append(id)
         await actions.removeValue(forKey: id)?()
     }
 }

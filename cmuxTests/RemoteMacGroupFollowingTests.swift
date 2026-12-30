@@ -1175,13 +1175,45 @@ extension MobileHostAuthorizationTests.RemoteMacGroupTests {
 
     /// A host sends changes all the time, such as titles. They don't try again what failed, and ask for no list.
     @Test func aChangeOutsideTheGroupsAsksForNothing() async throws {
-        let opened = try await shareThree()
+        let opened = try await shareThree(), shop = try addWorkspace("shop"), news = try addWorkspace("news")
+        await laptop.wait {
+            laptop.provider(opened.host)?.link.mirror.workspaces.orderedRecords.contains { $0.id == news.id.uuidString } == true
+        }
         let group = try await follow(opened)
         await laptop.provider(opened.host)?.layoutSync.waitForIdle()
         let record = try followed(group), fetches = opened.host.requests.successes(of: "mobile.sync.fetch")
         try await change(opened) { manager.setCustomTitle(tabId: opened.members[1].id, title: "manual") }
         #expect(opened.host.requests.successes(of: "mobile.sync.fetch") == fetches)
         #expect(try followed(group) == record)
+
+        /// Tells the laptop that this workspace is in the group, with one terminal.
+        func list(_ workspace: Workspace, as title: String, terminal: String) async throws {
+            let mirror = try #require(laptop.provider(opened.host)).link.mirror.workspaces
+            let known = try #require(mirror.orderedRecords.first { $0.id == workspace.id.uuidString })
+            try pretend([WorkspaceSyncRecord(
+                id: known.id, windowID: known.windowID, title: title, currentDirectory: nil, isSelected: false,
+                isPinned: false, groupID: opened.group.uuidString, preview: nil, previewAt: nil, lastActivityAt: 0,
+                hasUnread: false, sortIndex: known.sortIndex,
+                terminals: [WorkspaceSyncRecord.Terminal(
+                    id: terminal, title: "zsh", currentDirectory: nil, isReady: true, isFocused: true
+                )]
+            )], in: .workspaces, after: mirror.cursor, on: opened.host)
+            // Not `finishPasses`, which never ends if each attempt causes the next one.
+            for _ in 0..<3 { _ = await laptop.hosts.follower.turns.add(for: opened.id) {}.result }
+        }
+        func attempts() -> Int { hook.layoutRequests.count { $0 == shop.id.uuidString } }
+        let tabs = manager.tabs.map(\.id)
+        try await list(shop, as: "shop", terminal: "not-a-terminal")
+        #expect(attempts() == 1)
+        try await list(shop, as: "shop 2", terminal: "not-a-terminal")
+        #expect(attempts() == 1)
+        #expect(manager.tabs.map(\.id) == tabs)
+
+        // Another one in the group is a reason to try again.
+        try await list(shop, as: "shop", terminal: try #require(shop.focusedPanelId).uuidString)
+        try await list(news, as: "news", terminal: try #require(news.focusedPanelId).uuidString)
+        #expect(titles(in: group) == ["Website", "manual", "blog", "shop", "news"])
+        #expect(attempts() == 2)
         await tearDown(opened.host)
     }
 }
