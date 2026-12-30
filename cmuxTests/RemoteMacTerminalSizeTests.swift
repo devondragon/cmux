@@ -59,6 +59,21 @@ extension MobileHostAuthorizationTests.RemoteMacGroupTests {
         for _ in 0..<5 { await laptop.provider(opened.host)?.link.fetchNow() }
     }
 
+    /// Waits until the terminal has this size for the program in it. Nobody announces that, so this looks again after
+    /// each answer of the host, for 20 seconds at most.
+    private func waitFor(
+        _ size: TerminalGridSize, of terminal: TerminalPanel, on opened: Opened,
+        sourceLocation: SourceLocation = #_sourceLocation
+    ) async {
+        let deadline = ContinuousClock.now + .seconds(20)
+        while decidedSize(of: terminal) != size || actualSize(of: terminal) != size, ContinuousClock.now < deadline {
+            await laptop.provider(opened.host)?.link.fetchNow()
+            await withCheckedContinuation { continuation in DispatchQueue.main.async { continuation.resume() } }
+        }
+        #expect(decidedSize(of: terminal) == size, sourceLocation: sourceLocation)
+        #expect(actualSize(of: terminal) == size, sourceLocation: sourceLocation)
+    }
+
     // MARK: Nobody uses it here
 
     @Test func openingAGroupKeepsTheSizesOnTheHost() async throws {
@@ -123,38 +138,74 @@ extension MobileHostAuthorizationTests.RemoteMacGroupTests {
         let mirror = try terminal(of: try view(of: opened.members[1], on: opened.host))
         let own = try #require(mirror.surface.naturalGridSize())
 
+        let provider = try #require(laptop.provider(opened.host))
+        // The user is in another app, and macOS gives the focus to the terminal anyway.
+        provider.isAppActive = { false }
+        mirror.onTerminalFocus?()
+        for _ in 0..<5 { await provider.link.fetchNow() }
+        #expect(decidedSize(of: source) == before)
+        provider.isAppActive = { true }
         func use() throws {
             switch using {
             case .focus: mirror.onTerminalFocus?()
-            case .typing:
-                mirror.onManualMirrorExplicitInput?()
-                try laptop.type("x", into: mirror, of: opened.host)
+            case .typing: try laptop.type("x", into: mirror, of: opened.host)
             }
         }
         try use()
         let here = TerminalGridSize(cols: max(own.columns, 20), rows: max(own.rows, 5))
-        await laptop.wait { decidedSize(of: source) == here && actualSize(of: source) == here }
-        #expect(sizing.localSizingHost(surfaceID: source.id, create: false)?.state.policy == .latest)
+        await waitFor(here, of: source, on: opened)
+        await laptop.wait {
+            opened.host.requests.successes(of: "mobile.terminal.size_policy.set") == 1
+                && sizing.localSizingHost(surfaceID: source.id, create: false)?.state.policy == .latest
+        }
         #expect(decidedSize(of: other) == before)
 
         // The person at the host goes on.
         sizing.noteLocalTerminalSizingActivity(surfaceID: source.id)
-        await laptop.wait { decidedSize(of: source) == before && actualSize(of: source) == before }
+        await waitFor(before, of: source, on: opened)
         if using == .typing {
             try use()
-            await laptop.wait { decidedSize(of: source) == here && actualSize(of: source) == here }
+            await waitFor(here, of: source, on: opened)
         }
 
         // A connection that comes back isn't the user.
         laptop.hosts.disconnect(opened.id)
-        await laptop.wait { decidedSize(of: source) == before && actualSize(of: source) == before }
+        await waitFor(before, of: source, on: opened)
         await laptop.connect(opened.id)
         await catchUp(opened)
         try await runViews(of: [opened.members[1]], on: opened, in: there.window)
         #expect(decidedSize(of: source) == before)
         try use()
-        await laptop.wait { decidedSize(of: source) == here && actualSize(of: source) == here }
+        await waitFor(here, of: source, on: opened)
         there.close()
+        await tearDown(opened.host)
+    }
+
+    /// The user sees both panes of a split, and works in one of them.
+    @Test func thePanesBesideTheOneInUseCountIfTheyAreOnScreen() async throws {
+        let docs = try addWorkspace("docs"), first = try terminal(of: docs)
+        let second = try #require(docs.newTerminalSplit(from: first.id, orientation: .horizontal, focus: false))
+        let hidden = try #require(docs.newTerminalSurfaceInFocusedPane(focus: false))
+        let opened = try await share([docs]), sources = [first, second, hidden]
+        for panel in sources { try await run(panel, in: NSSize(width: 700, height: 500), of: window) }
+        let before = try #require(actualSize(of: first))
+        try await open(docs, of: opened)
+        let view = try view(of: docs, on: opened.host), provider = try #require(laptop.provider(opened.host))
+        let mirrors = try sources.map { source in
+            let pane = laptop.panes(of: opened.host).first { $0.resource.key == source.id.uuidString }
+            return try #require(pane.flatMap { view.terminalPanel(for: $0.panelID) })
+        }
+        for (index, mirror) in mirrors.enumerated() {
+            try await run(mirror, in: NSSize(width: 360, height: 200), of: window)
+            mirror.surface.setRendererPortalVisible(index < 2)
+            await laptop.wait { mirror.deviceAttachment?.isConnected == true }
+        }
+        provider.isAppActive = { true }
+        mirrors[0].onTerminalFocus?()
+        let own = try #require(mirrors[0].surface.naturalGridSize())
+        let here = TerminalGridSize(cols: max(own.columns, 20), rows: max(own.rows, 5))
+        for source in sources.prefix(2) { await waitFor(here, of: source, on: opened) }
+        #expect(decidedSize(of: hidden) == before)
         await tearDown(opened.host)
     }
 
@@ -173,9 +224,11 @@ extension MobileHostAuthorizationTests.RemoteMacGroupTests {
         #expect(sizing.localSizingHost(surfaceID: source.id, create: false)?.state.policy == policy)
 
         let mirror = try terminal(of: try view(of: opened.members[1], on: opened.host))
+        try #require(laptop.provider(opened.host)).isAppActive = { true }
         mirror.onTerminalFocus?()
         await laptop.wait {
-            sizing.localSizingHost(surfaceID: source.id, create: false)?.phoneParticipantIDs.isEmpty == false
+            opened.host.requests.successes(of: "mobile.terminal.viewport") > 0
+                && sizing.localSizingHost(surfaceID: source.id, create: false)?.phoneParticipantIDs.isEmpty == false
         }
         for _ in 0..<5 { await laptop.provider(opened.host)?.link.fetchNow() }
         #expect(sizing.localSizingHost(surfaceID: source.id, create: false)?.state.policy == policy)

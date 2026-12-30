@@ -547,7 +547,8 @@ final class RemoteMacHosts: PairedMacPaneOwner, RemoteMacHostList {
             isAllowed: { [isAllowed] in isAllowed() }
         )
         let provider = DeviceSurfaceProvider(record: record, link: link, catalog: catalog)
-        // The Mac in use sets the size of a terminal. Otherwise the smallest window would.
+        // The Mac in use sets the size of a terminal, unless the host's user chose something else. Otherwise the
+        // smallest window would.
         provider.preferredSizingPolicy = TerminalSizingPolicy(mode: .latest)
         provider.onPublish = { [weak self] in self?.linkDidPublish(host.id) }
         links[host.id] = Link(provider: provider, runtime: runtime)

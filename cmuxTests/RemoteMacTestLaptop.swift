@@ -143,6 +143,8 @@ final class RemoteMacTestLaptop {
 
     /// Types into a mirrored terminal.
     func type(_ text: String, into panel: TerminalPanel, of host: RemoteMacTestHost) throws {
+        // As the terminal does it: first it says that there is input, and then it sends it.
+        panel.onManualMirrorExplicitInput?()
         try #require(provider(host)?.sessions[panel.id]).inputRouter.enqueue(.bytes(Data(text.utf8)))
     }
 
