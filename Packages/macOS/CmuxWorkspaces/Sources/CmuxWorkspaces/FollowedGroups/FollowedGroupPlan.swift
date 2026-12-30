@@ -181,20 +181,25 @@ public struct FollowedGroupPlan: Equatable, Sendable {
         }
         record.order = hostOrder
 
-        var placed = kept
+        // A new workspace goes behind the one before it in the host's order. Without one, it goes ahead of the
+        // first one there is, or to the end of a group that has none of the host's. The host decides how many
+        // there are, so this goes through them only once.
         let added = Set(opens + joins)
-        for (index, id) in hostOrder.enumerated() where added.contains(id) {
-            if let previous = hostOrder[..<index].last(where: placed.contains),
-               let place = order.firstIndex(of: previous) {
-                order.insert(id, at: place + 1)
-            } else if let next = hostOrder[(index + 1)...].first(where: placed.contains),
-                      let place = order.firstIndex(of: next) {
-                order.insert(id, at: place)
-            } else {
-                order.append(id)
+        var ahead: [String] = []
+        var behind: [String: [String]] = [:]
+        var last: String?
+        for id in hostOrder {
+            if kept.contains(id) {
+                last = id
+            } else if added.contains(id) {
+                if let last { behind[last, default: []].append(id) } else { ahead.append(id) }
             }
-            placed.insert(id)
         }
+        guard let first = hostOrder.first(where: kept.contains) else {
+            order += ahead
+            return
+        }
+        order = order.flatMap { id in (id == first ? ahead : []) + [id] + (behind[id] ?? []) }
     }
 
     /// The items without the ones whose ID came before.

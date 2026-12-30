@@ -281,10 +281,20 @@ final class RemoteMacGroupFollower {
 
     /// Opens what is missing, one after another, and settles each one before the next.
     ///
+    /// Once the window is full, all that is left has failed. A host can list thousands, and looking at each one
+    /// would block this Mac.
+    ///
     /// - Parameter afterEachStep: Runs before each workspace and at the end, with how many still have to open.
     func fill(_ work: inout Work, afterEachStep: (_ work: Work, _ waiting: Int) -> Void) async {
+        // The user can have made room since the last time.
+        work.windowLimit = nil
         while let plan = settle(&work) {
             let waiting = plan.opens.filter { !work.tried.contains($0) }
+            if work.windowLimit != nil {
+                work.tried.formUnion(waiting)
+                work.failed += waiting.map { work.names[$0] ?? "" }
+                return afterEachStep(work, 0)
+            }
             afterEachStep(work, waiting.count)
             guard let next = waiting.first else { return }
             work.tried.insert(next)
