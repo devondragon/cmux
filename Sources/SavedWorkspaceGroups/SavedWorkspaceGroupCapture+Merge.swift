@@ -35,10 +35,10 @@ extension SavedWorkspaceGroupCapture {
     private func makeCopy(
         keepingFrom earlier: SavedSidebarGroup?
     ) throws(SavedWorkspaceGroupError) -> SavedSidebarGroup {
-        let keptWorkspaces = earlier?.workspacesToKeep(
+        let keptWorkspaces = (earlier?.workspacesToKeep(
             capturedStableIds: Set(workspaces.compactMap(\.stableId)),
             departedStableIds: departedStableIds
-        ) ?? []
+        ) ?? []).leavingOutViews(alreadyIn: workspaces.flatMap { $0.surfaceProjections ?? [] }, of: group.follows)
         let capturedWorkspaces = earlier?.fillingGaps(
             in: workspaces, tabsNotRunning: tabsNotRunning,
             hasScrollback: hasScrollback, hasFreshAgents: hasFreshAgents

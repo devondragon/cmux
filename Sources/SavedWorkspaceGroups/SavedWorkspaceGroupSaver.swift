@@ -184,13 +184,17 @@ final class SavedWorkspaceGroupSaver {
     /// newer than the session, so that an older version of them does not replace
     /// a newer copy.
     ///
+    /// A group whose host group is followed already comes back as an ordinary one.
+    ///
     /// Call it right before the windows of the previous launch open.
     func preparingToRestorePreviousLaunch(_ session: AppSessionSnapshot) -> AppSessionSnapshot {
         noteOpenGroups()
         let ids = openIds.union(presence.writtenSinceLaunch).union(queue.pendingIds)
-        return ignoringCopies(
+        var prepared = ignoringCopies(
             of: ids.union(idsOfCopies(newerThan: session, by: Self.quitWriteDelay)), in: session
         )
+        prepared.windows = prepared.windows.map { $0.leavingOutSecondFollowers(of: followedGroups) }
+        return prepared
     }
 
     /// Flags groups whose copy is newer than the session that the app starts with.
@@ -217,9 +221,11 @@ final class SavedWorkspaceGroupSaver {
     /// Flags every group that has a copy, because the entry in Recently Closed
     /// can be older than the copy. Also flags groups that are open: once such a
     /// group is saved, only the version that is open now follows the copy.
+    ///
+    /// A group whose host group is followed already comes back as an ordinary one.
     func preparingToReopenClosedWindow(_ window: SessionWindowSnapshot) -> SessionWindowSnapshot {
         noteOpenGroups()
-        return window.ignoringSavedCopies(of: idsWithCopyOrOpen)
+        return window.ignoringSavedCopies(of: idsWithCopyOrOpen).leavingOutSecondFollowers(of: followedGroups)
     }
 
     private var idsWithCopyOrOpen: Set<UUID> {
@@ -236,6 +242,9 @@ final class SavedWorkspaceGroupSaver {
         prepared.windows = session.windows.map { $0.ignoringSavedCopies(of: ids) }
         return prepared
     }
+
+    /// What the open groups follow, in all windows.
+    var followedGroups: [FollowedGroup] { host.liveManagers().flatMap(\.workspaceGroups).compactMap(\.follows) }
 
     /// The groups that are open in any window.
     var openIds: Set<UUID> { Set(host.liveManagers().flatMap(\.workspaceGroups).map(\.id)) }

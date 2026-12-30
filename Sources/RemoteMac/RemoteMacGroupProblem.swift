@@ -70,6 +70,8 @@ struct RemoteMacGroupProblem {
                 localized: "remoteMac.connect.openGroup.windowFull",
                 defaultValue: "The window can't hold any more workspaces. The limit is \(limit). Close some of them, then open \(group) again."
             )
+        case SavedWorkspaceGroupError.alreadyInProgress:
+            text = SavedWorkspaceGroupMessage.inProgressText
         default:
             return nil
         }

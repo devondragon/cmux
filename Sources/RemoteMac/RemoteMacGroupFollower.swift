@@ -52,7 +52,8 @@ final class RemoteMacGroupFollower {
 
     // MARK: Opening
 
-    /// Opens the group, or selects it and brings back what was closed or moved out of it here.
+    /// Opens the group, or selects it and brings back what was closed or moved out of it here. If the group isn't
+    /// open but saved, its copy opens.
     ///
     /// It goes on when the caller is canceled.
     ///
@@ -73,6 +74,12 @@ final class RemoteMacGroupFollower {
                 throw DeviceLinkError.notConnected
             }
             guard let group = work.list.group else { throw RemoteMacHosts.Failure.groupNotFound }
+            if work.group == nil, try await openSavedCopy(of: groupID, on: host.id, in: manager) {
+                guard let current = await self.work(on: groupID, of: host.id, provider: provider, in: manager) else {
+                    throw DeviceLinkError.notConnected
+                }
+                work = current
+            }
             bringBackMissing(&work)
             var hasSelected = false
             await fill(&work) { work, waiting in
@@ -105,6 +112,30 @@ final class RemoteMacGroupFollower {
             }
             return RemoteMacGroupOpening(groupID: place.group.id, failed: work.failed, windowLimit: work.windowLimit)
         }.value
+    }
+
+    /// Opens the closed copy that follows this group, in the background. With more than one, it is the newest.
+    ///
+    /// A copy that can't be read stays as it is, and there is a new group then.
+    ///
+    /// - Returns: Whether there was one that could be read.
+    /// - Throws: ``SavedWorkspaceGroupError`` when the window is full, or something else is being done with the copy.
+    private func openSavedCopy(of groupID: String, on host: RemoteMacID, in manager: TabManager) async throws -> Bool {
+        // Most groups aren't saved, and the list reads all files.
+        guard let savedGroups = savedGroups(), !savedGroups.saver.savedIds.isEmpty,
+              let (copies, openIds) = try? await savedGroups.listingsWithOpenIds() else { return false }
+        for copy in copies where !openIds.contains(copy.id) {
+            guard let follows = copy.followedGroup, follows.hostID == host.hex, follows.groupID == groupID else { continue }
+            do {
+                _ = try await savedGroups.open(
+                    ids: [copy.id], destination: .window(manager), activate: false, hostInTurn: host.hex
+                )
+                return true
+            } catch SavedWorkspaceGroupError.storage {
+                // It was changed or deleted since the list was made.
+            }
+        }
+        return false
     }
 
     /// Finds out why no workspace of a group opened.
@@ -251,6 +282,8 @@ final class RemoteMacGroupFollower {
     ///
     /// - Returns: Nil when the local group is gone or doesn't follow the host's any more.
     func plan(for work: inout Work) -> FollowedGroupPlan? {
+        // One can have come back with a window while the first workspace opened. There must be no second one.
+        if work.group == nil { work.group = place(ofGroup: work.record.groupID, on: work.host)?.group.id }
         if let group = work.group {
             guard let place = place(of: group), let follows = place.group.follows,
                   follows.hostID == work.record.hostID, follows.groupID == work.record.groupID else { return nil }

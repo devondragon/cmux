@@ -174,6 +174,9 @@ struct SavedWorkspaceGroupCloseOperation {
                 keptWorkspaces = earlierCopy.workspacesToKeep(
                     capturedStableIds: Set(savedMembers.map(\.stableId)),
                     departedStableIds: saver.departedStableIds(from: groupId)
+                ).leavingOutViews(
+                    alreadyIn: savedMembers.flatMap { $0.surfaceProjectionRecordsForSession ?? [] },
+                    of: state.group.follows
                 )
             } else if savedMembers.isEmpty, !earlierCopy.snapshot.tabManager.workspaces.isEmpty {
                 // This version replaces the copy, but a save without workspaces never empties one.

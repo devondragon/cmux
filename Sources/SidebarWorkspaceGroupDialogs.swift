@@ -58,6 +58,9 @@ func confirmDeleteWorkspaceGroup(
     if let cancelButton = alert.buttons.dropFirst().first {
         cancelButton.keyEquivalent = "\u{1b}"
     }
+    if let remoteNote { // Fork: see above.
+        alert.informativeText = [alert.informativeText, remoteNote].filter { !$0.isEmpty }.joined(separator: "\n\n")
+    }
     if deletesSavedCopy { alert.warnThatSavedCopyIsDeleted() } // Fork: see above.
     return run(alert) == .alertFirstButtonReturn
 }

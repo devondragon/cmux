@@ -467,6 +467,24 @@ final class RemoteMacHosts: PairedMacPaneOwner, RemoteMacHostList {
         return try await work(new.manager, new)
     }
 
+    func inTurn<Value: Sendable>(
+        ofHosts hostIDs: Set<String>, _ work: @escaping @MainActor () async throws -> Value
+    ) async throws -> Value {
+        // Always in the same order, so that two that need the same turns can't wait for each other.
+        guard let next = hostIDs.min() else { return try await work() }
+        let others = hostIDs.subtracting([next])
+        guard let id = RemoteMacID(hex: next) else { return try await inTurn(ofHosts: others, work) }
+        return try await follower.turns.add(for: id) { [self] in
+            defer {
+                // Panes that come back start a pass, but a group can have come back without any.
+                if let host = hosts.first(where: { $0.id == id }), let provider = links[id]?.provider {
+                    follower.panesWereRestored(on: host, provider: provider)
+                }
+            }
+            return try await inTurn(ofHosts: others, work)
+        }.value
+    }
+
     // MARK: New workspaces in a followed group
 
     var groupWorkspaces: RemoteMacGroupWorkspaceStarter { RemoteMacGroupWorkspaceStarter(hosts: self, clock: clock) }

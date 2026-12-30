@@ -168,6 +168,56 @@ A command that was running is not started again, and its scrollback is not kept.
 
 Each saved group is one file, `~/Library/Application Support/cmux/saved-workspace-groups-<bundle-id>/<group-id>.json`. Only your user account can read it, because scrollback can contain anything a terminal printed. Reinstalling the app does not remove these files.
 
+## Groups from a paired Mac
+
+After you pair with another Mac in **File > Connect to Remote dmux Host**, that window lists the other Mac's workspaces and groups. **Open Group** opens a whole group on this Mac, with every workspace that has a terminal, and its tabs and splits. From then on the group here follows the group there. Below, the *host* is the Mac where the work runs, for example "Studio".
+
+Open Group selects a group that is already open, and opens again what you closed in it. If the group isn't open but has a saved copy, it opens that copy.
+
+### What follows the host
+
+While the host is connected, these changes come over by themselves. After a reconnect or a restart, whatever changed in the meantime follows.
+
+| On the host | Here |
+| --- | --- |
+| A workspace is made in the group or joins it | It opens in the group, in the background |
+| A workspace leaves the group | It leaves the group and stays open |
+| A workspace closes | Its view closes. Tabs of this Mac that you added to it stay |
+| The name, the icon, the order or the header changes | The same changes here |
+| The group is ungrouped | The group stays as an ordinary one |
+| The group is deleted | Its views close |
+
+Whether the group is collapsed or pinned is up to each Mac. A name, icon or order that you change here stays until the host changes the same thing. With **Keep Sorted by Name** on, the host's order is ignored.
+
+Nothing you do to the group here closes anything on the host, except closing a single tab or split. A workspace that you close here, or move out of the group, stays out until you open it again with Open Group. You can also drag local workspaces into the group. They stay local, and they keep their places.
+
+**Ungroup Workspaces** keeps the workspaces open and ends the following. Removing the pairing closes the remote workspaces and leaves an ordinary group with the local ones.
+
+### New workspaces in a followed group
+
+The group's `+`, **New Workspace in Group**, and `⌘N` or **New Workspace** while a workspace of the group is selected make the workspace on the host, in the same group. The host puts it where its own `+` would, in the directory that its own group uses. Then it opens here and is selected, unless you selected something else in the meantime. Holding `⌘N` down makes only one.
+
+If the host isn't connected or refuses, a message says why, and no workspace is made on either Mac. If the answer gets lost, the message says that it isn't clear whether the workspace was made. If it was, it appears here by itself once the host is connected again. Check that before you try again.
+
+**New Local Workspace**, new browser and Cloud workspaces, and a New Workspace action that you configured to do something else stay on this Mac. In a group that no longer exists on the host, `+` makes a local workspace.
+
+`cmux workspace create --group <group-id>` and `cmux workspace-group new-workspace <group-id>` make the workspace on the host too, and print the ID that it has on this Mac:
+
+- The host takes only a name (`--name`) from this Mac, and `--focus` decides what is selected here. Every other option, such as `--command`, `--cwd`, `--env` or a placement, is refused, and the error names it. Nothing is made then.
+- The command waits up to 30 seconds for the host and for the workspace to open here. After that, or if the answer gets lost, it exits with an error (`timeout` or `unknown_result`), but the workspace may have been made and can appear later. Look for it before you run the command again.
+
+### Saving and deleting a followed group
+
+A followed group can be saved like any other, and its copy remembers what it follows. Closing it into the copy, closing its window and quitting close only the views. When you open it again, its workspaces wait until the host is connected. Then everything that changed there in the meantime follows. What you had closed here before stays closed.
+
+- If you choose Close and Save Group while workspaces are still being opened from the host, the app finishes that first. So does opening a saved copy.
+- If this Mac is no longer paired with the host, the tabs say so. Pair with the same Mac again, and the group follows it again.
+- Only one open group follows a group of the host. If you open a saved copy while another group follows it, the copy opens as an ordinary group. While it is open, automatic saves store it that way, so it doesn't follow the next time either.
+- If a saved copy can't be read, Open Group makes a new group and leaves the copy as it is.
+- An older version of the app opens the copy as an ordinary group. A copy that an older version wrote gives an ordinary group too.
+
+**Delete Group** closes the views and deletes the saved copy. The question names the Macs where the remote workspaces keep running.
+
 ## CLI
 
 All group operations are scriptable via `cmux workspace-group <subcommand>`. The hyphenated form ships first; once the broader `cmux workspace <noun>` namespace lands, `cmux workspace group ...` will be the canonical form with the hyphenated form kept as an alias forever.
@@ -315,6 +365,8 @@ Resolution order for group new-workspace placement:
 2. The per-cwd entry above.
 3. Global default via Settings > App > Group New Workspace Placement or `workspaceGroups.newWorkspacePlacement` in `cmux.json` (defaults to `afterCurrent`).
 
+In a group that follows another Mac, that Mac decides where a new workspace goes. See [New workspaces in a followed group](#new-workspaces-in-a-followed-group).
+
 `Cmd-N` inside a group uses the active group workspace as the placement reference. The group header `+` button and CLI path use the anchor as the reference, so `afterCurrent` behaves like `top` there.
 
 ## iMessage mode (planned)
@@ -328,6 +380,6 @@ Neither knob is wired up yet. The current build keeps the sidebar's existing iMe
 
 ## Persistence
 
-Groups (name, anchor, pin state, collapse state, color, icon, external identity, anchor provenance, and whether **Keep Sorted by Name** is on) round-trip through `~/Library/Application Support/cmux/session-<bundle-id>.json` alongside workspaces. Membership lives on `Workspace.groupId`. Writes are atomic via the existing `SessionPersistenceStore` rename-into-place pattern.
+Groups (name, anchor, pin state, collapse state, color, icon, external identity, anchor provenance, whether **Keep Sorted by Name** is on, and which group of a paired Mac it follows) round-trip through `~/Library/Application Support/cmux/session-<bundle-id>.json` alongside workspaces. Membership lives on `Workspace.groupId`. Writes are atomic via the existing `SessionPersistenceStore` rename-into-place pattern.
 
 A group that keeps itself sorted comes back in the order it was saved in and is sorted again at the next change that calls for it. A saved group keeps the option too, and is sorted when you open it.

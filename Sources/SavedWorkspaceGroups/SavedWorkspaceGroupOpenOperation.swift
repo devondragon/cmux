@@ -14,13 +14,29 @@ struct SavedWorkspaceGroupOpenOperation {
     /// Knows which workspaces the user closed since their group opened.
     let saver: SavedWorkspaceGroupSaver
     let host: any SavedWorkspaceGroupHosting
+    /// The paired Mac whose turn the caller already has.
+    var hostInTurn: String?
     /// Waits for what must be done before the copies are read.
     var waitForEarlierWork: @MainActor () async -> Void = {}
+
+    /// The copies as they were read, and their workspaces ready to open.
+    private typealias Loaded = (copies: [SavedSidebarGroup], preparedWorkspaces: [[SessionWorkspaceSnapshot]])
 
     /// Opens the groups.
     ///
     /// - Throws: ``SavedWorkspaceGroupError``. Nothing has opened then.
     func run() async throws -> SavedWorkspaceGroupOpenResult {
+        let loaded = try await load()
+        let hostIDs = Set(loaded.copies.compactMap(\.snapshot.followedGroup?.hostID)).filter { $0 != hostInTurn }
+        guard !hostIDs.isEmpty else { return try await open(loaded) }
+        // Another group for the same host group may be on its way, and has nothing in a window yet.
+        return try await host.inTurn(ofHosts: hostIDs) {
+            // The copies can have changed during the wait.
+            try await open(try await load())
+        }
+    }
+
+    private func load() async throws -> Loaded {
         var copies: [SavedSidebarGroup] = []
         var preparedWorkspaces: [[SessionWorkspaceSnapshot]] = []
         var workNumbers: [Int?] = []
@@ -35,15 +51,19 @@ struct SavedWorkspaceGroupOpenOperation {
             }
             preparedWorkspaces = await prepareWorkspaces(of: copies)
         } while saver.queue.lastWorkNumbers(for: groupIds) != workNumbers
+        return (copies, preparedWorkspaces)
+    }
 
+    private func open(_ loaded: Loaded) async throws -> SavedWorkspaceGroupOpenResult {
+        let (copies, preparedWorkspaces) = loaded
         // Nothing suspends between reading what is open and opening the rest.
         // A group can have ended since this open began. What was closed in it then no longer counts.
         saver.noteOpenGroups()
         let earlierWorkspaceIds = Set(host.liveManagers().flatMap(\.tabs).map(\.id))
         let window = destinationWindow
-        let plans = droppingUsedKeys(
+        let plans = droppingSecondFollowers(from: droppingUsedKeys(
             from: makePlans(for: copies, preparedWorkspaces: preparedWorkspaces), window: window
-        )
+        ))
         try checkWorkspaceLimit(plans, window: window)
         let blankStableIds = saver.whilePuttingWorkspacesInPlace {
             // Restoring a viewer needs Claude's sessions again. Use the ones just found.
@@ -54,14 +74,15 @@ struct SavedWorkspaceGroupOpenOperation {
         // Before anything suspends, so a workspace that is closed right away is known to have opened.
         saver.noteOpenGroups()
         let opened = SavedWorkspaceGroupOpenContents(managers: host.liveManagers(), ignoring: blankStableIds)
+        let missing = plans.map { plan in
+            (plan.copy, opened.missingIndices(of: plan.copy).filter { !plan.skippedIndices.contains($0) })
+        }
+        for (copy, indices) in missing { noteFailures(at: indices, of: copy) }
 
         // Until the next save with scrollback, the text that just came back is only in
         // the copy. The session brings the group back after a crash, so it needs it too.
         let newWorkspaces = host.liveManagers().flatMap(\.tabs).filter { !earlierWorkspaceIds.contains($0.id) }
         await host.persistSession(keepingScrollbackOf: newWorkspaces)
-        let missing = plans.map { plan in
-            (plan.copy, opened.missingIndices(of: plan.copy).filter { !plan.skippedIndices.contains($0) })
-        }
         return SavedWorkspaceGroupOpenResult(
             openedGroupIds: copies.map(\.id).filter(opened.hasGroup),
             missingWorkspaceTitles: missing.flatMap { copy, indices in
@@ -143,6 +164,35 @@ struct SavedWorkspaceGroupOpenOperation {
         }
     }
 
+    /// Makes ordinary groups of those whose host group is followed already, in any window or by an earlier one of
+    /// this open. The follower keeps only one group in step with each group of a host.
+    private func droppingSecondFollowers(from plans: [SavedWorkspaceGroupOpenPlan]) -> [SavedWorkspaceGroupOpenPlan] {
+        var followed = saver.followedGroups
+        return plans.map { plan in
+            guard plan.openIn == nil, !plan.isOpenElsewhere,
+                  let follows = plan.contents.workspaceGroups?.first?.follows else { return plan }
+            guard followed.contains(where: follows.followsSameGroup) else {
+                followed.append(follows)
+                return plan
+            }
+            var plan = plan
+            plan.contents.workspaceGroups?[0].follows = nil
+            return plan
+        }
+    }
+
+    /// Lets the follower open the host's version of workspaces that failed. In the group's record they would
+    /// otherwise look like ones that the user closed. Call it before anything suspends.
+    private func noteFailures(at indices: [Int], of copy: SavedSidebarGroup) {
+        guard !indices.isEmpty, let manager = window(showing: copy.id, in: host.liveManagers()),
+              var follows = manager.workspaceGroups.first(where: { $0.id == copy.id })?.follows else { return }
+        for index in indices {
+            let records = copy.snapshot.tabManager.workspaces[index].surfaceProjections ?? []
+            follows.opened.subtract(records.hostWorkspaces(on: follows.hostID))
+        }
+        manager.setFollowedGroup(groupId: copy.id, follows)
+    }
+
     private func makePlans(
         for copies: [SavedSidebarGroup], preparedWorkspaces: [[SessionWorkspaceSnapshot]]
     ) -> [SavedWorkspaceGroupOpenPlan] {
@@ -183,7 +233,8 @@ struct SavedWorkspaceGroupOpenOperation {
     /// The workspaces of a copy that must not open into its open group.
     ///
     /// These are the ones that the user closed, or all of them if the group
-    /// ignores its copy. An empty group gets back what the copy still has.
+    /// ignores its copy. An empty group gets back what the copy still has. A
+    /// followed group can also show the host's version of one already.
     private func skippedIndices(
         in workspaces: [SessionWorkspaceSnapshot], of groupId: UUID, openIn manager: TabManager?
     ) -> Set<Int> {
@@ -191,8 +242,14 @@ struct SavedWorkspaceGroupOpenOperation {
         guard !group.ignoresSavedCopy else { return Set(workspaces.indices) }
         guard !group.isEmpty else { return [] }
         let departed = saver.departedStableIds(from: groupId)
+        let shown = group.follows.map { follows in
+            (manager?.tabs ?? []).filter { $0.groupId == groupId }
+                .flatMap { $0.surfaceProjectionRecordsForSession ?? [] }.hostWorkspaces(on: follows.hostID)
+        } ?? []
         return Set(workspaces.indices.filter { index in
-            workspaces[index].stableId.map(departed.contains) ?? false
+            if workspaces[index].stableId.map(departed.contains) == true { return true }
+            guard let hostID = group.follows?.hostID else { return false }
+            return workspaces[index].hostWorkspaceIfOnlyAView(on: hostID).map(shown.contains) ?? false
         })
     }
 

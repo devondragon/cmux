@@ -310,7 +310,7 @@ public actor SavedWorkspaceGroupStore<Snapshot: SavedWorkspaceGroupContents> {
                 savedAt: group.savedAt,
                 isReadable: true,
                 revision: revision,
-                followedGroup: nil
+                followedGroup: group.snapshot.followedGroup
             )
         }
         return SavedWorkspaceGroupListing(

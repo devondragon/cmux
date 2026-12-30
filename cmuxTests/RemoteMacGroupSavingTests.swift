@@ -299,9 +299,9 @@ extension MobileHostAuthorizationTests.RemoteMacGroupTests {
     private func breakWorkspace(_ title: String, in group: UUID) async throws {
         var copy = try await saved.copy(group)
         let index = try #require(copy.snapshot.tabManager.workspaces.firstIndex { $0.customTitle == title })
-        for panel in copy.snapshot.tabManager.workspaces[index].panels.indices {
-            copy.snapshot.tabManager.workspaces[index].panels[panel].id = UUID()
-        }
+        copy.snapshot.tabManager.workspaces[index].layout = .pane(
+            SessionPaneLayoutSnapshot(panelIds: [UUID()], selectedPanelId: nil)
+        )
         try await saved.store.save(copy)
     }
 
