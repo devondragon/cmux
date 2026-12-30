@@ -80,6 +80,8 @@ struct SessionSnapshotImportTrustTests {
             hostID: String(repeating: "ab", count: 32), groupID: "g1", name: "Website", opened: ["w1"]
         )
         original.windows[0].tabManager.workspaceGroups = [group]
+        let viewed = HostWorkspaceReference(hostID: String(repeating: "ab", count: 32), workspaceID: "w1")
+        original.windows[0].tabManager.workspaces[0].viewedHostWorkspace = viewed
         original.windows.append(original.windows[0])
 
         let (fileRestored, report) = SessionSnapshotImportTrust.snapshotForRestore(original, source: Self.fileImport)
@@ -90,9 +92,11 @@ struct SessionSnapshotImportTrustTests {
             var expected = group
             expected.follows = nil
             #expect(window.tabManager.workspaceGroups == [expected])
+            #expect(window.tabManager.workspaces.map(\.viewedHostWorkspace) == [nil])
         }
         #expect(report == SessionSnapshotImportTrustReport())
         #expect(channelRestored.windows[0].tabManager.workspaceGroups == [group])
+        #expect(channelRestored.windows[0].tabManager.workspaces.map(\.viewedHostWorkspace) == [viewed])
     }
 
     @Test("the untrusted binding would have auto-run without the import policy")

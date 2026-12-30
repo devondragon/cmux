@@ -218,6 +218,26 @@ extension MobileHostAuthorizationTests.RemoteMacGroupTests {
         await tearDown(opened.host)
     }
 
+    /// Return is held down while the command palette's results load. New Workspace runs once, with a repeat as the
+    /// app's current event. The palette is closed then, so it isn't run again.
+    @Test func returnHeldInThePaletteMakesOne() async throws {
+        let opened = try await shareThree()
+        _ = try await follow(opened)
+        bringToFront(window)
+        manager.selectWorkspace(try view(of: opened.members[1], on: opened.host))
+        try makeCurrent(try key("\r", 36, [], isARepeat: true))
+        #expect(try app.performNewWorkspaceAction(tabManager: manager, localOnly: true))
+        await waitForNew(1, opened)
+        #expect(count("workspace.create", opened) == 1)
+
+        // With a modifier it is a shortcut, whose repeats make nothing.
+        try makeCurrent(try key("\r", 36, .command, isARepeat: true))
+        #expect(try app.performNewWorkspaceAction(tabManager: manager, localOnly: true))
+        await finishPasses(opened.id)
+        #expect(count("workspace.create", opened) == 1)
+        await tearDown(opened.host)
+    }
+
     /// As before: an ordinary group gets one for each repeat.
     @Test func aHeldKeyRepeatsInAnOrdinaryGroup() async throws {
         let mine = try addWorkspace("mine")

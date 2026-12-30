@@ -479,4 +479,41 @@ struct FollowedGroupPlanTests {
         #expect(plan(record(dismissed: ["d"]), list, hasSeenGroup: false).closes == ["a", "b", "c"])
         #expect(plan(record(order: ["a", "b", "c", "d"]), list, hasSeenGroup: false).closes == ["a", "b", "c"])
     }
+
+    // MARK: More than a record takes
+
+    /// The host closed `b`, took `c` out, renamed the group and has `d` now. A list that would make the record too
+    /// large changes nothing at all, because a part of it could close, reopen or lose a workspace.
+    @Test(arguments: [0, 1])
+    func aListThatIsTooLongChangesNothing(tooMany: Int) {
+        // The new record has `a` twice, `d` once, and `c` nowhere.
+        let closed = Set((0..<(FollowedGroup.maximumIDCount - 3 + tooMany)).map { "closed-\($0)" })
+        let old = record(dismissed: closed)
+        let plan = plan(old, list(["a", "d"], loose: ["c"], group: group(name: "Shop")))
+        guard tooMany == 0 else {
+            #expect(plan == self.plan(old, list([], group: nil), hasSeenGroup: false))
+            #expect(plan.record == old)
+            #expect(plan.order == ["a", "b", "c"])
+            return
+        }
+        #expect(plan.closes == ["b"])
+        #expect(plan.leaves == ["c"])
+        #expect(plan.opens == ["d"])
+        #expect(plan.name == "Shop")
+        #expect(plan.record.dismissed == closed)
+    }
+
+    @Test(arguments: [0, 1])
+    func anIDThatIsTooLongChangesNothing(tooMany: Int) {
+        let long = String(repeating: "x", count: FollowedGroup.maximumIDLength + tooMany)
+        let plan = plan(list(["a", "b", long]))
+        guard tooMany == 0 else {
+            expectNothing(plan)
+            return
+        }
+        #expect(plan.closes == ["c"])
+        #expect(plan.opens == [long])
+        // Outside the group, it is never stored.
+        #expect(self.plan(list(["a", "b"], loose: [long + "x"])).closes == ["c"])
+    }
 }

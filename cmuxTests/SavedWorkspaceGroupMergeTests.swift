@@ -845,6 +845,20 @@ import Testing
         #expect(names(merged) == (beside == .nothing ? ["Website", "docs"] : ["Website", "docs", "docs"]))
     }
 
+    /// The open group has "docs" in a workspace with a tab of this Mac. Only the view itself replaces the saved one,
+    /// not a workspace of the user that has one of its tabs.
+    @Test(arguments: [true, false])
+    func onlyTheOpenViewReplacesTheSavedOne(isView: Bool) throws {
+        let website = view("Website", of: "w1"), saved = view("docs", of: "w2")
+        var open = view("open", of: "w2")
+        open.panels.append(panel(SessionTerminalPanelSnapshot()))
+        if isView { open.viewedHostWorkspace = HostWorkspaceReference(hostID: Self.host, workspaceID: "w2") }
+        var capture = capture([website, open])
+        capture.group.follows = follows(opened: ["w1", "w2"])
+        let merged = try #require(try capture.merged(into: copy([website, saved])))
+        #expect(names(merged) == (isView ? ["Website", "open"] : ["Website", "open", "docs"]))
+    }
+
     /// The Mac closed everything in a pinned group. The copy keeps its last workspaces, and has to know which of
     /// them the Mac had in the group. "notes" was put there by the user.
     @Test func workspacesThatStayInTheCopyStayInItsRecord() throws {

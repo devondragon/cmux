@@ -137,7 +137,7 @@ extension MobileHostAuthorizationTests.RemoteMacGroupTests {
     }
 
     /// Starts the laptop over: its windows are saved, close, and come back while the host may have changed.
-    private func restart(_ windows: [LaptopWindow], meanwhile: () throws -> Void = {}) async throws -> [LaptopWindow] {
+    func restart(_ windows: [LaptopWindow], meanwhile: () throws -> Void = {}) async throws -> [LaptopWindow] {
         let saved = try windows.map { try JSONEncoder().encode($0.manager.sessionSnapshot(includeScrollback: false)) }
         for window in windows { window.close() }
         laptop.restoreGate = StartupRestoreGate()
@@ -797,6 +797,26 @@ extension MobileHostAuthorizationTests.RemoteMacGroupTests {
     }
 
     /// The host restarts without its session while the group opens.
+    /// Hidden, minimized and full screen windows are the host's all the same. Minimized ones and those of a hidden
+    /// app aren't visible either.
+    @Test func aHostWithoutAVisibleWindowStillListsItsWork() async throws {
+        let opened = try await shareThree()
+        let laptopWindow = try LaptopWindow()
+        let group = try await follow(opened, in: laptopWindow)
+        window.orderOut(nil)
+        #expect(!window.isVisible)
+        // Something closes, so the laptop asks for the whole list.
+        let asked = opened.host.requests.all.count { $0.method == "mobile.sync.fetch" }
+        try await change(opened) { close(opened.members[1]) }
+        #expect(opened.host.requests.all.count { $0.method == "mobile.sync.fetch" } > asked)
+        #expect(titles(in: group, of: laptopWindow) == ["Website", "blog"])
+        try await change(opened, .away) { manager.renameWorkspaceGroup(groupId: opened.group, name: "Shop") }
+        #expect(titles(in: group, of: laptopWindow) == ["Website", "blog"])
+        #expect(try followed(group, in: laptopWindow.manager).name == "Shop")
+        laptopWindow.close()
+        await tearDown(opened.host)
+    }
+
     @Test func aHostThatLosesItsSessionMeanwhileClosesNothing() async throws {
         let opened = try await shareThree()
         hook.whileOpening(opened.members[1]) {

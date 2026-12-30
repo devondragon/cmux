@@ -739,8 +739,10 @@ extension MobileHostAuthorizationTests {
             await tearDown(shared.host)
         }
 
-        /// The group is selected in its own window, which doesn't come to the front.
-        @Test func aWindowThatTheUserWentToStaysInFront() async throws {
+        /// The new workspace is selected in its own window. That window comes to the front, and its terminal gets the
+        /// keyboard, only if the user waited in the Connect window.
+        @Test(arguments: Way.allCases, [true, false])
+        func aWindowThatTheUserWentToStaysInFront(_ way: Way, isUserElsewhere: Bool) async throws {
             let shared = try await shareThree()
             let other = NSWindow(
                 contentRect: NSRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.titled], backing: .buffered,
@@ -749,14 +751,53 @@ extension MobileHostAuthorizationTests {
             other.isReleasedWhenClosed = false
             let terminals = TerminalPortalTestWorkspace()
             terminals.bind(to: other)
-            hook.whileOpening(shared.members[1]) { other.makeKeyAndOrderFront(nil) }
-            let opening = try await openGroup(shared)
-            #expect(opening.failed.isEmpty)
-            #expect(NSApp.orderedWindows.first { $0 === other || $0 === window } === other)
-            #expect(manager.selectedTabId == (try localGroup(opening.groupID).liveAnchorWorkspaceId))
+            let keyboard = try #require(AppDelegate.shared?.keyboardFocusCoordinator(for: window))
+            hook.whileOpening(shared.members[1]) {
+                other.makeKeyAndOrderFront(nil)
+                // Something else in the window has the keyboard.
+                keyboard.noteRightSidebarInteraction(mode: .feed)
+                laptop.windows.isUserElsewhere = isUserElsewhere
+            }
+            let target: Workspace
+            switch way {
+            case .openGroup:
+                let opening = try await openGroup(shared)
+                #expect(opening.failed.isEmpty)
+                let group = try #require(opening.groupID)
+                target = try #require(manager.workspaceGroupAnchor(for: group))
+            case .open:
+                try await open(shared.members[1], of: shared, focus: true)
+                target = try view(of: shared.members[1], on: shared.host)
+            }
+            #expect(manager.selectedTabId == target.id)
+            #expect(NSApp.orderedWindows.first { $0 === other || $0 === window } === (isUserElsewhere ? other : window))
+            let panel = try #require(target.focusedPanelId)
+            #expect(keyboard.allowsTerminalFocus(workspaceId: target.id, panelId: panel) == !isUserElsewhere)
+
+            // The same when it is open already.
+            laptop.windows.isUserElsewhere = !isUserElsewhere
+            manager.selectWorkspace(self.shared.workspace)
+            other.orderFront(nil)
+            switch way {
+            case .openGroup: _ = try await laptop.hosts.openGroup(shared.group.uuidString, on: shared.id) { _, _ in }
+            case .open: try await laptop.hosts.open(workspaceID: shared.members[1].id.uuidString, on: shared.id, focus: true)
+            }
+            #expect(manager.selectedTabId == target.id)
+            #expect(NSApp.orderedWindows.first { $0 === other || $0 === window } === (isUserElsewhere ? window : other))
             terminals.tearDown()
             other.close()
             await tearDown(shared.host)
+        }
+
+        /// The app's own check, which the test above replaces.
+        @Test func aUserInATerminalWindowOrAnotherAppIsElsewhere() async throws {
+            let connect = NSWindow(contentRect: .zero, styleMask: [.titled], backing: .buffered, defer: true)
+            connect.isReleasedWhenClosed = false
+            #expect(!RemoteMacAppWindows.isUserElsewhere(isAppActive: true, keyWindow: connect))
+            #expect(RemoteMacAppWindows.isUserElsewhere(isAppActive: false, keyWindow: connect))
+            #expect(RemoteMacAppWindows.isUserElsewhere(isAppActive: true, keyWindow: window))
+            #expect(RemoteMacAppWindows.isUserElsewhere(isAppActive: true, keyWindow: nil))
+            await tearDown()
         }
 
         @Test func aLostConnectionKeepsWhatIsOpen() async throws {
@@ -795,6 +836,39 @@ extension MobileHostAuthorizationTests {
             #expect(try view(of: shared.members[0], on: shared.host).groupId == nil)
             #expect(views(of: shared.members[1], on: shared.host).isEmpty)
             #expect(views(of: shared.members[2], on: shared.host).isEmpty)
+            await tearDown(shared.host)
+        }
+
+        /// The user ungroups while the laptop asks for the host's list. A new followed group would undo that.
+        @Test(arguments: Way.allCases)
+        func anUngroupedGroupDoesNotComeBack(_ way: Way) async throws {
+            let shared = try await shareThree()
+            let opening = try await openGroup(shared)
+            let group = try #require(opening.groupID)
+            close(try view(of: shared.members[1], on: shared.host))
+            laptop.hosts.disconnect(shared.id)
+            fault.refuses.turnOn()
+            await laptop.connect(shared.id)
+            await laptop.wait { laptop.provider(shared.host)?.link.terminalList == .failed }
+            fault.refuses.turnOff()
+            hook.beforeTheNextListArrives { list in
+                manager.ungroupWorkspaceGroup(groupId: group)
+                return list
+            }
+            let before = manager.tabs.map(\.id)
+            switch way {
+            case .openGroup: #expect(try await openGroup(shared) == RemoteMacGroupOpening(groupID: nil, failed: []))
+            case .open:
+                await #expect(throws: RemoteMacGroupError.closedHere) {
+                    try await open(shared.members[1], of: shared, focus: true)
+                }
+            }
+            await finishPasses(shared.id)
+            #expect(manager.workspaceGroups.map(\.id) == [shared.group])
+            #expect(Set(manager.tabs.map(\.id)) == Set(before))
+
+            // Asked again, it makes a new one.
+            #expect(titles(in: try await openGroup(shared).groupID) == ["Website", "docs", "blog"])
             await tearDown(shared.host)
         }
 

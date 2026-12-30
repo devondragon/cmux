@@ -3,6 +3,14 @@
 /// It is saved with the group, in the session and in a saved copy. Workspace
 /// IDs are the ones that the host uses, not the IDs of the views here.
 public struct FollowedGroup: Codable, Hashable, Sendable {
+    /// The most workspace IDs that a record takes, in all of its lists together.
+    ///
+    /// The host sends them, and the record is saved with every session. This is far more than anyone has, so only
+    /// a host that means harm gets there.
+    public static let maximumIDCount = 20_000
+    /// The longest workspace ID that a record takes, in UTF-8 bytes. The host's own ones are UUIDs with 36.
+    public static let maximumIDLength = 64
+
     /// The identity of the paired Mac, as `RemoteMacID.hex`.
     public let hostID: String
     /// The group's ID as the host sent it.

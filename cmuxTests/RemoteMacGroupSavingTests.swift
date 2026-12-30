@@ -386,6 +386,46 @@ extension MobileHostAuthorizationTests.RemoteMacGroupTests {
         await tearDown(opened.host)
     }
 
+    /// What could drop a saved view that didn't open.
+    enum Dropping: CaseIterable, Sendable { case automaticSave, closeAndSave, openingAgain }
+
+    /// The open group has only one tab of "docs", in a workspace of the user. That doesn't replace the saved view.
+    @Test(arguments: Dropping.allCases)
+    func aTabInALocalWorkspaceReplacesNoSavedView(_ dropping: Dropping) async throws {
+        let opened = try await shareThree()
+        let group = try await follow(opened)
+        _ = try await saved.controller.close(groupId: group, in: manager, approval: .none)
+        let own = try addWorkspace("own"), machine = laptop.machine(opened.host)
+        _ = try await laptop.catalog.projectGroup(
+            try laptop.catalog.remoteWorkspaceGroup(machine: machine, workspaceID: opened.members[1].id.uuidString),
+            into: .workspace(id: own.id, placement: .tab), focus: false
+        )
+        let unbroken = try await saved.copy(group)
+        try await breakWorkspace("docs", in: group)
+        // So the host's version doesn't open in its place.
+        laptop.hosts.disconnect(opened.id)
+        #expect(try await openCopy(group).missingWorkspaceTitles == ["docs"])
+        manager.addWorkspaceToGroup(workspaceId: own.id, groupId: group)
+        #expect(own.panels.count == 2)
+
+        switch dropping {
+        case .automaticSave: await saved.save()
+        case .closeAndSave:
+            _ = try await saved.controller.close(groupId: group, in: manager, approval: .force)
+        case .openingAgain:
+            try await saved.store.save(unbroken)
+            #expect(try await openCopy(group).missingWorkspaceTitles.isEmpty)
+            #expect(Set(titles(in: group)) == ["Website", "docs", "blog", "own"])
+            #expect(own.panels.count == 2)
+        }
+        if dropping != .openingAgain {
+            #expect(Set(try await saved.copy(group).snapshot.tabManager.workspaces.map(\.customTitle))
+                == ["Website", "docs", "blog", "own"])
+        }
+        close(own)
+        await tearDown(opened.host)
+    }
+
     // MARK: Open Group
 
     /// The copy comes back under its own ID, with what was closed here and what the host has made since.

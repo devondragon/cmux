@@ -13,6 +13,9 @@ final class RemoteMacTestWindows: RemoteMacWindows {
     var isEmpty = false
     /// Whether the app fails to make one.
     var cannotMake = false
+    /// Whether the user went on to another window or app. The test app is never the active one, so the real check
+    /// would always say so.
+    var isUserElsewhere = false
     private(set) var made: [TabManager] = []
     /// The last window that was made.
     private(set) weak var window: NSWindow?

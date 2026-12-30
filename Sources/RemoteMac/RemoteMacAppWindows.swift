@@ -6,6 +6,13 @@ struct RemoteMacAppWindows: RemoteMacWindows {
         AppDelegate.shared?.preferredMainWindowContextForWorkspaceCreation(debugSource: "remoteMac.open")?.tabManager
     }
 
+    var isUserElsewhere: Bool { Self.isUserElsewhere(isAppActive: NSApp.isActive, keyWindow: NSApp.keyWindow) }
+
+    static func isUserElsewhere(isAppActive: Bool, keyWindow: NSWindow?) -> Bool {
+        guard isAppActive, let keyWindow else { return true }
+        return AppDelegate.shared?.contextForMainTerminalWindow(keyWindow) != nil
+    }
+
     func make() -> (manager: TabManager, window: NSWindow?)? {
         guard let app = AppDelegate.shared else { return nil }
         let front = NSApp.keyWindow

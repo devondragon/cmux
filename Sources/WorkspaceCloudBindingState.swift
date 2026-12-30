@@ -12,6 +12,8 @@ final class WorkspaceCloudBindingState {
             cloudBindingDidChange()
         }
     }
+    /// Fork: the paired host's workspace that this one was opened as. It stays when the user adds tabs of this Mac.
+    @ObservationIgnored var viewedHostWorkspace: HostWorkspaceReference?
     private(set) var revision: UInt64 = 0
     private(set) var projectedResources: [UUID: SurfaceResourceID] = [:]
     private(set) var machineNames: [String: String] = [:]
