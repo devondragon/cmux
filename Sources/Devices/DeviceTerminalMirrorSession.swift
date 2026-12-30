@@ -210,7 +210,8 @@ final class DeviceTerminalMirrorSession {
         }
     }
 
-    /// Fork: the user focused the terminal here or typed into it. From now on this Mac's size counts.
+    /// Fork: the user focused the terminal here, typed into it, or chose something about its size. From now on this
+    /// Mac's size counts.
     func userDidUse() {
         guard !sendsSize, viewer != nil, phase != .stopped, isConnected() else { return }
         isInUse = true
@@ -347,7 +348,8 @@ final class DeviceTerminalMirrorSession {
             if sizingPolicyPending, sendsSize, let preferredSizingPolicy { // Fork
                 // Any other policy than the default is one that somebody chose.
                 let isChosen = viewer?.state.map { $0.policy != .fitEveryone } ?? false
-                sizingPolicyPending = !(isChosen || sharingSetPolicy(preferredSizingPolicy))
+                if !isChosen { sendPolicy(preferredSizingPolicy) }
+                sizingPolicyPending = false
             }
             let buffered = attachingBytes
             attachingBytes.removeAll(keepingCapacity: true)
@@ -522,8 +524,16 @@ final class DeviceTerminalMirrorSession {
 extension DeviceTerminalMirrorSession: TerminalSharingSurfaceControlling {
     func sharingSetPolicy(_ policy: TerminalSizingPolicy) -> Bool {
         guard viewer != nil else { return false }
-        sendSizing("mobile.terminal.size_policy.set", ["policy": TerminalSizingWireCoder().jsonObject(policy)])
+        sendPolicy(policy)
+        // Fork: the user chose it, so this Mac's own rule must not replace it, and this Mac takes part.
+        sizingPolicyPending = false
+        userDidUse()
         return true
+    }
+
+    /// Fork: sends a rule, also this Mac's own one, which nobody chose.
+    private func sendPolicy(_ policy: TerminalSizingPolicy) {
+        sendSizing("mobile.terminal.size_policy.set", ["policy": TerminalSizingWireCoder().jsonObject(policy)])
     }
 
     /// The host's mobile RPC sets the counts override of this viewer only.
@@ -531,6 +541,7 @@ extension DeviceTerminalMirrorSession: TerminalSharingSurfaceControlling {
         guard let viewer, participantID == viewer.selfParticipantID,
               let report = viewer.countsParams(value) else { return false }
         sendSizing("mobile.terminal.viewport", report)
+        userDidUse() // Fork: after the report, so that a Mac that must not count never does
         return true
     }
 
