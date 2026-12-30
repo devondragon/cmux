@@ -115,6 +115,7 @@ enum SessionSnapshotImportTrust {
                 workspace.environment = nil
                 workspace.surfaceProjections = nil
                 workspace.cloudMachineTeams = nil
+                workspace.viewedHostWorkspace = nil // Fork
                 workspace.panels = sanitize(workspace.panels)
                 if var dock = workspace.dock {
                     dock.panels = sanitize(dock.panels)

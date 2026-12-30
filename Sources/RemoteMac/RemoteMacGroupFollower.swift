@@ -319,7 +319,7 @@ final class RemoteMacGroupFollower {
         let manager = work.manager
         let views = manager.hostViews(of: machine, in: catalog)
         let joining = plan.joins.compactMap { id in
-            views.first { $0.workspace.groupId == nil && $0.shows == [id] }?.workspace.id
+            views.first { $0.workspace.groupId == nil && $0.contents.view == id }?.workspace.id
         }
         if work.group == nil {
             guard !joining.isEmpty else { return plan }
@@ -336,7 +336,12 @@ final class RemoteMacGroupFollower {
         // A workspace can be open more than once.
         var members: [String: [UUID]] = [:]
         for view in views where view.workspace.groupId == group {
-            if view.shows.count == 1, let id = view.shows.first { members[id, default: []].append(view.workspace.id) }
+            guard let id = view.contents.view else { continue }
+            members[id, default: []].append(view.workspace.id)
+            // It is the group's view of it from now on, also once the user adds a tab of this Mac.
+            view.workspace.cloudBindingState.viewedHostWorkspace = HostWorkspaceReference(
+                hostID: work.record.hostID, workspaceID: id
+            )
         }
         if let header = plan.header.flatMap({ members[$0]?.first }) {
             manager.setWorkspaceGroupAnchor(groupId: group, workspaceId: header)
@@ -360,8 +365,7 @@ final class RemoteMacGroupFollower {
     private func bringBack(_ ids: Set<String>, _ work: inout Work) {
         guard let group = work.group, let place = place(of: group), var record = place.group.follows else { return }
         let members = place.manager.hostViews(of: work.provider.machine, in: catalog)
-            .filter { $0.workspace.groupId == group && $0.shows.count == 1 }
-            .reduce(into: Set<String>()) { $0.formUnion($1.shows) }
+            .filter { $0.workspace.groupId == group }.compactMap(\.contents.view)
         let missing = ids.subtracting(members)
         record.dismissed.subtract(missing)
         // One that was closed since the last plan is still among the opened ones.
@@ -493,16 +497,18 @@ final class RemoteMacGroupFollower {
         return nil
     }
 
-    /// Where a workspace of the host is open: in a group that follows the host, or else as itself, or else
-    /// among tabs of other workspaces.
+    /// Where a workspace of the host is open: in a group that follows the host, or else as itself, or else as itself
+    /// with tabs of other workspaces that the user moved there. A single tab of it somewhere else doesn't count.
     private func openView(of workspaceID: String, on host: RemoteMacID, machine: SurfaceMachineID) -> Workspace? {
         let views = managers().flatMap { manager in
-            manager.hostViews(of: machine, in: catalog).filter { $0.shows.contains(workspaceID) }.map { view in
+            manager.hostViews(of: machine, in: catalog).filter {
+                $0.contents.view == workspaceID || $0.contents.origin == workspaceID
+            }.map { view in
                 let group = manager.workspaceGroups.first { $0.id == view.workspace.groupId }
-                return (view.workspace, isFollowing: group?.follows?.hostID == host.hex, isAlone: view.shows.count == 1)
+                return (view.workspace, isFollowing: group?.follows?.hostID == host.hex, isView: view.contents.view != nil)
             }
         }
-        return (views.first { $0.isFollowing && $0.isAlone } ?? views.first { $0.isAlone } ?? views.first)?.0
+        return (views.first { $0.isFollowing && $0.isView } ?? views.first { $0.isView } ?? views.first)?.0
     }
 
     /// Selects a workspace that opened in the background and gives it the focus.
@@ -518,7 +524,7 @@ final class RemoteMacGroupFollower {
         guard let header = work.record.header, let group = work.group, work.manager.selectedTabId == selection,
               let anchor = work.manager.workspaceGroupAnchor(for: group),
               work.manager.hostViews(of: work.provider.machine, in: catalog)
-                  .contains(where: { $0.workspace === anchor && $0.shows == [header] }) else { return false }
+                  .contains(where: { $0.workspace === anchor && $0.contents.view == header }) else { return false }
         work.manager.selectWorkspace(anchor)
         return true
     }

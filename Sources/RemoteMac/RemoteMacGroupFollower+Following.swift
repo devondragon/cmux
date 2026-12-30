@@ -160,12 +160,13 @@ extension RemoteMacGroupFollower {
         place.manager.setFollowedGroup(groupId: group, record)
     }
 
-    /// The members that show only this workspace of the host. It can be open more than once.
+    /// The members that are the view of this workspace of the host. It can be open more than once. A workspace of the
+    /// user that has a tab of it is none of them.
     private func members(
         showing id: String, of group: UUID, in manager: TabManager, _ provider: DeviceSurfaceProvider
     ) -> [Workspace] {
         manager.hostViews(of: provider.machine, in: catalog)
-            .filter { $0.workspace.groupId == group && $0.shows == [id] }.map(\.workspace)
+            .filter { $0.workspace.groupId == group && $0.contents.view == id }.map(\.workspace)
     }
 
     /// The local groups that follow a group of this host. This looks at no workspaces.

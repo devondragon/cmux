@@ -38,7 +38,7 @@ extension SavedWorkspaceGroupCapture {
         let keptWorkspaces = (earlier?.workspacesToKeep(
             capturedStableIds: Set(workspaces.compactMap(\.stableId)),
             departedStableIds: departedStableIds
-        ) ?? []).leavingOutViews(alreadyIn: workspaces.flatMap { $0.surfaceProjections ?? [] }, of: group.follows)
+        ) ?? []).leavingOutViews(alreadyIn: { hostID in workspaces.map { $0.hostContents(on: hostID) } }, of: group.follows)
         let capturedWorkspaces = earlier?.fillingGaps(
             in: workspaces, tabsNotRunning: tabsNotRunning,
             hasScrollback: hasScrollback, hasFreshAgents: hasFreshAgents

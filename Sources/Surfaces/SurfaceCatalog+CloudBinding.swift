@@ -10,9 +10,15 @@ extension SurfaceCatalog {
         remoteWorkspaceID: String?,
         isBase: Bool? = nil,
         generatedTitle: String? = nil,
-        remoteWorkspaceName: String? = nil
+        remoteWorkspaceName: String? = nil,
+        isInferred: Bool = false // Fork: only the tabs suggest it, and the user may have moved them there
     ) {
         let workspaceBeforeBind = cloudWorkspaceRenameService.environment.workspace(localWorkspaceID)
+        if !isInferred, let hostID = machine.pairedHostID?.hex, let remoteWorkspaceID { // Fork
+            workspaceBeforeBind?.cloudBindingState.viewedHostWorkspace = HostWorkspaceReference(
+                hostID: hostID, workspaceID: remoteWorkspaceID
+            )
+        }
         let wasUnbound = workspaceBeforeBind?.cloudVMBinding?.remoteWorkspaceID?.isEmpty != false
         let titleBeforeBind = workspaceBeforeBind?.customTitle
         let sourceBeforeBind = workspaceBeforeBind?.effectiveCustomTitleSource

@@ -175,7 +175,7 @@ struct SavedWorkspaceGroupCloseOperation {
                     capturedStableIds: Set(savedMembers.map(\.stableId)),
                     departedStableIds: saver.departedStableIds(from: groupId)
                 ).leavingOutViews(
-                    alreadyIn: savedMembers.flatMap { $0.surfaceProjectionRecordsForSession ?? [] },
+                    alreadyIn: { hostID in savedMembers.map { $0.hostContents(on: hostID) } },
                     of: state.group.follows
                 )
             } else if savedMembers.isEmpty, !earlierCopy.snapshot.tabManager.workspaces.isEmpty {

@@ -251,10 +251,10 @@ struct SavedWorkspaceGroupOpenOperation {
         guard !group.ignoresSavedCopy else { return Set(workspaces.indices) }
         guard !group.isEmpty else { return [] }
         let departed = saver.departedStableIds(from: groupId)
-        let shown = group.follows.map { follows in
+        let shown = Set(group.follows.map { follows in
             (manager?.tabs ?? []).filter { $0.groupId == groupId }
-                .flatMap { $0.surfaceProjectionRecordsForSession ?? [] }.hostWorkspaces(on: follows.hostID)
-        } ?? []
+                .compactMap { $0.hostContents(on: follows.hostID).view }
+        } ?? [])
         return Set(workspaces.indices.filter { index in
             if workspaces[index].stableId.map(departed.contains) == true { return true }
             guard let hostID = group.follows?.hostID else { return false }

@@ -17,17 +17,20 @@ extension SessionWorkspaceSnapshot {
 }
 
 extension [SessionWorkspaceSnapshot] {
-    /// Fork: leaves out views of host workspaces that the open group shows already.
+    /// Fork: leaves out views of host workspaces whose view is in the open group already.
     ///
     /// A saved workspace that didn't open stays in the copy, and the follower opens the host's version. With
     /// both, the group would show the same workspace twice the next time.
     ///
     /// - Parameters:
-    ///   - open: The panes of other Macs in the open group.
+    ///   - open: What the workspaces of the open group have of the host. One that only has a tab of a host's
+    ///     workspace replaces no view of it.
     ///   - follows: What the open group follows. Nothing is left out for an ordinary one.
-    func leavingOutViews(alreadyIn open: [SurfaceProjectionRecord], of follows: FollowedGroup?) -> Self {
+    func leavingOutViews(
+        alreadyIn open: (_ hostID: String) -> [HostWorkspaceContents], of follows: FollowedGroup?
+    ) -> Self {
         guard let hostID = follows?.hostID, !isEmpty else { return self }
-        let shown = open.hostWorkspaces(on: hostID)
+        let shown = Set(open(hostID).compactMap(\.view))
         return filter { $0.hostWorkspaceIfOnlyAView(on: hostID).map { !shown.contains($0) } ?? true }
     }
 }

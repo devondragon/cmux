@@ -110,7 +110,8 @@ final class CloudWorkspaceRenameService {
         catalog.bindCloudWorkspace(
             localWorkspaceID: localWorkspaceID,
             machine: target.machine,
-            remoteWorkspaceID: target.remoteWorkspaceID
+            remoteWorkspaceID: target.remoteWorkspaceID,
+            isInferred: true // Fork
         )
     }
     /// The one remote cmux-tui workspace a local workspace stands for. The persisted

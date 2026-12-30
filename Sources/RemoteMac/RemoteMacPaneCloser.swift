@@ -12,6 +12,7 @@ struct RemoteMacPaneCloser {
     /// Closes all panes of the host, and the workspaces that this leaves empty. A pinned one stays, with a shell.
     func closeAll(in workspaces: [Workspace]) {
         close(shownPanes + workspaces.flatMap { reservedPanes(in: $0) }, hostClosedThem: false)
+        for workspace in workspaces { forgetView(in: workspace) }
     }
 
     /// Closes the panes of a workspace that the host closed, and the workspace here if that leaves it empty.
@@ -24,6 +25,15 @@ struct RemoteMacPaneCloser {
                 + reservedPanes(in: workspace).filter { $0.remoteID == remoteWorkspaceID || $0.remoteID == nil },
             hostClosedThem: true
         )
+        forgetView(in: workspace)
+    }
+
+    /// What is left in the workspace belongs to the user. It isn't a view any more, even if a tab of the host gets
+    /// there later.
+    private func forgetView(in workspace: Workspace) {
+        guard let viewed = workspace.cloudBindingState.viewedHostWorkspace,
+              viewed.hostID == machine.pairedHostID?.hex else { return }
+        workspace.cloudBindingState.viewedHostWorkspace = nil
     }
 
     private typealias Pane = (panelID: UUID, workspaceID: UUID, remoteID: String?)
