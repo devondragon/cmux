@@ -342,6 +342,58 @@ extension MobileHostAuthorizationTests.RemoteMacGroupTests {
         await tearDown(opened.host)
     }
 
+    /// Somebody disconnected this Mac from the terminal, and then the link was lost. The host hears of this Mac's pane
+    /// for good, and not only until its next silence.
+    @Test(arguments: [false, true])
+    func aReattachAfterALostLinkCountsAsUse(asViewer: Bool) async throws {
+        let opened = try await shareThree(), there = try LaptopWindow()
+        let source = try terminal(of: opened.members[1])
+        try await run(source, in: NSSize(width: 700, height: 500), of: window)
+        let before = try #require(actualSize(of: source))
+        _ = try await follow(opened, in: there)
+        try await runViews(of: opened.members, on: opened, in: there.window)
+        let mirror = try terminal(of: try view(of: opened.members[1], on: opened.host))
+        mirror.onManualMirrorExplicitInput?()
+        await waitFor(try size(of: mirror), of: source, on: opened)
+        func session() throws -> DeviceTerminalMirrorSession {
+            try #require(laptop.provider(opened.host)?.sessions[mirror.id])
+        }
+        await look(on: opened) { (try? session())?.viewer?.selfParticipantID != nil }
+        let me = try #require(try session().viewer?.selfParticipantID)
+        #expect(try session().sharingDisconnect(participantID: me, by: nil))
+        await look(on: opened) { (try? session())?.viewer?.detachment != nil }
+        await waitFor(before, of: source, on: opened)
+
+        laptop.hosts.disconnect(opened.id)
+        await laptop.connect(opened.id)
+        await catchUp(opened)
+        await laptop.wait { mirror.deviceAttachment?.isConnected == true }
+        #expect(try session().viewer?.detachment != nil)
+        #expect(try session().sharingReattach(asViewer: asViewer))
+        // The host can answer that it is still resizing.
+        await look(on: opened) { (try? session())?.viewer?.detachment == nil }
+        #expect(try session().viewer?.detachment == nil)
+        if !asViewer { await waitFor(try size(of: mirror), of: source, on: opened) }
+
+        // The host hears of a new size of the pane.
+        func reported() -> TerminalGridSize? {
+            let host = sizing.localSizingHost(surfaceID: source.id, create: false)
+            return host?.phoneParticipantIDs.first.flatMap { host?.state.participant($0)?.participant.viewport }
+        }
+        try await run(mirror, in: NSSize(width: 500, height: 300), of: there.window)
+        let new = try size(of: mirror)
+        await look(on: opened) { reported() == new }
+        #expect(reported() == new)
+        if asViewer {
+            for _ in 0..<20 { await laptop.provider(opened.host)?.link.fetchNow() }
+            #expect(decidedSize(of: source) == before)
+        } else {
+            await waitFor(new, of: source, on: opened)
+        }
+        there.close()
+        await tearDown(opened.host)
+    }
+
     /// The user sees both panes of a split, and works in one of them.
     @Test func thePanesBesideTheOneInUseCountIfTheyAreOnScreen() async throws {
         let docs = try addWorkspace("docs"), first = try terminal(of: docs)
