@@ -8,20 +8,23 @@ import Testing
 /// script. They have to survive, or a command that worked is reported as terminated.
 @Suite("Sudo helper survives its own cleanup")
 struct SudoSelfTerminationTests {
-    private static let scriptPath = "/tmp/cmux-sudo-self-termination-\(UUID().uuidString).sh"
+    // Each test gets its own path. They run at the same time and would find each other's shells.
+    private let scriptPath = "/tmp/cmux-sudo-self-termination-\(UUID().uuidString).sh"
 
     /// The arguments of the helper that `SudoReviewedScriptTransport` starts.
-    private static let helperArguments = [
-        "/private/var/root/.cmux-sudo-helper.test/helper", SudoPrivilegedExecutor.hiddenCommand,
-        "4", "1", scriptPath, "digest", "token",
-    ]
+    private var helperArguments: [String] {
+        [
+            "/private/var/root/.cmux-sudo-helper.test/helper", SudoPrivilegedExecutor.hiddenCommand,
+            "4", "1", scriptPath, "digest", "token",
+        ]
+    }
 
     @Test("The helper and its parent aren't stopped, and the exit code stays", .timeLimit(.minutes(1)))
     func helperSurvives() throws {
         let inspector = RenamedProcessInspector(arguments: [
-            getpid(): Self.helperArguments, getppid(): Self.helperArguments,
+            getpid(): helperArguments, getppid(): helperArguments,
         ])
-        let signaler = GuardedSignaler(protected: [getpid(), getppid()])
+        let signaler = GuardedSignaler(allowed: [])
 
         let outcome = try run("exit 7", inspector: inspector, signaler: signaler)
 
@@ -36,8 +39,8 @@ struct SudoSelfTerminationTests {
         stray.arguments = ["60"]
         try stray.run()
         defer { stray.terminate() }
-        let inspector = RenamedProcessInspector(arguments: [stray.processIdentifier: Self.helperArguments])
-        let signaler = GuardedSignaler(protected: [getpid(), getppid()])
+        let inspector = RenamedProcessInspector(arguments: [stray.processIdentifier: helperArguments])
+        let signaler = GuardedSignaler(allowed: [stray.processIdentifier])
 
         let outcome = try run("exit 0", inspector: inspector, signaler: signaler)
 
@@ -45,6 +48,31 @@ struct SudoSelfTerminationTests {
         stray.waitUntilExit()
         #expect(stray.terminationReason == .uncaughtSignal)
         #expect(signaler.signaled.isEmpty)
+    }
+
+    @Test("The ancestry goes up through every parent and stops before launchd", .timeLimit(.minutes(1)))
+    func ancestryHasEveryParent() throws {
+        let shell = Process()
+        let output = Pipe()
+        shell.executableURL = URL(fileURLWithPath: "/bin/sh")
+        shell.arguments = ["-c", "/bin/sleep 60 & echo $!; wait"]
+        shell.standardOutput = output
+        try shell.run()
+        var line = Data()
+        while line.last != UInt8(ascii: "\n"), let byte = try output.fileHandleForReading.read(upToCount: 1) {
+            line += byte
+        }
+        let text = String(decoding: line, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+        let child = try #require(Int32(text))
+        defer {
+            kill(child, SIGTERM)
+            shell.terminate()
+        }
+
+        let ancestry = SudoProcessAncestry().identifiers(from: child)
+
+        #expect(ancestry.isSuperset(of: [child, shell.processIdentifier, getpid(), getppid()]))
+        #expect(!ancestry.contains(1))
     }
 
     private func run(
@@ -55,7 +83,7 @@ struct SudoSelfTerminationTests {
         let capability = SudoReviewedScriptCapability(bytes: Data(script.utf8), temporaryDirectoryURL: fixture.root)
         return try capability.withDescriptor { descriptor in
             SudoPrivilegedProcessSupervisor(inspector: inspector, signaler: signaler).execute(
-                scriptDescriptor: descriptor, displayName: Self.scriptPath, deadline: Date.now.addingTimeInterval(30)
+                scriptDescriptor: descriptor, displayName: scriptPath, deadline: Date.now.addingTimeInterval(30)
             )
         }
     }
@@ -86,32 +114,25 @@ private struct RenamedProcessInspector: SudoProcessInspecting {
     func isRunning(_ identity: SudoProcessIdentity) -> Bool { base.isRunning(identity) }
 }
 
-/// Records signals to the test process and its parent instead of sending them.
-/// It sends no signals to groups, because the parent's group has other processes.
+/// Sends signals only to the allowed processes and records all others.
 private final class GuardedSignaler: SudoProcessSignaling, @unchecked Sendable {
-    private let protected: Set<Int32>
+    private let allowed: Set<Int32>
     private let base = SystemSudoProcessSignaler()
     private let lock = NSLock()
     private var recorded: [Int32] = []
 
-    init(protected: Set<Int32>) { self.protected = protected }
+    init(allowed: Set<Int32>) { self.allowed = allowed }
 
     var signaled: [Int32] { lock.withLock { recorded } }
 
     func signal(processIdentifier: Int32, signal: Int32) -> Bool {
-        guard protected.contains(processIdentifier) else {
-            // Children of the protected processes belong to the test run.
-            guard kill(processIdentifier, 0) == 0, getpgid(processIdentifier) != getpgrp() || isStray(processIdentifier)
-            else { return true }
-            return base.signal(processIdentifier: processIdentifier, signal: signal)
+        guard allowed.contains(processIdentifier) else {
+            lock.withLock { recorded.append(processIdentifier) }
+            return true
         }
-        lock.withLock { recorded.append(processIdentifier) }
-        return true
+        return base.signal(processIdentifier: processIdentifier, signal: signal)
     }
 
+    /// Groups can have processes of the test run, so they get no signal.
     func signal(processGroupIdentifier: Int32, signal: Int32) -> Bool { true }
-
-    private func isStray(_ processIdentifier: Int32) -> Bool {
-        SystemSudoProcessInspector().arguments(for: processIdentifier) == ["/bin/sleep", "60"]
-    }
 }
