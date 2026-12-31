@@ -38,7 +38,7 @@ These notes take precedence over the upstream rules below wherever they conflict
   explicit yes. Never push a tag that starts with `v`.
 - `cmux ssh` needs `cmux-tui`, built from this repository by
   `scripts/dmux/build-cmux-tui.sh` for releases and local builds. A commit that
-  changes `cmux-tui` or `ghostty` means a new build of about 15 minutes. Building it
+  changes `cmux-tui`, `ghostty` or that script means a new build of about 15 minutes. Building it
   on this Mac is fine; `cmux-tui/AGENTS.md` forbids it for upstream only. Test:
   `python3 tests/test_dmux_build_cmux_tui.py`.
 - The team that signs dmux is `DmuxIdentity.teamIdentifier` in Swift and
