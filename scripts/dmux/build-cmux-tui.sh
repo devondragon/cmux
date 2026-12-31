@@ -13,9 +13,9 @@
 # A Mac with Apple silicon gets the client itself. Upstream's apps download the
 # server programs from files.cmux.com instead, which has none for this fork.
 #
-# The results are kept for the last commit that changed cmux-tui or ghostty, and for
-# this script. As long as neither changes, nothing is built, and servers keep the
-# program they have.
+# The results are kept for the last commit that changed cmux-tui, ghostty or this
+# script, and for the versions of Rust and Zig. As long as those stay, nothing is
+# built, and the programs on servers fit the next release too.
 #
 # Run it before stripping and signing the app. See docs/dmux-releases.md.
 set -euo pipefail
@@ -27,7 +27,7 @@ source scripts/ghostty-zig-version.sh
 CLIENT="aarch64-apple-darwin"
 SERVERS=(x86_64-unknown-linux-musl aarch64-unknown-linux-musl)
 TARGETS=("$CLIENT" "${SERVERS[@]}")
-INPUTS=(cmux-tui ghostty)
+INPUTS=(cmux-tui ghostty scripts/dmux/build-cmux-tui.sh)
 ZIGBUILD_VERSION="0.20.0"
 CACHE="${DMUX_DERIVED_DATA:-$HOME/Library/Developer/Xcode/DerivedData/dmux-release}/cmux-tui"
 
@@ -67,7 +67,7 @@ check_tools() {
 }
 
 build() {
-  local target="$1" command=build result="$CACHE/target/$1/release/cmux-tui"
+  local target="$1" command=build result="$TARGET_DIR/$1/release/cmux-tui"
   [[ "$target" == *-linux-* ]] && command=zigbuild
   echo "==> Building cmux-tui for $target from ${COMMIT:0:12}. This takes about 5 minutes."
   (
@@ -80,10 +80,16 @@ build() {
     # On a server, the folders that don't depend on the session are dmux-tui and
     # dmux-th. The app passes the rest: DmuxIdentity.serverProgram and serverSession.
     export CMUX_TUI_FILE_PREFIX=dmux
-    export RUSTUP_TOOLCHAIN="$RUST_VERSION" CARGO_TARGET_DIR="$CACHE/target" CARGO_PROFILE_RELEASE_STRIP=symbols
+    # A cargo or rustc from elsewhere can come first on the PATH.
+    export RUSTUP_TOOLCHAIN="$RUST_VERSION" RUSTC
+    RUSTC="$(rustup which --toolchain "$RUST_VERSION" rustc)"
+    export CARGO_TARGET_DIR="$TARGET_DIR" CARGO_PROFILE_RELEASE_STRIP=symbols
     export CARGO_ENCODED_RUSTFLAGS="--remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=/cargo"$'\x1f'"--remap-path-prefix=$PWD=/dmux"
     cd cmux-tui
-    cargo "$command" -p cmux-tui --bin cmux-tui --release --locked --target "$target"
+    # Its build script watches only some folders of ghostty, so a change in another one
+    # would leave the old library in the new programs.
+    rustup run "$RUST_VERSION" cargo clean -p ghostty-vt-sys --release --locked --target "$target"
+    rustup run "$RUST_VERSION" cargo "$command" -p cmux-tui --bin cmux-tui --release --locked --target "$target"
   ) || fail "cmux-tui for $target didn't build"
   LC_ALL=C grep -q "$COMMIT" "$result" || fail "cmux-tui for $target doesn't name its commit"
   mkdir -p "$BUILT"
@@ -131,7 +137,9 @@ esac
 
 RUST_VERSION="$(sed -n 's/^channel = "\(.*\)"$/\1/p' cmux-tui/rust-toolchain.toml)"
 COMMIT="$(source_commit)"
-BUILT="$CACHE/$COMMIT-$(shasum -a 256 scripts/dmux/build-cmux-tui.sh | cut -c1-12)"
+ZIG_VERSION="$(zig version 2>/dev/null || echo none)"
+BUILT="$CACHE/$COMMIT-rust$RUST_VERSION-zig$ZIG_VERSION"
+TARGET_DIR="$CACHE/target-zig$ZIG_VERSION"
 
 if ! is_built; then
   check_tools
@@ -144,6 +152,6 @@ fi
 if [[ -n "$APP" ]]; then
   add_to_app "$APP"
   # Programs of older commits aren't needed again.
-  find "$CACHE" -mindepth 1 -maxdepth 1 -type d ! -name target ! -path "$BUILT" -exec /bin/rm -rf {} +
+  find "$CACHE" -mindepth 1 -maxdepth 1 -type d ! -path "$TARGET_DIR" ! -path "$BUILT" -exec /bin/rm -rf {} +
   echo "==> Added cmux-tui from ${COMMIT:0:12} to $APP"
 fi
