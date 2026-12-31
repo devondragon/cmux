@@ -99,7 +99,10 @@ struct ProUpgradeCardModel: Equatable {
     ///   - isSignedIn: Whether an account is signed in. A signed-in account
     ///     whose plan is still unknown is offered nothing, so a Max
     ///     subscriber never sees a Pro upgrade while the plan loads.
-    init(tier: CmuxPlanTier?, isProActive: Bool, canManageBilling: Bool, isSignedIn: Bool = false) {
+    init(
+        tier: CmuxPlanTier?, isProActive: Bool, canManageBilling: Bool, isSignedIn: Bool = false,
+        offersPlans: Bool = !DmuxIdentity.isRunningApp // Fork
+    ) {
         // A host that only knows the legacy flag still reads as Pro.
         let tier = tier ?? (isProActive ? .pro : nil)
         self.tier = tier

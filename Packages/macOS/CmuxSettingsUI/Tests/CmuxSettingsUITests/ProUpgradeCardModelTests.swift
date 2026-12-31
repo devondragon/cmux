@@ -32,6 +32,21 @@ import Testing
         #expect(external.actions.isEmpty)
     }
 
+    /// Fork: in dmux a paid plan can be managed and canceled, but none is offered.
+    @Test func dmuxOffersOnlyBilling() {
+        for tier in CmuxPlanTier.allCases {
+            let managed = ProUpgradeCardModel(
+                tier: tier, isProActive: true, canManageBilling: true, isSignedIn: true, offersPlans: false
+            )
+            #expect(managed.actions == [.manageBilling], "\(tier)")
+            #expect(!managed.subtitle.contains("$"), "\(tier)")
+            let unmanaged = ProUpgradeCardModel(
+                tier: tier, isProActive: false, canManageBilling: false, isSignedIn: true, offersPlans: false
+            )
+            #expect(unmanaged.actions.isEmpty, "\(tier)")
+        }
+    }
+
     @Test func unknownPlanForASignedInAccountOffersNothing() {
         let model = ProUpgradeCardModel(tier: nil, isProActive: false, canManageBilling: false, isSignedIn: true)
         #expect(model.actions.isEmpty)
