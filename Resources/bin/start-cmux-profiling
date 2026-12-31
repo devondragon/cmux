@@ -13,7 +13,7 @@ Time Profiler, SwiftUI, Allocations, and System Trace.
 
 Target selection:
   --pid <pid>        Profile exactly this process. Best when more than one cmux is running.
-  --channel <name>   Select stable, nightly, staging, or dev by bundle identifier.
+  --channel <name>   Select stable, nightly, staging, dev, or dmux by bundle identifier.
   --tag <tag>        Narrow dev/nightly/staging selection to a tagged build.
   --list-targets     Print discovered cmux processes and exit.
 
@@ -22,7 +22,7 @@ process. If several are running, it prints them and asks for --pid.
 
 After a successful capture, the script opens a separate submission helper that
 creates a founders email draft with the profile archive attached. Use
---no-submit to skip that helper.
+--no-submit to skip that helper. A profile of dmux is never mailed.
 USAGE
 }
 
@@ -164,10 +164,10 @@ for timeout_var in CMUX_PROFILE_SYSTEM_PROFILER_TIMEOUT_SECONDS CMUX_PROFILE_TOO
 done
 
 case "$target_channel" in
-  ""|stable|nightly|staging|dev)
+  ""|stable|nightly|staging|dev|dmux) # Fork: dmux
     ;;
   *)
-    echo "start-cmux-profiling: --channel must be stable, nightly, staging, or dev" >&2
+    echo "start-cmux-profiling: --channel must be stable, nightly, staging, dev, or dmux" >&2
     exit 2
     ;;
 esac
@@ -439,6 +439,9 @@ channel_for_bundle() {
     com.cmuxterm.app.debug|com.cmuxterm.app.debug.*)
       printf 'dev'
       ;;
+    com.devondragon.dmux) # Fork
+      printf 'dmux'
+      ;;
     *)
       printf 'unknown'
       ;;
@@ -463,7 +466,7 @@ discover_targets() {
   local pid args executable app_path plist bundle_id display_name channel
   while read -r pid args; do
     [[ "${pid:-}" =~ ^[0-9]+$ ]] || continue
-    [[ "${args:-}" =~ (/.*cmux[^/]*\.app/Contents/MacOS/cmux)([[:space:]]|$) ]] || continue
+    [[ "${args:-}" =~ (/.*[cd]mux[^/]*\.app/Contents/MacOS/cmux)([[:space:]]|$) ]] || continue # Fork: also dmux.app
     executable="${BASH_REMATCH[1]}"
     app_path="${executable%/Contents/MacOS/cmux}"
     plist="${app_path}/Contents/Info.plist"
