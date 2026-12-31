@@ -494,6 +494,22 @@ fn data_folder() -> String {
     format!("{}-tui", cmux_tui_core::platform::FILE_PREFIX)
 }
 
+/// Fork: makes the tmux fallback of `hook_command` work without cmux.
+///
+/// The fallback names cmux's folder in every build. Cmux replaces a command with any
+/// other text, so with one of our own the two apps would rewrite the user's hooks, and
+/// Codex's trust in them, at every connect. Our helper is therefore linked there, but
+/// only while nothing is there: a hard link never replaces a file. Cmux puts its own
+/// helper over it, which reports to the terminals of both apps.
+#[cfg(unix)]
+fn offer_helper_to_tmux(data_home: &Path, helper: &Path) {
+    let shared = data_home.join("cmux-tui/bin/cmux-tui-hook");
+    if let Some(folder) = shared.parent() {
+        // A failure costs only the status of agents in a tmux from elsewhere.
+        let _ = fs::create_dir_all(folder).and_then(|()| fs::hard_link(helper, &shared));
+    }
+}
+
 fn runtime_data_home(home: &Path) -> PathBuf {
     std::env::var_os("XDG_DATA_HOME")
         .filter(|value| !value.is_empty())
@@ -576,6 +592,11 @@ fn run_with_context(plan: &Plan, context: &Context) -> RunResult {
                     .push("helper: cmux-tui-hook was not found beside cmux-tui or on PATH".into());
             }
         }
+    }
+
+    #[cfg(unix)]
+    if errors.is_empty() && plan.action == Action::Install {
+        offer_helper_to_tmux(&context.data_home, &helper);
     }
 
     if errors.is_empty() || plan.action != Action::Install {
@@ -3962,6 +3983,30 @@ esac
         assert!(output.status.success());
         assert_eq!(output.stdout, b"{}\n");
         assert_eq!(fs::read_to_string(&capture).unwrap(), "codex Stop\n");
+    }
+
+    /// Fork: the helper of cmux and ours are two files, and ours stays away from its.
+    #[cfg(unix)]
+    #[test]
+    fn a_helper_of_cmux_is_never_replaced_by_another_build() {
+        let root = tempfile::tempdir().unwrap();
+        let context = context(root.path());
+        let shared = context.data_home.join("cmux-tui/bin/cmux-tui-hook");
+        let install = Plan { action: Action::Install, providers: vec!["codex".into()] };
+        atomic_write(&shared, b"#!/bin/sh\n# cmux\n", Some(0o755)).unwrap();
+        assert!(!run_with_context(&install, &context).failed);
+        let is_cmux = context.installed_helper() == shared;
+        assert_eq!(fs::read_to_string(&shared).unwrap().contains("# cmux"), !is_cmux);
+
+        // Cmux arrives later, and puts its helper over the one that we offered.
+        fs::remove_file(&shared).unwrap();
+        assert!(!run_with_context(&install, &context).failed);
+        let ours = fs::read(context.installed_helper()).unwrap();
+        assert_eq!(fs::read(&shared).unwrap(), ours);
+        if !is_cmux {
+            atomic_write(&shared, b"#!/bin/sh\n# cmux\n", Some(0o755)).unwrap();
+            assert_eq!(fs::read(context.installed_helper()).unwrap(), ours);
+        }
     }
 
     #[test]
