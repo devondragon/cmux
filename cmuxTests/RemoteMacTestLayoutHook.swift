@@ -18,8 +18,8 @@ final class RemoteMacTestLayoutHook {
     var answerCreate: (@MainActor (MobileHostRPCRequest) async -> MobileHostRPCResult)?
     /// The workspaces whose layout the laptop asked for, once for each request. That is the first step of opening one.
     private(set) var layoutRequests: [String] = []
-    /// The pane sizes that the laptop told the host, in order.
-    private(set) var reportedSizes: [CmuxTerminalSizing.TerminalGridSize] = []
+    /// The pane sizes that the laptop told the host, in order, by the ID of the host's terminal.
+    private(set) var reportedSizes: [String: [CmuxTerminalSizing.TerminalGridSize]] = [:]
     private var actions: [String: @MainActor () async -> Void] = [:]
     private var listChange: (@MainActor (MobileSyncFetchResponse) async -> MobileSyncFetchResponse)?
 
@@ -53,8 +53,9 @@ final class RemoteMacTestLayoutHook {
     }
 
     func run(for request: MobileHostRPCRequest) async {
-        if let columns = request.params["viewport_columns"] as? Int, let rows = request.params["viewport_rows"] as? Int {
-            reportedSizes.append(CmuxTerminalSizing.TerminalGridSize(cols: columns, rows: rows))
+        if let terminal = request.params["surface_id"] as? String,
+           let columns = request.params["viewport_columns"] as? Int, let rows = request.params["viewport_rows"] as? Int {
+            reportedSizes[terminal, default: []].append(CmuxTerminalSizing.TerminalGridSize(cols: columns, rows: rows))
         }
         guard request.method == "device.workspace.layout", let id = request.params["workspace_id"] as? String else { return }
         layoutRequests.append(id)

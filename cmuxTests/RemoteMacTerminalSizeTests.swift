@@ -59,6 +59,27 @@ extension MobileHostAuthorizationTests.RemoteMacGroupTests {
         for _ in 0..<5 { await laptop.provider(opened.host)?.link.fetchNow() }
     }
 
+    /// Gives the first of these terminals the focus as soon as all of them are in this window, before their panes have
+    /// their sizes. AppKit does it at that time in the key window. The test app never has one, and then AppKit
+    /// sometimes leaves it out.
+    ///
+    /// - Returns: Whether each pane had a size at that time. Empty until then.
+    private func focusOnArrival(_ mirrors: [TerminalPanel], in window: NSWindow) -> () -> [Bool] {
+        var hadSize: [Bool] = []
+        let arrive = { @MainActor in
+            guard hadSize.isEmpty, mirrors.allSatisfy({ $0.hostedView.window === window && $0.hostedView.isVisibleInUI }) else {
+                return
+            }
+            hadSize = mirrors.map { $0.surface.committedPaneGeometry != nil }
+            mirrors[0].onTerminalFocus?()
+        }
+        for mirror in mirrors {
+            mirror.surface.onManualWindowAttached = arrive
+            mirror.surface.onManualVisibilityChanged = { _ in arrive() }
+        }
+        return { hadSize }
+    }
+
     /// Waits for something that nobody announces: it looks again after each answer of the host, for 20 seconds at most.
     private func look(on opened: Opened, until condition: () -> Bool) async {
         let deadline = ContinuousClock.now + .seconds(20)
@@ -277,14 +298,57 @@ extension MobileHostAuthorizationTests.RemoteMacGroupTests {
 
         provider.isAppActive = { true }
         provider.isKeyWindow = { $0 === made }
+        let hadSize = focusOnArrival([mirror], in: made)
         manager.selectWorkspace(view)
         await look(on: opened) { mirror.hostedView.isVisibleInUI && !hook.reportedSizes.isEmpty }
         await look(on: opened) { mirror.surface.committedPaneGeometry != nil }
+        #expect(hadSize() == [false])
         let own = try #require(mirror.surface.naturalGridSize())
         #expect((own == hidden) == wasSeen)
         let here = TerminalGridSize(cols: own.columns, rows: own.rows)
         await waitFor(here, of: source, on: opened)
-        #expect(Set(hook.reportedSizes) == [here])
+        #expect(Set(hook.reportedSizes[source.id.uuidString] ?? []) == [here])
+        laptop.windows.close(manager)
+        await tearDown(opened.host)
+    }
+
+    /// The same for a split: only one pane gets the focus, and the other one is on screen beside it.
+    @Test func theHostHearsOnlyOfBothPanesOfASplitOnScreen() async throws {
+        let docs = try addWorkspace("docs"), left = try terminal(of: docs)
+        let right = try #require(docs.newTerminalSplit(from: left.id, orientation: .horizontal, focus: false))
+        let opened = try await share([try addWorkspace("Website"), docs]), sources = [left, right]
+        for source in sources { try await run(source, in: NSSize(width: 700, height: 500), of: window) }
+        let provider = try #require(laptop.provider(opened.host))
+        provider.isAppActive = { false }
+        laptop.windows.isEmpty = true
+        laptop.windows.isUserElsewhere = true
+        try await laptop.hosts.open(workspaceID: opened.members[0].id.uuidString, on: opened.id, focus: true)
+        let made = try #require(laptop.windows.window), manager = try #require(laptop.windows.made.first)
+        try await laptop.hosts.open(workspaceID: docs.id.uuidString, on: opened.id, focus: false)
+        let view = try view(of: docs, on: opened.host)
+        let mirrors = try sources.map { source in
+            let pane = laptop.panes(of: opened.host).first { $0.resource.key == source.id.uuidString }
+            return try #require(pane.flatMap { view.terminalPanel(for: $0.panelID) })
+        }
+        for mirror in mirrors {
+            mirror.surface.requestBackgroundSurfaceStartIfNeeded()
+            await look(on: opened) { mirror.surface.hasLiveSurface && mirror.deviceAttachment?.isConnected == true }
+        }
+        #expect(hook.reportedSizes.isEmpty)
+
+        provider.isAppActive = { true }
+        provider.isKeyWindow = { $0 === made }
+        let hadSize = focusOnArrival(mirrors, in: made)
+        manager.selectWorkspace(view)
+        await look(on: opened) { sources.allSatisfy { hook.reportedSizes[$0.id.uuidString] != nil } }
+        #expect(hadSize() == [false, false])
+        for (source, mirror) in zip(sources, mirrors) {
+            #expect(mirror.hostedView.isVisibleInUI)
+            let own = try #require(mirror.surface.naturalGridSize())
+            let here = TerminalGridSize(cols: own.columns, rows: own.rows)
+            await waitFor(here, of: source, on: opened)
+            #expect(Set(hook.reportedSizes[source.id.uuidString] ?? []) == [here])
+        }
         laptop.windows.close(manager)
         await tearDown(opened.host)
     }
