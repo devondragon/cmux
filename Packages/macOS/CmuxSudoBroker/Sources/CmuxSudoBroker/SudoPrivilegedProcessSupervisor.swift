@@ -69,9 +69,13 @@ struct SudoPrivilegedProcessSupervisor: Sendable {
             let cleanupSurvivors = terminator.terminate(roots: groupIdentities)
             let outcome = reapOutcome(processIdentifier)
             guard cleanupSurvivors.isEmpty else { return .cleanupFailed }
-            let detached = inventory.identitiesByScriptPath(
+            // Fork: this helper and what started it name the script too. Stopping them
+            // turned every finished command into one that was terminated.
+            let ownProcesses = SudoProcessAncestry().identifiers()
+            let detached = (inventory.identitiesByScriptPath(
                 approvedScriptURLs: [URL(fileURLWithPath: displayName)]
-            )[URL(fileURLWithPath: displayName).standardizedFileURL.path] ?? []
+            )[URL(fileURLWithPath: displayName).standardizedFileURL.path] ?? [])
+                .filter { !ownProcesses.contains($0.processIdentifier) }
             guard detached.isEmpty else {
                 // The process group is the kernel-owned containment boundary.
                 // Best-effort argv inventory catches detached broker wrappers;
