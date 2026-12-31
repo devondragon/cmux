@@ -43,7 +43,9 @@ dmux launches its Computer Use helper, and hands its command-line tool to `sudo`
 
 ## cmux-tui
 
-`cmux ssh` runs `cmux-tui` on both ends. The app starts the client, and the client copies the program for the server's system to `~/.local/bin/cmux-tui` there. Both must be built from the same commit. cmux downloads the server programs from its own site, which has none for this fork, so dmux carries them: Linux on x86-64 and on ARM. A Mac with Apple silicon gets the client itself. An Intel Mac isn't supported as a server. The client and both Linux programs add about 34 MB to the disk image.
+`cmux ssh` runs `cmux-tui` on both ends. The app starts the client, and the client copies the program for the server's system to `~/.local/bin/dmux-tui` there. Both must be built from the same commit. cmux downloads the server programs from its own site, which has none for this fork, so dmux carries them: Linux on x86-64 and on ARM. A Mac with Apple silicon gets the client itself. An Intel Mac isn't supported as a server. The client and both Linux programs add about 34 MB to the disk image.
+
+People use dmux and cmux with the same server, so dmux has its own names there: the program above, the session `dmux`, and the folders `~/.local/share/dmux-tui` and `/tmp/dmux-th-UID`. The app passes the first two (`DmuxIdentity.serverProgram` and `serverSession`), and the build script sets the prefix of the folders. Machines of cmux Cloud keep cmux's names. The hooks in the settings of Claude Code and Codex on the server are shared: both apps write the same command, which runs the script of the terminal that it is in.
 
 `scripts/dmux/build-cmux-tui.sh` builds all of them, and `release.sh` and `build-and-install.sh` run it. The results are kept in `~/Library/Developer/Xcode/DerivedData/dmux-release/cmux-tui` until a commit changes `cmux-tui`, `ghostty` or the script. A full build takes about 15 minutes. The programs are named after that commit, not after the release, so servers keep theirs when a release doesn't change them.
 
