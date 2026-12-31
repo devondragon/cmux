@@ -122,14 +122,22 @@ struct ProUpgradeCardModel: Equatable {
                     localized: "settings.account.pro.activeSubtitle",
                     defaultValue: "Your Pro subscription is active. Manage billing or cancel in Stripe."
                 )
-                actions = [.upgradeToMax, .manageBilling]
+                actions = offersPlans ? [.upgradeToMax, .manageBilling] : [.manageBilling] // Fork
             } else {
                 subtitle = String(
                     localized: "settings.account.pro.externalSubtitle",
                     defaultValue: "Your subscription is managed by our previous billing system. Contact support to make changes."
                 )
-                actions = [.upgradeToMax]
+                actions = offersPlans ? [.upgradeToMax] : [] // Fork
             }
+        case _ where !offersPlans: // Fork: no pitch, only the plan that the account has
+            title = String(localized: "settings.account.dmux.plan.title", defaultValue: "Your cmux plan", bundle: .module)
+            subtitle = String(
+                localized: "settings.account.dmux.plan.subtitle",
+                defaultValue: "Manage billing or cancel in Stripe.",
+                bundle: .module
+            )
+            actions = canManageBilling ? [.manageBilling] : []
         case .free, .go, nil:
             title = String(localized: "settings.account.pro.title", defaultValue: "cmux Pro")
             subtitle = String(

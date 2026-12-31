@@ -38,7 +38,7 @@ This is off by default. Turn it on under **Settings > Remote Macs** on the Mac t
 
 - Choose the app that opens Markdown files.
 - Anonymous usage and crash reports to cmux's developers are off by default.
-- There are no buttons or links for cmux's paid plans.
+- dmux doesn't offer cmux's paid plans. If your cmux account has one, you can manage or cancel it under **Settings > Account**.
 
 ## Install
 

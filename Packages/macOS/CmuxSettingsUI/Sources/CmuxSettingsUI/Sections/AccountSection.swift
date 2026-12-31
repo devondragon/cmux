@@ -1,3 +1,4 @@
+import CmuxFoundation
 import CmuxSettings
 import SwiftUI
 
@@ -54,6 +55,10 @@ public struct AccountSection: View {
                 }
                 .settingsSearchAnchors(["setting:account:pro"])
             }
+        }
+        // Fork: dmux shows the plan card only once the plan is known, so the card can't ask for it.
+        .task(id: accountFlow?.currentIdentity?.id ?? "") {
+            if DmuxIdentity.isRunningApp { await accountFlow?.refreshBillingPlan() }
         }
     }
 }

@@ -32,7 +32,8 @@ final class HostAccountFlow: AccountFlow, AccountSignInFlow {
     }
     /// The Settings plan row renders for every tier; it picks its own copy
     /// and actions from ``planTier``. Menus gate on ``upgradeOffer`` instead.
-    var isProUpgradeAvailable: Bool { !DmuxIdentity.isRunningApp } // Fork
+    // Fork: dmux offers no plan, but an account with one can manage and cancel it.
+    var isProUpgradeAvailable: Bool { !DmuxIdentity.isRunningApp || canManageBilling }
     var canManageBilling: Bool { billingPlanState.canManageBilling }
     /// The account whose plan is known, or nil while the plan is unknown.
     var billingPlanIdentityID: String? { billingPlanState.accountID }
