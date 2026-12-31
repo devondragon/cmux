@@ -673,7 +673,7 @@ extension MobileHostAuthorizationTests.RemoteMacGroupTests {
     }
 
     /// What the message says when the host may have made it. Nothing opens it later, as it would in a followed group.
-    private static let unclear = "It isn't clear whether Studio made the workspace. If it did, it is in the list under File > Connect to Remote dmux Host. Check that before you try again."
+    private static let unclear = "It isn't clear whether Studio made the workspace. If it did, it is in the list under File > Connect to Remote dmux Host once Studio is connected. Check that before you try again."
 
     /// Waits for the message, and checks that it can be seen over every kind of tab and offers no Retry.
     private func expectMessage(

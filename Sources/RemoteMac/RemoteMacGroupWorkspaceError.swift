@@ -124,7 +124,7 @@ enum RemoteMacGroupWorkspaceError: Error, Equatable, LocalizedError {
         case .unansweredOutsideGroups(let host):
             String(
                 localized: "remoteMac.newWorkspace.unansweredOutsideGroups",
-                defaultValue: "It isn't clear whether \(host) made the workspace. If it did, it is in the list under File > Connect to Remote dmux Host. Check that before you try again."
+                defaultValue: "It isn't clear whether \(host) made the workspace. If it did, it is in the list under File > Connect to Remote dmux Host once \(host) is connected. Check that before you try again."
             )
         case .timedOut:
             String(
