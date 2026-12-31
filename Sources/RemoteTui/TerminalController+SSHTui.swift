@@ -103,3 +103,13 @@ extension TerminalController {
 struct SSHTuiOpenFailure: Error {
     let reason: String
 }
+
+/// Fork: the texts that make no sense for an SSH host.
+extension CmuxTuiSurfaceProvider.ProviderError: DmuxMachineError {
+    var isAboutCloud: Bool {
+        switch self {
+        case .notSignedIn, .machineAsleep, .browserNotCreated, .invalidPreviewURL, .hubUnavailable: true
+        default: false
+        }
+    }
+}
