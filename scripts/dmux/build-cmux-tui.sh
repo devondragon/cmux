@@ -77,6 +77,9 @@ build() {
     unset CMUX_TUI_NPM_BOOTSTRAP_VERSION CMUX_TUI_DISTRIBUTION_VERSION
     export CMUX_TUI_BUILD_COMMIT="$COMMIT" CMUX_TUI_GHOSTTY_COMMIT
     CMUX_TUI_GHOSTTY_COMMIT="$(git rev-parse HEAD:ghostty)"
+    # On a server, the folders that don't depend on the session are dmux-tui and
+    # dmux-th. The app passes the rest: DmuxIdentity.serverProgram and serverSession.
+    export CMUX_TUI_FILE_PREFIX=dmux
     export RUSTUP_TOOLCHAIN="$RUST_VERSION" CARGO_TARGET_DIR="$CACHE/target" CARGO_PROFILE_RELEASE_STRIP=symbols
     export CARGO_ENCODED_RUSTFLAGS="--remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=/cargo"$'\x1f'"--remap-path-prefix=$PWD=/dmux"
     cd cmux-tui

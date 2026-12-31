@@ -2096,7 +2096,7 @@ mod unix {
         // endpoint short; the private durable record still carries its full
         // canonical identity and owner capability.
         let uid = fs::metadata(root)?.uid();
-        let endpoint_root = PathBuf::from("/tmp").join(format!("cmux-th-{uid}"));
+        let endpoint_root = terminal_host_endpoint_root(uid);
         prepare_endpoint_dir(&endpoint_root)?;
         let endpoint = endpoint_root.join(format!("{terminal_hex}.sock"));
         let record_path =
@@ -2351,9 +2351,8 @@ mod unix {
             anyhow::bail!("terminal-host record filename is not canonical");
         }
         let uid = fs::metadata(parent)?.uid();
-        let expected_endpoint = PathBuf::from("/tmp")
-            .join(format!("cmux-th-{uid}"))
-            .join(format!("{}.sock", record.terminal_id));
+        let expected_endpoint =
+            terminal_host_endpoint_root(uid).join(format!("{}.sock", record.terminal_id));
         if Path::new(&record.endpoint) != expected_endpoint {
             anyhow::bail!("terminal-host endpoint is not canonical");
         }
@@ -3090,6 +3089,11 @@ mod unix {
         fs::create_dir_all(path)?;
         fs::set_permissions(path, fs::Permissions::from_mode(0o700))?;
         Ok(())
+    }
+
+    // Fork: dmux's build has its own prefix.
+    fn terminal_host_endpoint_root(uid: u32) -> PathBuf {
+        PathBuf::from(format!("/tmp/{}-th-{uid}", crate::platform::FILE_PREFIX))
     }
 
     /// The shared `/tmp` directory that holds host sockets. Every user can
@@ -6897,6 +6901,16 @@ mod unix {
             fn process_id(&self) -> Option<u32> {
                 Some(42)
             }
+        }
+
+        /// Fork: dmux and cmux keep the sockets of their terminals apart.
+        #[test]
+        fn the_endpoint_folder_has_the_prefix_of_the_build() {
+            let prefix = option_env!("CMUX_TUI_FILE_PREFIX").unwrap_or("cmux");
+            assert_eq!(
+                terminal_host_endpoint_root(501),
+                PathBuf::from(format!("/tmp/{prefix}-th-501"))
+            );
         }
 
         #[test]

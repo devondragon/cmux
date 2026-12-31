@@ -463,7 +463,7 @@ impl Context {
     }
 
     fn installed_helper(&self) -> PathBuf {
-        self.data_home.join("cmux-tui/bin/cmux-tui-hook")
+        self.data_home.join(data_folder()).join("bin/cmux-tui-hook")
     }
 
     fn provider_path(&self, provider: Provider) -> PathBuf {
@@ -489,6 +489,11 @@ impl Context {
     }
 }
 
+/// Fork: `cmux-tui`, or `dmux-tui` in dmux's build. Its scripts start this program.
+fn data_folder() -> String {
+    format!("{}-tui", cmux_tui_core::platform::FILE_PREFIX)
+}
+
 fn runtime_data_home(home: &Path) -> PathBuf {
     std::env::var_os("XDG_DATA_HOME")
         .filter(|value| !value.is_empty())
@@ -500,7 +505,7 @@ fn runtime_data_home(home: &Path) -> PathBuf {
 /// cmux-tui's own directory under the XDG data home (`~/.local/share/cmux-tui`).
 pub(crate) fn runtime_cmux_tui_data_home() -> Option<PathBuf> {
     let home = std::env::var_os("HOME").filter(|value| !value.is_empty()).map(PathBuf::from)?;
-    Some(runtime_data_home(&home).join("cmux-tui"))
+    Some(runtime_data_home(&home).join(data_folder()))
 }
 
 /// Where `agent hook install` places the detached `cmux-tui-hook` helper.
