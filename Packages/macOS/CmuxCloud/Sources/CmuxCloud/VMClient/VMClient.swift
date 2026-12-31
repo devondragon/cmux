@@ -1,3 +1,4 @@
+import CmuxFoundation
 import CMUXDebugLog
 import CmuxAuthRuntime
 import CmuxCloudResizeCore
@@ -37,7 +38,10 @@ extension URLError.Code {
 }
 
 
-public func formattedCloudVMHTTPError(status: Int, body: String) -> String {
+public func formattedCloudVMHTTPError(
+    status: Int, body: String,
+    isDmux: Bool = DmuxIdentity.isRunningApp // Fork
+) -> String {
     let trimmedBody = body.trimmingCharacters(in: .whitespacesAndNewlines)
     guard let data = trimmedBody.data(using: .utf8),
           let object = try? JSONSerialization.jsonObject(with: data, options: []) as? [String: Any] else {
@@ -123,7 +127,10 @@ private func defaultCloudVMMessage(status: Int) -> String {
     }
 }
 
-public func defaultCloudVMAction(status: Int, errorCode: String, response: [String: Any] = [:]) -> String {
+public func defaultCloudVMAction(
+    status: Int, errorCode: String, response: [String: Any] = [:],
+    isDmux: Bool = DmuxIdentity.isRunningApp // Fork
+) -> String {
     switch errorCode {
     case "vm_active_limit_exceeded":
         return "Run `cmux vm ls`, then stop or delete an active VM with `cmux vm rm <id>` before retrying."
