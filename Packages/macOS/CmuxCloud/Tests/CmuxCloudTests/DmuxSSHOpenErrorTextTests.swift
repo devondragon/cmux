@@ -3,6 +3,13 @@ import CmuxSurfaceCatalogModel
 import Foundation
 import Testing
 
+/// Like the errors of the terminals on a machine, which SSH and Cloud share.
+private struct MachineError: DmuxMachineError, CloudDiagnosticFailureClassifying {
+    let isAboutCloud: Bool
+    var cloudDiagnosticFailure: CloudDiagnosticFailure { .notFound }
+    var errorDescription: String? { isAboutCloud ? "Run `cmux vm ls`." : "Remote tab 7 is no longer available." }
+}
+
 /// A failing `cmux ssh` names its own problem, never a Cloud VM.
 @Suite struct DmuxSSHOpenErrorTextTests {
     @Test func aMissingClientIsNamed() throws {
@@ -13,9 +20,13 @@ import Testing
     }
 
     @Test(arguments: [
-        (CloudDiagnosticFailure.response as Error, "response"),
-        (CancellationError() as Error, "cancelled"),
-        (CloudMachineLink.LinkError.requestTimedOut as Error, "timeout"),
+        (CloudDiagnosticFailure.response as Error, "internal error (response)"),
+        (CloudDiagnosticFailure.unsupported as Error, "doesn't support"),
+        (CancellationError() as Error, "it was canceled"),
+        (CloudMachineLink.LinkError.requestTimedOut as Error, "didn't answer in time"),
+        (MachineError(isAboutCloud: false) as Error, "Remote tab 7 is no longer available."),
+        // Its text would send the reader to Cloud.
+        (MachineError(isAboutCloud: true) as Error, "internal error (not_found)"),
         (CocoaError(.fileNoSuchFile) as Error, CocoaError(.fileNoSuchFile).localizedDescription),
     ])
     func otherFailuresKeepTheirCause(error: Error, cause: String) throws {

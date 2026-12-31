@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Tests for scripts/dmux/build-cmux-tui.sh in a throwaway repository with stand-ins
 for rustup, cargo and zig. The stand-in for cargo "builds" a script that answers
-remote-probe with the commit it was given, like cmux-tui does."""
+remote-probe with the commit it was given, like cmux-tui does. Like the real one, it
+keeps the library of ghostty until that package is cleaned."""
 
 from __future__ import annotations
 
@@ -20,7 +21,14 @@ CLIENT = "aarch64-apple-darwin"
 SERVERS = ["aarch64-unknown-linux-musl", "x86_64-unknown-linux-musl"]
 
 CARGO = r"""#!/bin/bash
+library="$CARGO_TARGET_DIR/${@: -1}/ghostty-library"
+if [[ "$1" == clean ]]; then
+  [[ "$*" == *"-p ghostty-vt-sys "* ]] && rm -f "$library"
+  exit 0
+fi
 echo "$1 ${@: -1}" >>"$CALLS"
+mkdir -p "${library%/*}"
+[[ -f "$library" ]] || cat ../ghostty/pkg/library.c >"$library"
 env >"$CALLS.env"
 out="$CARGO_TARGET_DIR/${@: -1}/release"
 mkdir -p "$out"
@@ -28,11 +36,16 @@ cat >"$out/cmux-tui" <<END
 #!/bin/bash
 echo '{"app":"cmux-tui","build_identity":"${WRONG_COMMIT:-$CMUX_TUI_BUILD_COMMIT}","npm_bootstrap_version":null}'
 # ${@: -1} $CMUX_TUI_BUILD_COMMIT
+# $(cat "$library")
 END
 """
 RUSTUP = """#!/bin/bash
-[[ "$*" == "target list --installed --toolchain 1.95.0" ]] || exit 1
-printf '%s\\n' $RUST_TARGETS
+case "$*" in
+  "target list --installed --toolchain 1.95.0") printf '%s\\n' $RUST_TARGETS ;;
+  "which --toolchain 1.95.0 rustc") echo /toolchain/rustc ;;
+  "run 1.95.0 cargo "*) shift 3; RUSTUP_TOOLCHAIN=1.95.0 exec "${0%/*}/cargo" "$@" ;;
+  *) exit 1 ;;
+esac
 """
 
 
@@ -49,7 +62,7 @@ class BuildCmuxTuiTests(unittest.TestCase):
         for name, text in {
             "cargo": CARGO,
             "rustup": RUSTUP,
-            "zig": "#!/bin/bash\necho 0.16.0\n",
+            "zig": "#!/bin/bash\necho ${ZIG_VERSION:-0.16.0}\n",
             "cargo-zigbuild": "#!/bin/bash\necho cargo-zigbuild 0.20.0\n",
         }.items():
             (tools / name).write_text(text)
@@ -67,6 +80,7 @@ class BuildCmuxTuiTests(unittest.TestCase):
             shutil.copy(ROOT / name, self.repo / name)
         self.write("cmux-tui/rust-toolchain.toml", '[toolchain]\nchannel = "1.95.0"\n')
         self.write("ghostty/build.zig.zon", '.{\n    .minimum_zig_version = "0.16.0",\n}\n')
+        self.write("ghostty/pkg/library.c", "library one\n")
         self.git("init", "-q", "-b", "classic")
         self.first = self.commit("first")
 
@@ -119,7 +133,7 @@ class BuildCmuxTuiTests(unittest.TestCase):
         self.calls.unlink()
         self.write("Sources/App.swift", "// changed\n")
         self.commit("app only")
-        # Not even the tools are needed.
+        # Not even the Rust targets are needed.
         programs = self.add_to_app(RUST_TARGETS="")
         self.assertEqual(self.builds(), [])
         self.assertEqual(json.loads((programs / "cmux-tui-ssh/manifest.json").read_text())["commit"], self.first)
@@ -135,11 +149,36 @@ class BuildCmuxTuiTests(unittest.TestCase):
             self.assertEqual(json.loads((programs / "cmux-tui-ssh/manifest.json").read_text())["commit"], commit)
         self.calls.unlink()
         self.write(SCRIPT, (self.repo / SCRIPT).read_text() + "# another recipe\n")
-        self.commit("recipe")
-        self.add_to_app()
+        commit = self.commit("recipe")
+        programs = self.add_to_app()
         self.assertEqual(len(self.builds()), 3)
-        kept = [path.name for path in self.cache.iterdir() if path.name != "target"]
+        # Servers replace their program only if the commit is another one.
+        self.assertEqual(json.loads((programs / "cmux-tui-ssh/manifest.json").read_text())["commit"], commit)
+        kept = [path.name for path in self.cache.iterdir() if not path.name.startswith("target")]
         self.assertEqual(len(kept), 1, "programs of older inputs are deleted")
+
+    def test_a_change_in_any_folder_of_ghostty_reaches_the_programs(self) -> None:
+        """The build script of ghostty-vt-sys watches only some of them."""
+        self.assertIn("library one", (self.add_to_app() / "cmux-tui").read_text())
+        self.write("ghostty/pkg/library.c", "library two\n")
+        self.commit("ghostty library")
+        programs = self.add_to_app()
+        for name in ("cmux-tui", *(f"cmux-tui-ssh/cmux-tui-{target}" for target in SERVERS)):
+            self.assertIn("library two", (programs / name).read_text(), name)
+
+    def test_another_zig_leads_to_a_new_build(self) -> None:
+        self.add_to_app()
+        self.calls.unlink()
+        self.add_to_app(ZIG_VERSION="0.16.1")
+        self.assertEqual(len(self.builds()), 3)
+
+    def test_another_cargo_on_the_path_is_not_used(self) -> None:
+        other = self.folder / "homebrew"
+        other.mkdir()
+        (other / "cargo").write_text("#!/bin/bash\nexit 1\n")
+        (other / "cargo").chmod(0o755)
+        self.add_to_app(PATH=f"{other}:{self.env['PATH']}")
+        self.assertEqual(len(self.builds()), 3)
 
     def test_a_merge_names_a_commit_with_the_merged_sources(self) -> None:
         self.git("switch", "-qc", "side")
