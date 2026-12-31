@@ -2882,6 +2882,20 @@ mod tests {
         assert!(runtime_helper_path().is_none());
     }
 
+    /// Fork: two builds with different prefixes run beside each other on one
+    /// server, and this folder holds scripts that start the build's own program.
+    #[cfg(unix)]
+    #[test]
+    fn the_helper_folder_has_the_prefix_of_the_build() {
+        let prefix = option_env!("CMUX_TUI_FILE_PREFIX").unwrap_or("cmux");
+        let folder = format!("{prefix}-tui");
+        let helper = Path::new(&folder).join("bin/cmux-tui-hook");
+        let root = tempfile::tempdir().unwrap();
+        assert!(context(root.path()).installed_helper().ends_with(&helper));
+        assert!(runtime_helper_path().unwrap().ends_with(&helper));
+        assert!(runtime_cmux_tui_data_home().unwrap().ends_with(&folder));
+    }
+
     #[test]
     fn nested_install_is_idempotent_and_migrates_the_legacy_tee() {
         let root = tempfile::tempdir().unwrap();

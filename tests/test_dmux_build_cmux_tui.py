@@ -175,6 +175,8 @@ class BuildCmuxTuiTests(unittest.TestCase):
         for name in ("RUSTFLAGS", "CMUX_GHOSTTY_SRC", "CMUX_TUI_NPM_BOOTSTRAP_VERSION"):
             self.assertNotIn(name, env)
         self.assertIn(f"--remap-path-prefix={self.repo}=/dmux", env["CARGO_ENCODED_RUSTFLAGS"])
+        # Folders that all cmux-tui programs of a server would share.
+        self.assertEqual(env.get("CMUX_TUI_FILE_PREFIX"), "dmux")
 
     def test_a_client_from_another_commit_is_refused(self) -> None:
         app = self.folder / "dmux.app"

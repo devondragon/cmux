@@ -12,13 +12,18 @@ public struct SSHTuiConnection: Sendable {
     /// - Parameters:
     ///   - configuration: The persisted SSH workspace configuration.
     ///   - environment: The local environment inherited by SSH children.
+    ///   - isDmux: Fork: whether to use dmux's own names on the server.
     public init(
         configuration: WorkspaceRemoteConfiguration,
-        environment: [String: String] = ProcessInfo.processInfo.environment
+        environment: [String: String] = ProcessInfo.processInfo.environment,
+        isDmux: Bool = DmuxIdentity.isRunningApp
     ) {
         self.configuration = configuration
         inheritedEnvironment = environment
+        self.isDmux = isDmux
     }
+
+    private let isDmux: Bool
 
     public let configuration: WorkspaceRemoteConfiguration
     /// The complete local environment captured for this connection's children.
