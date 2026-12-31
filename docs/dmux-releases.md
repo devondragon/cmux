@@ -22,8 +22,8 @@ If a release is bad, publish a higher version. Sparkle never goes back to an old
 
 ## Set up a Mac for releases
 
-- **Certificate:** a Developer ID Application certificate of dmux's team in the login keychain. `scripts/dmux/signing-identity.sh` finds it, and `build` refuses any other team.
-- **Notarization login:** create an app-specific password for the Apple ID that owns the developer membership, then run `xcrun notarytool store-credentials dmux --team-id TEAMID`.
+- **Certificate:** the Developer ID Application certificate of dmux's team in the login keychain. `scripts/dmux/signing-identity.sh --team` prints the team ID. Never change the team after a release, because macOS would ask every user for every permission again.
+- **Notarization login:** create an app-specific password for the Apple ID that belongs to the team, then run `xcrun notarytool store-credentials dmux --team-id "$(scripts/dmux/signing-identity.sh --team)"`.
 - **Update key:** import it with Sparkle's `generate_keys --account dmux -f FILE`. The first `build` puts the tool in `~/Library/Developer/Xcode/DerivedData/dmux-release/sparkle-2.8.1/bin`.
 - **Tools:** Xcode, `go` and `gh`.
 
@@ -39,7 +39,7 @@ Put the content in a password manager and delete the file. Never commit it.
 
 ## The signing team
 
-dmux launches its Computer Use helper, and hands its command-line tool to `sudo`, only if the team in `DmuxIdentity.teamIdentifier` (CmuxFoundation) signed them. The scripts read the ID from there. If the team changes, change that one line before the next build. Users then have to allow Computer Use again in System Settings, because macOS ties the permissions to the team.
+dmux launches its Computer Use helper, and hands its command-line tool to `sudo`, only if its own team signed them. The team ID is in two places that must agree: `TEAM_ID` in `scripts/dmux/signing-identity.sh` and `DmuxIdentity.teamIdentifier` in CmuxFoundation. `python3 tests/test_dmux_apply_identity.py` compares them.
 
 ## Local builds
 

@@ -18,8 +18,9 @@ public enum DmuxIdentity {
 
     /// The Apple developer team that signs dmux.
     ///
-    /// This is the only place with the ID: other Swift code uses this constant,
-    /// and `scripts/dmux/team-id.sh` reads it from this line.
+    /// All Swift code uses this constant. Scripts ask
+    /// `scripts/dmux/signing-identity.sh --team`, and
+    /// `tests/test_dmux_apply_identity.py` checks that both are the same.
     public static let teamIdentifier = "65282Z2WSL"
 
     /// The bundle identifier of the Computer Use helper inside dmux. It differs

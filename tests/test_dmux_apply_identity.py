@@ -90,6 +90,11 @@ class ApplyIdentityTests(unittest.TestCase):
             self.assertEqual(self.helper, expected)
             self.assertEqual(info["CFBundleIdentifier"], swift_constant(IDENTITY, "bundleIdentifier"))
 
+    def test_the_app_trusts_the_team_that_signs_it(self) -> None:
+        script = ROOT / "scripts" / "dmux" / "signing-identity.sh"
+        team = subprocess.check_output([str(script), "--team"], text=True).strip()
+        self.assertEqual(swift_constant(IDENTITY, "teamIdentifier"), team)
+
     def test_refuses_an_app_without_the_helper(self) -> None:
         code, info = self.run_script(helper=False)
         self.assertNotEqual(code, 0)
