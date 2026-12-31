@@ -205,7 +205,7 @@ The group's `+`, **New Workspace in Group**, and `⌘N` or **New Workspace** whi
 
 If the host isn't connected or refuses, a message says why, and no workspace is made on either Mac. If the answer gets lost, the message says that it isn't clear whether the workspace was made. If it was, it appears here by itself once the host is connected again. Check that before you try again.
 
-A double-click below the last row of the sidebar is outside every group. If a workspace of the host is selected, it makes the new workspace on the host too, but in no group.
+A double-click below the last row of the sidebar is outside every group. If a workspace of the host is selected, it makes the new workspace on the host too, but in no group. If the answer gets lost, such a workspace doesn't appear here by itself. Look for it in the list under **File > Connect to Remote dmux Host** before you try again.
 
 **New Local Workspace**, new browser and Cloud workspaces, and a New Workspace action that you configured to do something else stay on this Mac. In a group that no longer exists on the host, `+` makes a local workspace.
 

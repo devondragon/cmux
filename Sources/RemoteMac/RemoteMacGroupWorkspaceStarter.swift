@@ -82,15 +82,15 @@ final class RemoteMacGroupWorkspaceStarter {
     /// Makes a workspace for the user outside every group, and selects it unless they have selected something else
     /// meanwhile. Nothing opens it later if the answer is lost.
     ///
-    /// - Throws: `RemoteMacGroupWorkspaceError`, as far as its words fit without a group. Otherwise the link's error,
-    ///   or `CancellationError` when the user closed the window or the workspace meanwhile.
+    /// - Throws: `RemoteMacGroupWorkspaceError`, or `CancellationError` when the user closed the window or the
+    ///   workspace meanwhile. A lost link is no cancellation, whatever the request throws then.
     func create(on hostID: RemoteMacID, in manager: TabManager) async throws {
         let selection = manager.selectedTabId
         let host: PairedHost, provider: DeviceSurfaceProvider
         do {
             (host, provider) = try await hosts.connection(to: hostID.hex)
         } catch RemoteMacGroupWorkspaceError.notPaired {
-            throw DeviceLinkError.notConnected
+            throw RemoteMacGroupWorkspaceError.viewNotPaired
         }
         let name = host.profile.name
         let made: String
@@ -98,10 +98,11 @@ final class RemoteMacGroupWorkspaceStarter {
             made = try await provider.createRemoteWorkspace(name: nil).id
         } catch {
             Self.log.error("a host made no workspace: \(String(describing: type(of: error)), privacy: .public)")
+            // The link was up, so from here on the host can have got the request. Only its answer says that it made none.
             switch RemoteMacGroupWorkspaceError(error, host: name) {
             case .outdated: throw RemoteMacGroupWorkspaceError.outdated(host: name)
             case let reason where reason.madeNothing: throw RemoteMacGroupWorkspaceError.refused(host: name)
-            default: throw error
+            default: throw RemoteMacGroupWorkspaceError.unansweredOutsideGroups(host: name)
             }
         }
         do {

@@ -36,8 +36,9 @@ final class DeviceWorkspaceCreationCoordinator {
                 if machine.pairedHostID == nil { analytics.featureUsed(.devices) }
             } catch is CancellationError {
                 throw CancellationError()
-            } catch let error as RemoteMacGroupWorkspaceError { // Fork: it has its own words
-                origin?.showNewWorkspaceFailure(error, hostID: machine.pairedHostID?.hex ?? "")
+            } catch let error as RemoteMacGroupWorkspaceError { // Fork: every error of a paired Mac, with its own words
+                let workspace = manager.tabs.first { $0 === origin } ?? manager.selectedWorkspace
+                workspace?.showNewWorkspaceFailure(error, hostID: machine.pairedHostID?.hex ?? "")
                 throw error
             } catch {
                 if let origin {
@@ -46,8 +47,6 @@ final class DeviceWorkspaceCreationCoordinator {
                         title: String(localized: "applescript.error.failedToCreateWorkspace", defaultValue: "Failed to create workspace."),
                         recoveryText: String(localized: "devices.terminal.disconnected.detail",
                             defaultValue: "Your layout and scrollback are preserved. Retry when the other Mac is available."),
-                        // Fork: the general text is about Cloud
-                        detail: machine.pairedHostID == nil ? nil : (error as? DeviceLinkError)?.errorDescription,
                         sourcePanelID: origin.focusedPanelId)
                 }
                 throw error

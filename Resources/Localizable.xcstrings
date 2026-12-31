@@ -666228,6 +666228,65 @@
         }
       }
     },
+    "remoteMac.newWorkspace.unansweredOutsideGroups": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It isn't clear whether %@ made the workspace. If it did, it is in the list under File > Connect to Remote dmux Host. Check that before you try again."
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ليس من الواضح ما إذا كان %@ قد أنشأ مساحة العمل. إذا كان قد أنشأها، فستجدها في القائمة ضمن ملف > الاتصال بمضيف dmux بعيد. تحقق من ذلك قبل المحاولة مرة أخرى."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Es ist nicht klar, ob %@ den Arbeitsbereich erstellt hat. Falls ja, steht er in der Liste unter „Ablage“ > „Mit dmux-Remote-Host verbinden“. Prüfen Sie das, bevor Sie es erneut versuchen."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No está claro si %@ creó el espacio de trabajo. Si lo hizo, aparece en la lista de Archivo > Conectar a un host dmux remoto. Compruébalo antes de volver a intentarlo."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On ne sait pas si %@ a créé l’espace de travail. Si c’est le cas, il figure dans la liste sous Fichier > Se connecter à un hôte dmux distant. Vérifiez-le avant de réessayer."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ がワークスペースを作成したかどうか確認できません。作成されていれば、「ファイル」>「リモート dmux ホストに接続」のリストに表示されます。もう一度試す前に確認してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@에서 작업 공간을 만들었는지 확실하지 않습니다. 만들어졌다면 파일 > 원격 dmux 호스트에 연결의 목록에 있습니다. 다시 시도하기 전에 확인하세요."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法确定 %@ 是否已创建工作区。如果已创建，可在“文件”>“连接到远程 dmux 主机”的列表中找到它。请先确认，再重试。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法確定 %@ 是否已建立工作區。如果已建立，可在「檔案」>「連線到遠端 dmux 主機」的清單中找到它。請先確認，再重試。"
+          }
+        }
+      }
+    },
     "remoteMac.newWorkspace.notOpened": {
       "extractionState": "manual",
       "localizations": {

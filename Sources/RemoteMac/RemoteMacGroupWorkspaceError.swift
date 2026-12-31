@@ -1,11 +1,14 @@
 import Foundation
 
-/// Fork: why a new workspace for a followed group isn't here, in words for the user and for scripts.
+/// Fork: why a host's new workspace isn't here, in words for the user and for scripts. It is for a followed group
+/// unless the case says otherwise.
 enum RemoteMacGroupWorkspaceError: Error, Equatable, LocalizedError {
     // Nothing was made.
 
     /// The group's host isn't in the list of paired Macs.
     case notPaired
+    /// The same, for a workspace outside every group. The user asked in a view of that host.
+    case viewNotPaired
     /// The host isn't connected, so it wasn't asked.
     case away(host: String)
     /// The host has an older dmux, which doesn't take a group from a paired Mac.
@@ -21,6 +24,8 @@ enum RemoteMacGroupWorkspaceError: Error, Equatable, LocalizedError {
 
     /// The connection ended before the answer, or the answer doesn't say whether it was made.
     case unanswered(host: String)
+    /// The same, for a workspace outside every group. Nothing opens it later.
+    case unansweredOutsideGroups(host: String)
     /// A script has waited long enough.
     case timedOut
 
@@ -54,20 +59,20 @@ enum RemoteMacGroupWorkspaceError: Error, Equatable, LocalizedError {
     /// Whether it is certain that the host made nothing.
     var madeNothing: Bool {
         switch self {
-        case .notPaired, .away, .outdated, .groupNotFound, .belongsToAnotherMac, .refused: true
-        case .unanswered, .timedOut, .notOpened: false
+        case .notPaired, .viewNotPaired, .away, .outdated, .groupNotFound, .belongsToAnotherMac, .refused: true
+        case .unanswered, .unansweredOutsideGroups, .timedOut, .notOpened: false
         }
     }
 
     /// The error code in the answer to a socket command.
     var code: String {
         switch self {
-        case .notPaired, .away: "unavailable"
+        case .notPaired, .viewNotPaired, .away: "unavailable"
         case .outdated: "unsupported"
         case .groupNotFound: "not_found"
         case .belongsToAnotherMac: "invalid_state"
         case .refused: "refused"
-        case .unanswered: "unknown_result"
+        case .unanswered, .unansweredOutsideGroups: "unknown_result"
         case .timedOut: "timeout"
         case .notOpened: "not_opened"
         }
@@ -79,6 +84,12 @@ enum RemoteMacGroupWorkspaceError: Error, Equatable, LocalizedError {
             String(
                 localized: "remoteMac.newWorkspace.notPaired",
                 defaultValue: "No workspace was made, because the Mac that this group follows isn't in the list of paired Macs. Pair with it again with File > Connect to Remote dmux Host."
+            )
+        case .viewNotPaired:
+            // As in the view's own terminals.
+            String(
+                localized: "remoteMac.error.paneNotPaired",
+                defaultValue: "This Mac is no longer paired with the Mac of this terminal. Pair again with File > Connect to Remote dmux Host."
             )
         case .away(let host):
             String(
@@ -109,6 +120,11 @@ enum RemoteMacGroupWorkspaceError: Error, Equatable, LocalizedError {
             String(
                 localized: "remoteMac.newWorkspace.unanswered",
                 defaultValue: "It isn't clear whether \(host) made the workspace. If it did, the workspace opens in this group once \(host) is connected. Check that before you try again."
+            )
+        case .unansweredOutsideGroups(let host):
+            String(
+                localized: "remoteMac.newWorkspace.unansweredOutsideGroups",
+                defaultValue: "It isn't clear whether \(host) made the workspace. If it did, it is in the list under File > Connect to Remote dmux Host. Check that before you try again."
             )
         case .timedOut:
             String(
