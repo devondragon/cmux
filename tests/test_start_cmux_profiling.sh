@@ -549,4 +549,17 @@ if ! grep -Fq "cmuxプロファイルを送信" "$captured_args" ||
   exit 1
 fi
 
+# A capture of dmux, the fork, never goes to cmux's inbox.
+command rm -f "$captured_args"
+dmux_output="$(HOME="$TMP_DIR" CMUX_PROFILE_OSASCRIPT="$capture_osascript" CMUX_PROFILE_DITTO="$ditto_bin" "$ROOT_DIR/Resources/bin/submit-cmux-profile" \
+  --profile "$timeout_out" \
+  --target-name dmux \
+  --bundle-id com.devondragon.dmux \
+  --recipient founders@cmux.com \
+  --send)"
+if [[ -e "$captured_args" || "$dmux_output" != *"Archive: "* ]]; then
+  echo "FAIL: a dmux profile was mailed, or its archive wasn't named: $dmux_output" >&2
+  exit 1
+fi
+
 echo "PASS: start-cmux-profiling target selection and default templates"
