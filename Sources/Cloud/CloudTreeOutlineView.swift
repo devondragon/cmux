@@ -539,7 +539,7 @@ struct CloudTreeOutlineView: NSViewRepresentable {
         func open(_ node: CloudTreeNode) {
             switch node.kind {
             case .machine(let machine, _):
-                if machine.freeAccess == .expired {
+                if machine.freeAccess == .expired, DmuxCloudPlans.areOffered { // Fork
                     machineActions.promptUpgrade()
                 } else {
                     toggle(node)

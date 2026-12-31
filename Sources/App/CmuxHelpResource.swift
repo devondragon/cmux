@@ -1,3 +1,4 @@
+import CmuxFoundation
 import Foundation
 
 enum CmuxHelpResource {
@@ -62,6 +63,7 @@ enum CmuxHelpResource {
     }
 
     var url: URL {
+        if DmuxIdentity.isRunningApp, let dmuxURL { return dmuxURL } // Fork
         switch self {
         case .gettingStarted:
             return URL(string: "https://cmux.com/docs/getting-started")!

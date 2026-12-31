@@ -4,6 +4,7 @@ import AppKit
 import CMUXAuthCore
 import CMUXMobileCore
 import CmuxAuthRuntime
+import CmuxFoundation
 import CmuxSettingsUI
 import Foundation
 import Observation
@@ -26,11 +27,13 @@ final class HostAccountFlow: AccountFlow, AccountSignInFlow {
     var planTier: CmuxPlanTier? { hasLoadedBillingPlan ? billingPlanState.tier : nil }
     /// The tier every upgrade entrypoint offers, or nil to hide them.
     var upgradeOffer: CmuxPlanTier? {
-        CmuxPlanTier.upgradeOffer(isSignedIn: currentIdentity != nil, knownTier: planTier)
+        guard !DmuxIdentity.isRunningApp else { return nil } // Fork: dmux isn't sold
+        return CmuxPlanTier.upgradeOffer(isSignedIn: currentIdentity != nil, knownTier: planTier)
     }
     /// The Settings plan row renders for every tier; it picks its own copy
     /// and actions from ``planTier``. Menus gate on ``upgradeOffer`` instead.
-    var isProUpgradeAvailable: Bool { true }
+    // Fork: dmux offers no plan, but an account with one can manage and cancel it.
+    var isProUpgradeAvailable: Bool { !DmuxIdentity.isRunningApp || canManageBilling }
     var canManageBilling: Bool { billingPlanState.canManageBilling }
     /// The account whose plan is known, or nil while the plan is unknown.
     var billingPlanIdentityID: String? { billingPlanState.accountID }

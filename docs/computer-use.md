@@ -198,6 +198,12 @@ toolchain on the build machine:
   `aarch64-apple-darwin`/`x86_64-apple-darwin` targets it needs
 - CI: `scripts/install-rust-ci.sh`
 
+In dmux, the helper has the ID `com.devondragon.dmux.cua` and must be signed by
+dmux's own team (`DmuxIdentity.teamIdentifier`). dmux never uses the helper of an
+installed cmux. If its own helper has another signature or none, Computer Use is
+unavailable. dmux keeps its copy of the helper in a folder named after its bundle
+ID, also when it was opened from a cmux terminal.
+
 The pinned source is cached under `~/Library/Caches/cmux/cmux-cua`; after
 the first successful build no network access is needed until the pinned
 commit changes. The build applies the checked-in

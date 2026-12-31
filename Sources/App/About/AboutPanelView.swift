@@ -7,7 +7,7 @@ struct AboutPanelView: View {
 
     @Environment(\.openURL) private var openURL
 
-    private let githubURL = URL(string: "https://github.com/manaflow-ai/cmux")
+    private let githubURL: URL? = AboutLicenseContent.repositoryURL(for: .main) // Fork
     private let docsURL = URL(string: "https://cmux.com/docs")
 
     private var version: String? { Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String }
@@ -31,7 +31,8 @@ struct AboutPanelView: View {
 
             VStack(alignment: .center, spacing: 32) {
                 VStack(alignment: .center, spacing: 8) {
-                    Text(String(localized: "about.appName", defaultValue: "cmux"))
+                    // Fork: dmux has its own name.
+                    Text(DmuxIdentity.isRunningApp ? DmuxIdentity.appName : String(localized: "about.appName", defaultValue: "cmux"))
                         .cmuxFont(.title)
                         .bold()
                     Text(String(localized: "about.description", defaultValue: "A Ghostty-based terminal with vertical tabs\nand a notification panel for macOS."))
@@ -40,6 +41,9 @@ struct AboutPanelView: View {
                         .cmuxFont(.caption)
                         .tint(.secondary)
                         .opacity(0.8)
+                    if DmuxIdentity.isRunningApp { // Fork
+                        DmuxAboutNotice()
+                    }
                 }
                 .textSelection(.enabled)
 
@@ -52,7 +56,7 @@ struct AboutPanelView: View {
                     }
                     let commitText = commit ?? "—"
                     let commitURL = commit.flatMap { hash in
-                        URL(string: "https://github.com/manaflow-ai/cmux/commit/\(hash)")
+                        githubURL?.appendingPathComponent("commit").appendingPathComponent(hash) // Fork
                     }
                     AboutPropertyRow(label: String(localized: "about.commit", defaultValue: "Commit"), text: commitText, url: commitURL)
                 }

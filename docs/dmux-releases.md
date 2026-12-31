@@ -37,9 +37,13 @@ This key signs every update. If it is lost, a new key works only as long as the 
 
 Put the content in a password manager and delete the file. Never commit it.
 
+## The signing team
+
+dmux launches its Computer Use helper, and hands its command-line tool to `sudo`, only if its own team signed them. The team ID is in two places that must agree: `TEAM_ID` in `scripts/dmux/signing-identity.sh` and `DmuxIdentity.teamIdentifier` in CmuxFoundation. `python3 tests/test_dmux_apply_identity.py` compares them.
+
 ## Local builds
 
-`scripts/dmux/build-and-install.sh` replaces the installed app with a build of your checkout. It takes no updates, so a release never overwrites work that you are trying out. To go back to releases, install the latest disk image.
+`scripts/dmux/build-and-install.sh` replaces the installed app with a build of your checkout. It takes no updates, so a release never overwrites work that you are trying out. Without a certificate of dmux's team it still works, but Computer Use and `cmux sudo` stay off. To go back to releases, install the latest disk image.
 
 ## Tags
 

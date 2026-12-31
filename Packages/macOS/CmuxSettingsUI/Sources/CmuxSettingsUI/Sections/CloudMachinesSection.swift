@@ -98,12 +98,14 @@ public struct CloudMachinesSection: View {
     private var activationControl: some View {
         switch activationState {
         case .disabled where planIncludesCloud == false, .cancelled where planIncludesCloud == false:
-            Button(String(localized: "settings.cloudMachines.enable.upgrade", defaultValue: "Upgrade")) {
-                hostActions.openCloudMachinesBilling()
+            if !DmuxIdentity.isRunningApp { // Fork: the subtitle says enough
+                Button(String(localized: "settings.cloudMachines.enable.upgrade", defaultValue: "Upgrade")) {
+                    hostActions.openCloudMachinesBilling()
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .accessibilityIdentifier("SettingsCloudEnableUpgrade")
             }
-            .buttonStyle(.bordered)
-            .controlSize(.small)
-            .accessibilityIdentifier("SettingsCloudEnableUpgrade")
         case .disabled, .cancelled:
             Toggle(
                 "",
@@ -143,11 +145,13 @@ public struct CloudMachinesSection: View {
         case .failed(let failure):
             HStack(spacing: 8) {
                 if case .requiresPro = failure {
-                    Button(String(localized: "settings.cloudMachines.enable.upgrade", defaultValue: "Upgrade")) {
-                        hostActions.openCloudMachinesBilling()
+                    if !DmuxIdentity.isRunningApp { // Fork
+                        Button(String(localized: "settings.cloudMachines.enable.upgrade", defaultValue: "Upgrade")) {
+                            hostActions.openCloudMachinesBilling()
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
                     }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
                 } else if case .signInRequired = failure {
                     Button(String(localized: "settings.cloudMachines.enable.signIn", defaultValue: "Sign In")) {
                         hostActions.signInForCloudMachines()
@@ -237,15 +241,17 @@ public struct CloudMachinesSection: View {
                     .foregroundColor(.secondary)
             }
             Spacer()
-            Button(manageButtonTitle) {
-                if activationState.isEnabled {
-                    hostActions.openCloudMachinesBilling()
-                } else {
-                    hostActions.openCloudMachinesPanel()
+            if !activationState.isEnabled || !DmuxIdentity.isRunningApp { // Fork: "Manage" opens pricing
+                Button(manageButtonTitle) {
+                    if activationState.isEnabled {
+                        hostActions.openCloudMachinesBilling()
+                    } else {
+                        hostActions.openCloudMachinesPanel()
+                    }
                 }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
             }
-            .buttonStyle(.bordered)
-            .controlSize(.small)
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)

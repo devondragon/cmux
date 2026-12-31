@@ -172,8 +172,10 @@ enum CloudMenuContent {
                 .action(CloudMenuAction(id: "cloud.problem.signIn", title: String(localized: "cloudMenu.signInAgain", defaultValue: "Sign In Again…"), perform: actions.signIn)),
             ]
         case .requiresPro:
+            let header = CloudMenuEntry.header(id: "cloud.problem", title: String(localized: "cloudMenu.problem.requiresPro", defaultValue: "Cloud machines need cmux Pro"))
+            guard DmuxCloudPlans.areOffered else { return [header] } // Fork
             return [
-                .header(id: "cloud.problem", title: String(localized: "cloudMenu.problem.requiresPro", defaultValue: "Cloud machines need cmux Pro")),
+                header,
                 .action(CloudMenuAction(id: "cloud.problem.upgrade", title: String(localized: "cloudMenu.upgrade", defaultValue: "Upgrade to Pro…"), perform: actions.upgrade)),
             ]
         case .unreachable:

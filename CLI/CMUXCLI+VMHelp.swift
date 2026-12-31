@@ -153,7 +153,7 @@ extension CMUXCLI {
         let resourceName = cloudVMResizeResourceLabel(resource)
         let planName = cloudVMResizePlanName(planID)
         let upgrade: String
-        if planID.lowercased() == "max" {
+        if planID.lowercased() == "max" || isInsideDmux { // Fork
             upgrade = String(localized: "cli.vm.resize.chooseSmaller", defaultValue: "Choose a smaller size.")
         } else if (planID.lowercased() == "go" || planID.lowercased() == "free") &&
                     ((resource == .memory && requested <= 16 * 1_024) ||

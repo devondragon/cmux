@@ -557,7 +557,10 @@ struct cmuxApp: App {
             }
 
             CommandGroup(replacing: .appInfo) {
-                Button(String(localized: "menu.app.about", defaultValue: "About cmux")) {
+                // Fork: dmux has its own name.
+                Button(DmuxIdentity.isRunningApp
+                    ? String(localized: "menu.app.about.dmux", defaultValue: "About dmux")
+                    : String(localized: "menu.app.about", defaultValue: "About cmux")) {
                     showAboutPanel()
                 }
                 Button(String(localized: "menu.app.checkForUpdates", defaultValue: "Check for Updates…")) {

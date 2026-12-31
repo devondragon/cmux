@@ -549,4 +549,60 @@ if ! grep -Fq "cmuxプロファイルを送信" "$captured_args" ||
   exit 1
 fi
 
+# Only a profile of cmux itself may go to cmux's inbox. dmux is a fork, and an app
+# that isn't recognized could be dmux too.
+for bundle_id in com.devondragon.dmux com.example.other com.cmuxterm.application unknown ""; do
+  command rm -f "$captured_args"
+  local_output="$(HOME="$TMP_DIR" CMUX_PROFILE_OSASCRIPT="$capture_osascript" CMUX_PROFILE_DITTO="$ditto_bin" "$ROOT_DIR/Resources/bin/submit-cmux-profile" \
+    --profile "$timeout_out" --bundle-id "$bundle_id" --recipient founders@cmux.com --send)"
+  if [[ -e "$captured_args" || "$local_output" != *"Archive: "* ]]; then
+    echo "FAIL: a profile of '$bundle_id' was mailed, or its archive wasn't named: $local_output" >&2
+    exit 1
+  fi
+done
+
+# The same from the start: a running dmux.app is found, named, and not mailed.
+dmux_app="$TMP_DIR/dmux.app"
+make_app "$dmux_app" "com.devondragon.dmux" "dmux"
+dmux_ps_file="$TMP_DIR/dmux-ps.txt"
+cat > "$dmux_ps_file" <<EOF
+101 $stable_app/Contents/MacOS/cmux
+404 $dmux_app/Contents/MacOS/cmux
+EOF
+for selector in "--pid 404" "--channel dmux"; do
+  # shellcheck disable=SC2086 # two words on purpose
+  dmux_target="$("$SCRIPT" --dry-run --test-ps-file "$dmux_ps_file" $selector --out "$TMP_DIR/dmux-dry" 2>&1 || true)"
+  if [[ "$dmux_target" != *"Target: pid=404 channel=dmux bundle=com.devondragon.dmux name=dmux"* ]]; then
+    echo "FAIL: $selector did not find the running dmux: $dmux_target" >&2
+    exit 1
+  fi
+done
+
+capture_and_submit() {
+  local pid="$1" tmp="$TMP_DIR/submit-$1"
+  mkdir -p "$tmp"
+  command rm -f "$captured_args"
+  HOME="$TMP_DIR" TMPDIR="$tmp" PATH="$fake_bin:$PATH" CMUX_PROFILE_OSASCRIPT="$capture_osascript" CMUX_PROFILE_DITTO="$ditto_bin" "$SCRIPT" \
+    --test-ps-file "$dmux_ps_file" --pid "$pid" --duration 1 --template "Time Profiler" --out "$tmp/profile" >/dev/null
+  # The submission helper runs in the background and writes the archive first.
+  for _ in $(seq 1 50); do
+    [ -f "$tmp/cmux-profile-submissions/profile.zip" ] && break
+    sleep 0.1
+  done
+  [ -f "$tmp/cmux-profile-submissions/profile.zip" ] || { echo "FAIL: no archive for pid $pid" >&2; exit 1; }
+  for _ in $(seq 1 20); do
+    [ -e "$captured_args" ] && return 0
+    sleep 0.1
+  done
+  return 1
+}
+if ! capture_and_submit 101; then
+  echo "FAIL: a profile of cmux was not mailed" >&2
+  exit 1
+fi
+if capture_and_submit 404; then
+  echo "FAIL: a profile of a running dmux was mailed to cmux" >&2
+  exit 1
+fi
+
 echo "PASS: start-cmux-profiling target selection and default templates"

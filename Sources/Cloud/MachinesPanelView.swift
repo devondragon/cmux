@@ -730,7 +730,7 @@ struct MachinesPanelView: View {
                 .cloudProminentButtonStyle()
                 .controlSize(.small)
                 .padding(.top, 2)
-                if let plan = viewModel.plan, !plan.isPaidPlan {
+                if let plan = viewModel.plan, !plan.isPaidPlan, DmuxCloudPlans.areOffered { // Fork
                     // The upgrade nudge under the create button: same Pro flow
                     // as the header count's at-limit tooltip and the ＋ at the ceiling.
                     Button {

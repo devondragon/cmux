@@ -55,7 +55,7 @@ struct MachineListStatusPresentation {
     /// both read "unavailable" with no way to act. nil keeps the plain title.
     let staleTitle: String?
 
-    init(_ status: MachineListStatus) {
+    init(_ status: MachineListStatus, offersPlans: Bool = DmuxCloudPlans.areOffered) { // Fork
         switch status {
         case .waitingForNetwork:
             // The coordinator restarts the read when the network returns; a
@@ -99,11 +99,13 @@ struct MachineListStatusPresentation {
             // HTTP 402: the fix is an upgrade, not a retry and not a sign-in.
             symbolName = "sparkles"
             title = String(localized: "machines.requiresPro.title", defaultValue: "Cloud machines need cmux Pro")
-            subtitle = String(
+            subtitle = !offersPlans // Fork
+                ? String(localized: "cloud.enable.requiresPro.subtitle", defaultValue: "This account’s plan does not include Cloud machine access.")
+                : String(
                 localized: "machines.requiresPro.subtitle",
                 defaultValue: "This account’s plan doesn’t include Cloud machine access. Upgrade to create and reconnect machines."
             )
-            action = .upgrade
+            action = offersPlans ? .upgrade : nil // Fork
             isFailure = true
             staleTitle = String(localized: "machines.requiresPro.stale", defaultValue: "Cloud machines need cmux Pro — showing last known")
         }

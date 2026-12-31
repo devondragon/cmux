@@ -13,6 +13,7 @@
 #   - no claim on http/https links, so it never competes to be the default browser
 #   - no entitlements, like Debug builds: the Release entitlements include
 #     keychain-access-groups, which needs a provisioning profile
+#   - its own Computer Use helper identity (com.devondragon.dmux.cua)
 #   - signed with your Developer ID certificate if you have one, so macOS keeps
 #     the permissions you gave dmux across builds (see signing-identity.sh)
 #
@@ -34,7 +35,7 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     --build-only) BUILD_ONLY=1; shift ;;
     --install-dir) INSTALL_DIR="$2"; shift 2 ;;
-    -h|--help) sed -n '2,18p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,20p' "$0"; exit 0 ;;
     *) echo "error: unknown option $1" >&2; exit 1 ;;
   esac
 done
@@ -66,7 +67,14 @@ echo "==> Applying dmux identity to ${STAGED_APP}"
 
 scripts/dmux/apply-identity.py "$STAGED_APP"
 
+# dmux launches its Computer Use helper, and hands its command-line tool to sudo, only
+# if the fork's team signed them. With another or no certificate, both stay off.
+for code in "Contents/Library/cmux Computer Use.app" "Contents/Resources/bin/cmux"; do
+  /usr/bin/codesign --force --options runtime --timestamp=none --entitlements cmux-helper.entitlements \
+    --sign "$SIGN_IDENTITY" "$STAGED_APP/$code"
+done
 /usr/bin/codesign --force --sign "$SIGN_IDENTITY" --timestamp=none --generate-entitlement-der "$STAGED_APP"
+/usr/bin/codesign --verify --strict "$STAGED_APP/Contents/Library/cmux Computer Use.app"
 /usr/bin/codesign --verify "$STAGED_APP"
 echo "==> Built ${STAGED_APP}"
 

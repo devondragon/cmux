@@ -33,16 +33,14 @@ under your account, its output is yours, including its tone.
 
 ## Scope
 
-This applies in this repository (issues, pull requests, reviews, discussions,
-commit messages) and in cmux spaces elsewhere, including Discord, when you are
-taking part as a cmux contributor.
+This applies in this repository: issues, pull requests, reviews, discussions and
+commit messages. Official cmux has its own rules and its own maintainers.
 
 ## Reporting
 
-Email [founders@manaflow.com](mailto:founders@manaflow.com) with links. If the
-report is about a maintainer, say so in the subject line and it will be handled
-by someone else. Reports stay between you and whoever handles it; we will not
-share your name with the person you reported without asking you first.
+Mention the maintainer in the thread, or [report the comment to
+GitHub](https://docs.github.com/en/communities/maintaining-your-safety-on-github/reporting-abuse-or-spam)
+if you'd rather not do that in public or if it is about the maintainer.
 
 We try to acknowledge every report. What happens next depends on what happened: usually
 a private word, sometimes an edit or a lock, and for harassment or repeat

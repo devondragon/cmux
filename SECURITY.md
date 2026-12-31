@@ -1,68 +1,64 @@
 # Security
 
+dmux is an independent, modified version of cmux. This page is about dmux only.
+
 ## Reporting a vulnerability
 
-Email **founders@manaflow.com**. Put "security" in the subject line.
+Use GitHub's private form: [Report a vulnerability](https://github.com/devondragon/cmux/security/advisories/new).
+Only the maintainer of dmux and the people they add can read it. You need a
+GitHub account.
 
-Do not open a public issue for a vulnerability, and do not post it in Discord.
-A public report means everyone running cmux learns about it at the same time we
-do, and cmux runs your shell.
+Do not open a public issue for a vulnerability. Everyone running dmux would
+learn about it before there is a fix, and dmux runs your shell.
 
-Tell us what you can:
+Say what you can:
 
 - What an attacker can do, and what they need to start (a local account, a
   malicious escape sequence, a crafted repository, a hostile server on the other
-  end of `cmux ssh`).
-- The cmux version and how you installed it.
+  end of `cmux ssh`, a paired Mac).
+- The dmux version, and whether you downloaded or built it.
 - Steps or a proof of concept. A rough one is fine.
 
 Use test accounts and redact credentials, personal data, and unrelated terminal
-contents. Do not send live tokens or private keys. If sensitive evidence is
-needed, describe what you have so we can arrange how to share it privately.
+contents. Do not send live tokens or private keys.
 
 You do not need a CVSS score or a written-up advisory. A paragraph that says
 "a workspace name containing this string runs the rest of it as a command" is a
 complete report.
 
+If the problem is also in official cmux, please report it to
+[its makers](https://github.com/manaflow-ai/cmux/blob/main/SECURITY.md) too.
+Problems in cmux Cloud, its website and its accounts belong only there: dmux
+doesn't run those services.
+
 ## What happens next
 
-We reply as fast as we can, and we tell you what we think the impact is even
-when that differs from your read. If it holds up we fix it and say so in the
-release notes. We credit you by name or handle unless you would rather we
-did not, and we will not tell you to stay quiet for months.
-
-If you get no reply in a week, send it again or ping in
-[Discord](https://discord.gg/xsgFEVrWCZ) asking someone to check the inbox.
-Saying "I emailed you about a security issue" in public is fine and helpful; the
-details are the part to keep out of public threads.
+One person maintains dmux in their spare time, so there is no fixed response
+time. If a report holds up, it gets fixed and named in the release notes. You
+are credited by name or handle unless you would rather not be.
 
 ## Scope
 
-cmux is a terminal, so a lot of alarming-looking behavior is the job: it runs
+dmux is a terminal, so a lot of alarming-looking behavior is the job: it runs
 the commands you type, it runs your shell config, and it runs agents you have
-told it to run. Things we do consider vulnerabilities:
+told it to run. These count as vulnerabilities:
 
-- Escaping the sandbox of a cmux Cloud VM, or reaching another tenant's data.
 - Terminal output that runs code without the user asking: an escape sequence, a
   file name, a git branch name, a pasted string, an agent's output.
-- Anything that leaks credentials or tokens outside the machine, including into
-  logs we upload.
+- Anything that leaks credentials or tokens outside the machine.
 - Authentication and authorization mistakes in `cmux ssh`, the relay, or the
-  web dashboard.
+  link between paired Macs.
 - Privilege escalation through the update path or the installed helpers.
 
-Things we do not: `cmux` running a command that you typed, a shell config that
-does something surprising, or an agent doing something you approved.
+These do not: dmux running a command that you typed, a shell config that does
+something surprising, an agent doing something you approved, or a paired Mac
+running commands in a terminal, which is what pairing allows.
 
 ## Supported versions
 
-We fix security issues in the latest release, the RC channel and NIGHTLY. There
-is no long-term support branch to backport to.
+Security fixes go into the next dmux release. Older releases don't get them.
 
 ## Security documentation
 
 - [Threat model outline](docs/security/threat-model.md): assets, trust boundaries,
-  threats, and limits of the protections cmux provides.
-- [Incident response overview](docs/security/incident-response.md): how reports,
-  fixes, and public communication fit together. Operational response procedures
-  and active incident evidence are maintained privately.
+  threats, and limits of the protections.

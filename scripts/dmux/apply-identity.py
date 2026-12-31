@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Turn a built cmux.app into dmux by editing its Info.plist.
+"""Turn a built cmux.app into dmux by editing its Info.plist and its helper's.
 
 Local build:  apply-identity.py APP
 Release:      apply-identity.py APP --version 1.2.3 --build 20603 --public-key KEY
@@ -20,6 +20,11 @@ from pathlib import Path
 APP_NAME = "dmux"
 BUNDLE_ID = "com.devondragon.dmux"
 SOCKET_PATH = "/tmp/cmux-staging-dmux.sock"
+# The same as DmuxIdentity.computerUseHelperBundleIdentifier in CmuxFoundation. dmux
+# launches only a helper with this ID, which keeps its privacy permissions apart from
+# those of cmux's helper. The name must stay: the helper looks for it in its own path.
+HELPER_ID = "com.devondragon.dmux.cua"
+HELPER = Path("Contents/Library/cmux Computer Use.app/Contents/Info.plist")
 UPSTREAM_ID = "com.cmuxterm.app"
 # The same URL as DmuxUpdates.feedURL in CmuxUpdater, which turns updates on.
 FEED_URL = "https://github.com/devondragon/cmux/releases/latest/download/appcast.xml"
@@ -81,6 +86,12 @@ def main() -> None:
         parser.error("--version must look like 1.2.3")
     if args.build and not args.build.isdigit():
         parser.error("--build must be a number")
+
+    helper_path = args.app / HELPER
+    if not helper_path.is_file():
+        parser.error(f"{args.app} has no Computer Use helper")
+    helper = plistlib.loads(helper_path.read_bytes())
+    helper_path.write_bytes(plistlib.dumps(dict(helper, CFBundleIdentifier=HELPER_ID)))
 
     path = args.app / "Contents" / "Info.plist"
     info = plistlib.loads(path.read_bytes())

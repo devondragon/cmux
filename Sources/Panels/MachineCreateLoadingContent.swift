@@ -74,7 +74,7 @@ struct MachineCreateLoadingContent: View {
     /// pool, and a larger plan exists. At the machine limit an unloaded plan
     /// still offers it; a full pool waits for the plan, so Max never sees it.
     private var offersUpgrade: Bool {
-        CloudPlanRefusal.offersUpgrade(
+        DmuxCloudPlans.areOffered && CloudPlanRefusal.offersUpgrade( // Fork
             for: operation.refusalCode,
             plan: NewMachineSheetDataCache.shared?.currentData?.plan
         )

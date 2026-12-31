@@ -1,3 +1,4 @@
+import CmuxFoundation
 public import Foundation
 
 /// Configuration value for the feedback composer: the persisted-email defaults
@@ -48,8 +49,11 @@ public struct FeedbackComposerSettings: Sendable, Equatable {
     /// Resolves the feedback endpoint, honoring the `endpointEnvironmentKey`
     /// environment override and falling back to ``defaultEndpoint``.
     public func endpointURL(
-        environment: [String: String] = ProcessInfo.processInfo.environment
+        environment: [String: String] = ProcessInfo.processInfo.environment,
+        appBundleIdentifier: String? = Bundle.main.bundleIdentifier // Fork
     ) -> URL? {
+        // Fork: dmux never sends feedback to cmux.
+        guard !DmuxIdentity.matches(appBundleIdentifier) else { return nil }
         if let override = environment[endpointEnvironmentKey]?.trimmingCharacters(in: .whitespacesAndNewlines),
            !override.isEmpty {
             return URL(string: override)

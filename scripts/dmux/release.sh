@@ -133,6 +133,13 @@ build_release() {
   scripts/strip-release-bundle.sh "$APP" >/dev/null
   scripts/thin-app-bundle.sh "$APP" arm64
   scripts/sign-cmux-bundle.sh "$APP" "$ENTITLEMENTS" "$identity"
+  # dmux refuses its own helpers if they have another signature than this.
+  local signed_by
+  signed_by="anchor apple generic and certificate leaf[subject.OU] = \"$(scripts/dmux/signing-identity.sh --team)\""
+  /usr/bin/codesign --verify --strict -R="$signed_by and identifier \"com.devondragon.dmux.cua\"" \
+    "$APP/Contents/Library/cmux Computer Use.app" || fail "dmux wouldn't accept its Computer Use helper"
+  /usr/bin/codesign --verify --strict -R="$signed_by" "$APP/Contents/Resources/bin/cmux" \
+    || fail "cmux sudo wouldn't accept its own command-line tool"
   scripts/verify-app-bundle-licenses.sh "$APP"
   python3 scripts/verify_remote_daemon_release.py --manifest "$OUT/assets/cmuxd-remote-manifest.json" \
     --assets-dir "$OUT/assets" --app "$APP" --verify-cli

@@ -50,14 +50,16 @@ struct CloudTreeRowHoverButtons: View {
             // menu (Delete lives there). An expired machine's + offers the
             // upgrade, matching its menu.
             HStack(spacing: 2) {
-                plus(String(localized: "cloudTree.menu.newWorkspace", defaultValue: "New Workspace")) {
-                    if machine.freeAccess == .expired {
-                        machineActions.promptUpgrade()
-                    } else {
-                        nodeActions.newWorkspace(.cloud(machine.id))
+                if machine.freeAccess != .expired || DmuxCloudPlans.areOffered { // Fork
+                    plus(String(localized: "cloudTree.menu.newWorkspace", defaultValue: "New Workspace")) {
+                        if machine.freeAccess == .expired {
+                            machineActions.promptUpgrade()
+                        } else {
+                            nodeActions.newWorkspace(.cloud(machine.id))
+                        }
                     }
+                    .accessibilityIdentifier("CloudMachineNewWorkspaceButton")
                 }
-                .accessibilityIdentifier("CloudMachineNewWorkspaceButton")
                 MachinesChromeIconButton(
                     symbolName: "ellipsis",
                     accessibilityLabel: String(localized: "cloudTree.machine.moreActions", defaultValue: "More Actions"),

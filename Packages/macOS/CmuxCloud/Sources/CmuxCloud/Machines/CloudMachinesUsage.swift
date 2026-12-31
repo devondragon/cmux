@@ -1,3 +1,4 @@
+import CmuxFoundation
 import CmuxCloudResizeCore
 import Foundation
 
@@ -87,7 +88,7 @@ public struct CloudMachinesUsage: Equatable, Sendable {
     }
 
     private var countHelp: String {
-        if isAtLimit && !isPaidPlan, let maxActiveVms {
+        if isAtLimit && !isPaidPlan && !DmuxIdentity.isRunningApp, let maxActiveVms { // Fork: no offer in dmux
             if isSingleMachinePlan {
                 return String(
                     localized: "machines.meter.help.atLimit.single",

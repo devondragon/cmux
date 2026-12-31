@@ -11,7 +11,8 @@ Usage: submit-cmux-profile --profile <dir> [--target-name <name>] [--target-pid 
                            [--package-only] [--dry-run]
 
 Package a cmux profiling directory and submit it to founders@cmux.com with
-the archive attached.
+the archive attached. A profile of any other app than cmux, such as dmux, is only
+packaged and stays on this Mac, unless --recipient names someone else.
 USAGE
 }
 
@@ -162,6 +163,18 @@ fi
 if [ -n "$note_file" ]; then
   [ -f "$note_file" ] || { echo "submit-cmux-profile: --note-file must point to a file" >&2; exit 2; }
   note_text="$(cat "$note_file")"
+fi
+
+# Fork: cmux's inbox is only for profiles of cmux itself. Those of dmux, and of an
+# app that isn't recognized, stay on this Mac.
+if [ "$recipient" = "founders@cmux.com" ]; then
+  case "$bundle_id" in
+    com.cmuxterm.app|com.cmuxterm.app.*) ;;
+    *)
+      package_only="true"
+      recipient="none (the archive stays on this Mac)"
+      ;;
+  esac
 fi
 
 safe_base="$(basename "$profile_dir" | tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9._-]+/-/g; s/^-+//; s/-+$//')"

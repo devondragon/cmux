@@ -1,4 +1,5 @@
 import CmuxCommandPalette
+import CmuxFoundation
 import AppKit
 import CMUXMobileCore
 import Foundation
@@ -33,6 +34,8 @@ extension ContentView {
         func constant(_ value: String) -> (CommandPaletteContextSnapshot) -> String {
             { _ in value }
         }
+
+        if DmuxIdentity.isRunningApp { return [] } // Fork: dmux isn't sold
 
         return [
             CommandPaletteCommandContribution(

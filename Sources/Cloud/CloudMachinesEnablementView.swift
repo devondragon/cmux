@@ -128,7 +128,7 @@ struct CloudMachinesEnablementView: View {
                 .padding(.top, 8)
                 .padding(.bottom, 16)
             // A known Free plan is told what it needs; Pro and an unknown plan are invited.
-            Text(isProGated
+            Text(isProGated && DmuxCloudPlans.areOffered // Fork
                 ? String(localized: "cloud.enable.intro.requiresPro", defaultValue: "Upgrade to use cmux cloud")
                 : String(localized: "cloud.enable.intro.title", defaultValue: "Use cmux cloud"))
                 .cmuxFont(size: 20, weight: .bold)
@@ -179,11 +179,13 @@ struct CloudMachinesEnablementView: View {
     @ViewBuilder
     private var introductionAction: some View {
         if isProGated {
-            introButton(
-                String(localized: "cloud.enable.upgrade", defaultValue: "Upgrade to Pro"),
-                identifier: "CloudMachinesEnableUpgradeButton",
-                action: onUpgrade
-            )
+            if DmuxCloudPlans.areOffered { // Fork: the plan note below says enough
+                introButton(
+                    String(localized: "cloud.enable.upgrade", defaultValue: "Upgrade to Pro"),
+                    identifier: "CloudMachinesEnableUpgradeButton",
+                    action: onUpgrade
+                )
+            }
         } else {
             introButton(
                 String(localized: "cloud.enable.action", defaultValue: "Enable Cloud"),
@@ -282,12 +284,14 @@ struct CloudMachinesEnablementView: View {
         switch phase {
         case .disabled, .cancelled:
             if isProGated {
-                actionButton(
-                    String(localized: "cloud.enable.upgrade", defaultValue: "Upgrade to Pro"),
-                    prominent: true,
-                    identifier: "CloudMachinesEnableUpgradeButton",
-                    action: onUpgrade
-                )
+                if DmuxCloudPlans.areOffered { // Fork: the title and subtitle say enough
+                    actionButton(
+                        String(localized: "cloud.enable.upgrade", defaultValue: "Upgrade to Pro"),
+                        prominent: true,
+                        identifier: "CloudMachinesEnableUpgradeButton",
+                        action: onUpgrade
+                    )
+                }
             } else {
                 actionButton(
                     String(localized: "cloud.enable.action", defaultValue: "Enable Cloud"),
@@ -304,14 +308,18 @@ struct CloudMachinesEnablementView: View {
                 action: onCancel
             )
         case .failed(.requiresPro):
-            actionPair {
-                retryButton(prominent: false)
-                actionButton(
-                    String(localized: "cloud.enable.upgrade", defaultValue: "Upgrade to Pro"),
-                    prominent: true,
-                    identifier: "CloudMachinesEnableUpgradeButton",
-                    action: onUpgrade
-                )
+            if DmuxCloudPlans.areOffered { // Fork
+                actionPair {
+                    retryButton(prominent: false)
+                    actionButton(
+                        String(localized: "cloud.enable.upgrade", defaultValue: "Upgrade to Pro"),
+                        prominent: true,
+                        identifier: "CloudMachinesEnableUpgradeButton",
+                        action: onUpgrade
+                    )
+                }
+            } else {
+                retryButton(prominent: true)
             }
         case .failed(.signInRequired):
             if let onSignIn {

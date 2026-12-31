@@ -35,10 +35,8 @@ body:
   - type: dropdown
     id: area
     attributes:
-      label: Which part of cmux is this about?
-      description: |
-        A guess is fine, and "Not sure" is a normal answer. It only helps triage
-        find the right person: https://github.com/manaflow-ai/cmux/blob/main/docs/triage.md
+      label: Which part of dmux is this about?
+      description: 'A guess is fine, and "Not sure" is a normal answer.'
       options:
         - Not sure
         - terminal (rendering, scrollback, fonts, shell integration)

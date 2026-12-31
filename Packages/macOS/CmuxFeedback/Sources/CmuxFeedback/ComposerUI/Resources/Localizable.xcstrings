@@ -1756,6 +1756,65 @@
           }
         }
       }
+    },
+    "feedback.dmux.notSent": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "dmux doesn't send feedback. Open an issue at %@ instead."
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لا يرسل dmux الملاحظات. افتح مشكلة على %@ بدلاً من ذلك."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "dmux sendet kein Feedback. Erstellen Sie stattdessen ein Issue unter %@."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "dmux no envía comentarios. Abra una incidencia en %@."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "dmux n'envoie pas de commentaires. Ouvrez plutôt un ticket sur %@."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "dmuxはフィードバックを送信しません。代わりに%@でIssueを作成してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "dmux는 피드백을 보내지 않습니다. 대신 %@에서 이슈를 등록하세요."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "dmux 不会发送反馈。请改在 %@ 创建议题。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "dmux 不會傳送回饋。請改在 %@ 建立議題。"
+          }
+        }
+      }
     }
   }
 }

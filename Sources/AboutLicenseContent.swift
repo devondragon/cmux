@@ -6,10 +6,10 @@ struct AboutLicenseContent {
 
     init(
         bundle: Bundle,
-        repositoryURL: URL = URL(string: "https://github.com/manaflow-ai/cmux")!
+        repositoryURL: URL? = nil
     ) {
         self.bundle = bundle
-        self.repositoryURL = repositoryURL
+        self.repositoryURL = repositoryURL ?? Self.repositoryURL(for: bundle) // Fork
     }
 
     func load() -> String {

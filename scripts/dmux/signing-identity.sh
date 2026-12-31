@@ -15,7 +15,9 @@
 set -euo pipefail
 
 # The team that signs dmux. Installed copies depend on it: another team means
-# that macOS asks for every permission again.
+# that macOS asks for every permission again. The app has the same ID in
+# DmuxIdentity.teamIdentifier (CmuxFoundation), and tests/test_dmux_apply_identity.py
+# compares the two.
 TEAM_ID="65282Z2WSL"
 
 if [[ "${1:-}" == --team ]]; then
@@ -46,6 +48,7 @@ fi
 
 identity="$(find_identity "($TEAM_ID)")"
 if [[ -z "$identity" ]]; then
+  echo "warning: no Developer ID Application certificate of team $TEAM_ID, so Computer Use and cmux sudo stay off in this build" >&2
   identity="$(find_identity "Developer ID")"
 fi
 if [[ -z "$identity" ]]; then

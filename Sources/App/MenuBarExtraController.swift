@@ -148,7 +148,9 @@ final class MenuBarExtraController: NSObject, NSMenuDelegate {
         caffeineItem.action = #selector(caffeineAction)
         menu.addItem(caffeineItem)
 
-        menu.addItem(MenuBarProfilingMenuItem.make())
+        if !DmuxIdentity.isRunningApp { // Fork: it mails the profile to cmux's team
+            menu.addItem(MenuBarProfilingMenuItem.make())
+        }
         cloudSectionSeparator.isHidden = true
         menu.addItem(cloudSectionSeparator)
         menu.addItem(notificationListSeparator)

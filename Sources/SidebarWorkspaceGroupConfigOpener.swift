@@ -1,4 +1,5 @@
 import AppKit
+import CmuxFoundation
 import CmuxSettings
 import CmuxWorkspaces
 import Foundation
@@ -52,6 +53,10 @@ enum SidebarWorkspaceGroupConfigOpener {
     }
 
     static func openWorkspaceGroupsDocs() {
+        if DmuxIdentity.isRunningApp { // Fork
+            NSWorkspace.shared.open(DmuxLinks.workspaceGroupsDocs)
+            return
+        }
         guard let url = URL(
             string: "https://github.com/manaflow-ai/cmux/blob/main/docs/workspace-groups.md"
         ) else { return }

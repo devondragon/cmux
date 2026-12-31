@@ -12,6 +12,9 @@ import Security
 /// helper of an installed cmux NIGHTLY, RC or release app. With neither,
 /// Computer Use is unavailable in this build: nothing is installed or launched,
 /// so macOS never shows a permission prompt for an ad-hoc identity.
+///
+/// Fork: in dmux the same rules hold for the fork's own helper and team, and no
+/// other app's helper is a fallback. See ``ComputerUseHelperSigner``.
 public struct ComputerUseHelperTrust: Sendable {
     /// The helper's bundle identifier, the key of its TCC rows.
     public static let bundleIdentifier = "com.cmuxterm.cua"
@@ -21,20 +24,19 @@ public struct ComputerUseHelperTrust: Sendable {
     /// helper's designated requirement. The two certificate fields are the
     /// Developer ID intermediate and leaf markers, so an Apple Development or
     /// Distribution signature of the same team does not pass either.
-    static let requirementText = "identifier \"\(bundleIdentifier)\" and anchor apple generic"
-        + " and certificate 1[field.1.2.840.113635.100.6.2.6]"
-        + " and certificate leaf[field.1.2.840.113635.100.6.1.13]"
-        + " and certificate leaf[subject.OU] = \"\(teamIdentifier)\""
+    static let requirementText = ComputerUseHelperSigner.cmux.requirementText // Fork: text moved there
 
     private let isSigned: @Sendable (URL) -> Bool
     private let installedCandidates: @Sendable () -> [URL]
 
     /// The production trust: the on-disk signature check and the installed release apps.
     public init() {
+        // Fork: cmux's helper in cmux, the fork's in dmux.
+        let signer = ComputerUseHelperSigner.forApp(Bundle.main.bundleIdentifier)
         self.init(
-            isSigned: Self.satisfiesRequirement,
+            isSigned: { Self.satisfiesRequirement($0, signer.requirementText) },
             installedCandidates: {
-                Self.releaseCandidates(home: FileManager.default.homeDirectoryForCurrentUser)
+                signer.installedCandidates(home: FileManager.default.homeDirectoryForCurrentUser)
             }
         )
     }
@@ -67,6 +69,11 @@ public struct ComputerUseHelperTrust: Sendable {
     /// valid for every architecture and nested code and satisfy
     /// ``requirementText``. An ad-hoc signature has no certificate, so it fails.
     static func satisfiesRequirement(_ url: URL) -> Bool {
+        satisfiesRequirement(url, requirementText)
+    }
+
+    // Fork: the same check for a given requirement.
+    static func satisfiesRequirement(_ url: URL, _ requirementText: String) -> Bool {
         var code: SecStaticCode?
         guard SecStaticCodeCreateWithPath(url as CFURL, [], &code) == errSecSuccess, let code else {
             return false

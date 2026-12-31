@@ -1,3 +1,4 @@
+import CmuxFoundation
 import Darwin
 import Foundation
 
@@ -62,7 +63,11 @@ public struct ComputerUseRuntimePaths: Sendable {
         hostAuthenticationToken: String? = nil
     ) {
         let candidateScope: String
-        if let rawTag = environment["CMUX_TAG"], !rawTag.isEmpty {
+        if DmuxIdentity.matches(bundleIdentifier) {
+            // Fork: dmux can inherit the variables below from a cmux terminal that
+            // opened it. With cmux's scope, each app would replace the other's helper.
+            candidateScope = Self.sanitizedScope(bundleIdentifier)
+        } else if let rawTag = environment["CMUX_TAG"], !rawTag.isEmpty {
             // CMUX_TAG is user-controlled and sanitization is intentionally
             // lossy. Include a digest of the raw value so tags such as
             // "foo/bar" and "foo?bar" cannot share one helper daemon.

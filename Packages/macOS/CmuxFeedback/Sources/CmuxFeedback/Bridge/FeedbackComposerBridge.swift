@@ -36,6 +36,10 @@ public struct FeedbackComposerBridge {
         message: String,
         imagePaths: [String]
     ) async throws -> Int {
+        // Fork: dmux never sends feedback to cmux.
+        if let message = DmuxFeedback.notSentMessage() {
+            throw FeedbackComposerBridgeError.submissionFailed(message)
+        }
         let trimmedEmail = email.trimmingCharacters(in: .whitespacesAndNewlines)
         let normalizedMessage = message.trimmingCharacters(in: .whitespacesAndNewlines)
 

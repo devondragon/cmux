@@ -36,6 +36,10 @@ These notes take precedence over the upstream rules below wherever they conflict
 - Releases (notarized DMG, own update feed) are made with `scripts/dmux/release.sh`;
   see [docs/dmux-releases.md](docs/dmux-releases.md). `publish` needs the user's
   explicit yes. Never push a tag that starts with `v`.
+- The team that signs dmux is `DmuxIdentity.teamIdentifier` in Swift and
+  `scripts/dmux/signing-identity.sh --team` for scripts. Tests compare the two:
+  `python3 tests/test_dmux_apply_identity.py` and
+  `python3 tests/test_dmux_signing_identity.py`.
 - Run app tests with `scripts/dmux/test-unit.sh`, which takes the arguments of
   `scripts/test-unit.sh`. It signs the test app with the Developer ID
   certificate, so macOS doesn't ask for folder and privacy access again after

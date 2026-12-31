@@ -522,7 +522,7 @@ struct NewMachineSheet: View {
                         Button { model.selectSize(memoryMb) } label: {
                             Label(model.lockedSizeMenuTitle(size), systemImage: "lock.fill")
                         }
-                        .disabled(model.upgradePlan(for: memoryMb) == nil)
+                        .disabled(model.upgradePlan(for: memoryMb) == nil || !DmuxCloudPlans.areOffered) // Fork
                         .accessibilityIdentifier("NewMachineSheet.size.locked.\(memoryMb)")
                     }
                 }
@@ -718,7 +718,14 @@ struct NewMachineSheet: View {
                     .accessibilityHint(model.freeAccessNoteText ?? "")
                     .accessibilityIdentifier("NewMachineSheet.plan")
             }
-            if let note = model.lockedSizesNoteText, let upgradeTitle = model.memoryUpgradeButtonTitle {
+            // Fork: only the note where no plan is offered.
+            if !DmuxCloudPlans.areOffered, let note = model.lockedSizesNoteText {
+                Text(note)
+                    .cmuxFont(size: 11)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .help(note)
+            } else if let note = model.lockedSizesNoteText, let upgradeTitle = model.memoryUpgradeButtonTitle {
                 Button(upgradeTitle) {
                     model.selectedUpgradePlanId = model.highestLockedMemoryUpgradePlanId ?? model.memoryUpgradePlanId ?? "max"
                     model.showsMaxUpgrade = true

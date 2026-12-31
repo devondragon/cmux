@@ -1,3 +1,4 @@
+import CmuxFoundation
 import CmuxCloudResizeCore
 import CMUXMobileCore
 import Foundation
@@ -89,6 +90,7 @@ public struct MachinePlanSnapshot: Equatable, Sendable {
                 countdown
             )
         case .expired:
+            if DmuxIdentity.isRunningApp { return DmuxCloudPlanText.freeAccessExpired } // Fork
             return String(localized: "machines.freeAccess.expired", defaultValue: "Free cloud access expired \u{00B7} Upgrade to Pro")
         }
     }

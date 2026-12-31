@@ -96,7 +96,13 @@ struct MobilePairingView: View {
     }
 
     /// The App Store-badge-styled button for getting cmux on the iPhone.
+    @ViewBuilder
     private var getIPhoneAppBadge: some View {
+        // Fork: the link leads to the Founder's Edition of cmux.
+        if !DmuxIdentity.isRunningApp { iPhoneAppLink }
+    }
+
+    private var iPhoneAppLink: some View {
         Link(destination: Self.iphoneAppURL) {
             HStack(spacing: 8) {
                 Image(systemName: "apple.logo")

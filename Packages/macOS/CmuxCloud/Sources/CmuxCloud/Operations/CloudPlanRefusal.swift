@@ -1,3 +1,4 @@
+import CmuxFoundation
 import CmuxCloudResizeCore
 import Foundation
 
@@ -100,7 +101,7 @@ public struct CloudPlanRefusal: Equatable, Sendable {
     public var message: String {
         switch kind {
         case .resourcePool(let shortfall?):
-            return CloudVMResourcePool.shortfallText(shortfall, offersUpgrade: offersUpgrade)
+            return CloudVMResourcePool.shortfallText(shortfall, offersUpgrade: offersUpgrade && !DmuxIdentity.isRunningApp) // Fork
         case .resourcePool(nil):
             return Self.capacityMessage
         case .activeLimit:
@@ -120,6 +121,7 @@ public struct CloudPlanRefusal: Equatable, Sendable {
                 defaultValue: "Your team has no machine create credits left. Ask a team admin to add credits or upgrade the plan."
             )
         case .memoryRequiresPlan:
+            if DmuxIdentity.isRunningApp { return DmuxCloudPlanText.sizeTooLarge } // Fork
             return String(
                 localized: "cloud.operation.failure.memoryRequiresPlan",
                 defaultValue: "This size is larger than your plan includes. Choose a smaller size, or upgrade the plan."
