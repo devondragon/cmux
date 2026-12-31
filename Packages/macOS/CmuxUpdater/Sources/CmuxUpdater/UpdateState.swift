@@ -214,9 +214,18 @@ public enum UpdateState: Equatable {
         /// Derives a release-notes link from a display version string, returning `nil` when
         /// the string contains neither a semantic version nor a git hash.
         public init?(displayVersionString: String) {
+            self.init(displayVersionString: displayVersionString, isDmux: DmuxUpdates.isRunningApp)
+        }
+
+        init?(displayVersionString: String, isDmux: Bool) {
             let version = displayVersionString
 
             if let semver = Self.extractSemanticVersion(from: version) {
+                // Fork: dmux releases have their own tags in the fork's repository.
+                if isDmux, let url = DmuxUpdates.releaseNotesURL(version: semver) {
+                    self = .tagged(url)
+                    return
+                }
                 let tag = semver.hasPrefix("v") ? semver : "v\(semver)"
                 if let url = URL(string: "https://github.com/manaflow-ai/cmux/releases/tag/\(tag)") {
                     self = .tagged(url)

@@ -129,9 +129,18 @@ public final class UpdateController {
         self.defaults = defaults
         self.fileManager = fileManager
         self.hostBundle = hostBundle
-        let isDevLikeBundle = isDevLikeBundle ?? Self.isDevLikeBundleIdentifier(hostBundle.bundleIdentifier)
+        // Fork: a published dmux release takes updates from the fork's own feed.
+        let isDmuxRelease = DmuxUpdates.isRelease(
+            bundleIdentifier: hostBundle.bundleIdentifier,
+            feedURL: hostBundle.object(forInfoDictionaryKey: "SUFeedURL") as? String
+        )
+        let isDevLikeBundle = isDevLikeBundle
+            ?? (Self.isDevLikeBundleIdentifier(hostBundle.bundleIdentifier) && !isDmuxRelease)
         self.isDevLikeBundle = isDevLikeBundle
         settings.apply(to: defaults)
+        if hostBundle.bundleIdentifier == DmuxUpdates.bundleIdentifier {
+            DmuxUpdates.prepare(defaults, isRelease: isDmuxRelease)
+        }
         if isDevLikeBundle {
             // DEV (`com.cmuxterm.app.debug[.<tag>]`) and staging (`com.cmuxterm.app.staging[.<tag>]`)
             // builds are produced from local source and are not on the public release train, so
@@ -402,8 +411,9 @@ extension UpdateController {
             || bundleIdentifier.hasPrefix("com.cmuxterm.app.debug.")
             || bundleIdentifier == "com.cmuxterm.app.staging"
             || bundleIdentifier.hasPrefix("com.cmuxterm.app.staging.")
-            // Fork: dmux (`DmuxIdentity.bundleIdentifier` in CmuxFoundation) is built
-            // locally and must never take updates from upstream cmux's appcast.
+            // Fork: dmux (`DmuxIdentity.bundleIdentifier` in CmuxFoundation) must never
+            // take updates from upstream cmux's appcast. Its releases have their own
+            // (see ``DmuxUpdates``).
             || bundleIdentifier == "com.devondragon.dmux"
     }
 }
