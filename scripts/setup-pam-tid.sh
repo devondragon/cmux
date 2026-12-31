@@ -21,7 +21,17 @@ if [[ ! -f "$pam_file" ]]; then
   fi
 fi
 
+# Fork: the app reads this file as the user. With a strict umask, cp leaves one that
+# only root can read, and Touch ID then looks as if it weren't set up.
+make_readable() {
+  if ! chmod 444 "$pam_file" 2>/dev/null; then
+    echo "Touch ID setup could not update the sudo authentication policy." >&2
+    exit 1
+  fi
+}
+
 if grep -Eq '^[[:space:]]*auth[[:space:]]+sufficient[[:space:]]+pam_tid\.so([[:space:]]|$)' "$pam_file"; then
+  make_readable
   echo "Touch ID for sudo is already enabled."
   exit 0
 fi
@@ -40,4 +50,5 @@ else
   fi
 fi
 
+make_readable
 echo "Touch ID for sudo enabled."
