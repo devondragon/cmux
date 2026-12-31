@@ -96,8 +96,7 @@ build_release() {
     [[ "$commit" == "$(git rev-parse origin/classic)" ]] || fail "HEAD isn't origin/classic. Use --from-branch for a test build."
   fi
   [[ -z "$(git ls-remote --tags origin "refs/tags/$TAG")" ]] || fail "$TAG is already released"
-  identity="$(scripts/dmux/signing-identity.sh)"
-  [[ "$identity" != "-" ]] || fail "a release needs a Developer ID Application certificate"
+  identity="$(scripts/dmux/signing-identity.sh --release)"
   if [[ "$notarized" -eq 1 ]]; then
     xcrun notarytool history --keychain-profile "$NOTARY_PROFILE" >/dev/null 2>&1 \
       || fail "no working notarization login named $NOTARY_PROFILE. See docs/dmux-releases.md."

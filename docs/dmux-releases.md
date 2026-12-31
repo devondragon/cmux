@@ -22,8 +22,8 @@ If a release is bad, publish a higher version. Sparkle never goes back to an old
 
 ## Set up a Mac for releases
 
-- **Certificate:** a Developer ID Application certificate in the login keychain. `scripts/dmux/signing-identity.sh` finds it.
-- **Notarization login:** create an app-specific password for the Apple ID that owns the developer membership, then run `xcrun notarytool store-credentials dmux --team-id TEAMID`.
+- **Certificate:** the Developer ID Application certificate of dmux's team in the login keychain. `scripts/dmux/signing-identity.sh --team` prints the team ID. Never change the team after a release, because macOS would ask every user for every permission again.
+- **Notarization login:** create an app-specific password for the Apple ID that belongs to the team, then run `xcrun notarytool store-credentials dmux --team-id "$(scripts/dmux/signing-identity.sh --team)"`.
 - **Update key:** import it with Sparkle's `generate_keys --account dmux -f FILE`. The first `build` puts the tool in `~/Library/Developer/Xcode/DerivedData/dmux-release/sparkle-2.8.1/bin`.
 - **Tools:** Xcode, `go` and `gh`.
 
