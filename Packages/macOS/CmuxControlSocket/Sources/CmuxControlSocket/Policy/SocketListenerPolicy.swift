@@ -221,6 +221,12 @@ public struct SocketListenerPolicy: Sendable {
         errnoCode: Int32,
         currentUserID: uid_t = getuid()
     ) -> String? {
+        // Fork: all accounts of a Mac share the folder of dmux's socket.
+        if let path = DmuxSocketFallback.path(
+            requestedPath: requestedPath, stage: stage, errnoCode: errnoCode, userID: currentUserID
+        ) {
+            return path
+        }
         let userScopedPath = SocketControlSettings.userScopedStableSocketPath(
             currentUserID: currentUserID
         )

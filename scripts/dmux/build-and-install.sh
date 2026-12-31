@@ -6,7 +6,8 @@
 # so the Xcode project stays as upstream ships it:
 #   - name "dmux", bundle id com.devondragon.dmux (see DmuxIdentity in
 #     CmuxFoundation; the app treats it as an isolated, locally built channel)
-#   - its own control socket and cmuxd socket
+#   - its own control socket
+#   - no updates (scripts/dmux/release.sh makes the builds that have them)
 #   - its own auth URL scheme (dmux://) and app icon (AppIcon-Dmux, drawn by
 #     scripts/dmux/generate-icon.py)
 #   - no claim on http/https links, so it never competes to be the default browser
@@ -22,11 +23,8 @@ cd "$(dirname "$0")/../.."
 
 APP_NAME="dmux"
 BUILT_APP_NAME="cmux"
-BUNDLE_ID="com.devondragon.dmux"
 AUTH_SCHEME="dmux"
 APP_ICON="AppIcon-Dmux"
-SOCKET_PATH="/tmp/cmux-staging-dmux.sock"
-CMUXD_SOCKET="$HOME/Library/Application Support/cmux/cmuxd-dmux.sock"
 DERIVED_DATA="${DMUX_DERIVED_DATA:-$HOME/Library/Developer/Xcode/DerivedData/dmux-release}"
 INSTALL_DIR="${DMUX_INSTALL_DIR:-/Applications}"
 CLI_LINK="${DMUX_CLI_LINK:-$HOME/.local/bin/dmux}"
@@ -66,37 +64,7 @@ echo "==> Applying dmux identity to ${STAGED_APP}"
 /bin/rm -rf "$STAGED_APP"
 /bin/cp -R "$BUILT_APP" "$STAGED_APP"
 
-/usr/bin/python3 - "$STAGED_APP/Contents/Info.plist" <<PY
-import plistlib, sys
-path = sys.argv[1]
-with open(path, "rb") as f:
-    info = plistlib.load(f)
-info["CFBundleName"] = "${APP_NAME}"
-info["CFBundleDisplayName"] = "${APP_NAME}"
-info["CFBundleIdentifier"] = "${BUNDLE_ID}"
-# Never offer the upstream appcast's updates. The app also gates this by bundle id.
-info["SUEnableAutomaticChecks"] = False
-info["SUAutomaticallyUpdate"] = False
-# Drop the http/https claim so dmux is never a default-browser candidate.
-url_types = []
-for entry in info.get("CFBundleURLTypes", []):
-    schemes = [s for s in entry.get("CFBundleURLSchemes", []) if s not in ("http", "https")]
-    if not schemes:
-        continue
-    entry = dict(entry, CFBundleURLSchemes=schemes)
-    name = entry.get("CFBundleURLName", "")
-    if name.startswith("com.cmuxterm.app"):
-        entry["CFBundleURLName"] = "${BUNDLE_ID}" + name[len("com.cmuxterm.app"):]
-    url_types.append(entry)
-info["CFBundleURLTypes"] = url_types
-env = dict(info.get("LSEnvironment", {}))
-env["CMUX_BUNDLE_ID"] = "${BUNDLE_ID}"
-env["CMUX_SOCKET_PATH"] = "${SOCKET_PATH}"
-env["CMUXD_UNIX_PATH"] = "${CMUXD_SOCKET}"
-info["LSEnvironment"] = env
-with open(path, "wb") as f:
-    plistlib.dump(info, f)
-PY
+scripts/dmux/apply-identity.py "$STAGED_APP"
 
 /usr/bin/codesign --force --sign "$SIGN_IDENTITY" --timestamp=none --generate-entitlement-der "$STAGED_APP"
 /usr/bin/codesign --verify "$STAGED_APP"

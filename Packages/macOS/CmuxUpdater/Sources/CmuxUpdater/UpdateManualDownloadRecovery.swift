@@ -98,6 +98,8 @@ public struct UpdateManualDownloadRecovery: Sendable {
     }
 
     private func channelURL(feedURLString: String?) -> URL? {
+        // Fork: never send a dmux user to an official cmux download.
+        if feedURLString == DmuxUpdates.feedURL { return URL(string: DmuxUpdates.downloadURL) }
         switch UpdateFeedResolver.Channel.classify(feedURL: feedURLString ?? "") {
         case .nightly:
             return URL(string: nightlyDownloadURLString)
