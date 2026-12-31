@@ -241,6 +241,54 @@ extension MobileHostAuthorizationTests.RemoteMacGroupTests {
         await tearDown(opened.host)
     }
 
+    /// A terminal that isn't on screen has a size of its own. When its workspace is selected, it gets the focus first,
+    /// and the size of its pane after that. The host must hear only of the second one, or its program draws
+    /// everything twice.
+    ///
+    /// - Parameter wasSeen: Whether the pane was on screen before, without being used. Its size doesn't change then.
+    @Test(arguments: [false, true])
+    func theHostHearsOnlyOfThePaneOnScreen(wasSeen: Bool) async throws {
+        let opened = try await shareThree(), docs = opened.members[1]
+        let source = try terminal(of: docs), provider = try #require(laptop.provider(opened.host))
+        try await run(source, in: NSSize(width: 700, height: 500), of: window)
+        provider.isAppActive = { false }
+        laptop.windows.isEmpty = true
+        laptop.windows.isUserElsewhere = true
+        try await laptop.hosts.open(workspaceID: opened.members[0].id.uuidString, on: opened.id, focus: true)
+        let made = try #require(laptop.windows.window), manager = try #require(laptop.windows.made.first)
+        let first = try #require(manager.selectedWorkspace)
+        try await laptop.hosts.open(workspaceID: docs.id.uuidString, on: opened.id, focus: false)
+        let view = try view(of: docs, on: opened.host), mirror = try terminal(of: view)
+        mirror.surface.requestBackgroundSurfaceStartIfNeeded()
+        await look(on: opened) { mirror.surface.hasLiveSurface && mirror.deviceAttachment?.isConnected == true }
+        if wasSeen {
+            manager.selectWorkspace(view)
+            await look(on: opened) {
+                mirror.hostedView.isVisibleInUI && mirror.hostedView.paneGeometryIsPortalOwned
+                    && mirror.surface.committedPaneGeometry != nil
+            }
+            #expect(mirror.surface.committedPaneGeometry != nil)
+            manager.selectWorkspace(first)
+            await look(on: opened) { !mirror.hostedView.isVisibleInUI }
+        }
+        let hidden = try #require(mirror.surface.naturalGridSize())
+        #expect(!mirror.hostedView.isVisibleInUI)
+        #expect(hook.reportedSizes.isEmpty)
+
+        provider.isAppActive = { true }
+        provider.isKeyWindow = { $0 === made }
+        manager.selectWorkspace(view)
+        await look(on: opened) { mirror.hostedView.isVisibleInUI && !hook.reportedSizes.isEmpty }
+        await look(on: opened) { mirror.surface.committedPaneGeometry != nil }
+        let own = try #require(mirror.surface.naturalGridSize())
+        #expect((own == hidden) == wasSeen)
+        let here = TerminalGridSize(cols: own.columns, rows: own.rows)
+        await waitFor(here, of: source, on: opened)
+        #expect(Set(hook.reportedSizes) == [here])
+        laptop.windows.close(manager)
+        await tearDown(opened.host)
+    }
+
     /// The link is up, but its first list isn't there yet. The use counts for as long as the link is up.
     @Test func aUseRightAfterAReconnectCounts() async throws {
         let opened = try await shareThree(), there = try LaptopWindow()
