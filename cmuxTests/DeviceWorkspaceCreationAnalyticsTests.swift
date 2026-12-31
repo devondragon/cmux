@@ -49,6 +49,7 @@ import Testing
         let manager = TabManager(createInitialWorkspace: false)
         #expect(creation.start(on: machine, in: manager))
         await operations.waitForPendingOperations()
+        await creation.pairedMacOperations.waitForPendingOperations()
         #expect(created == [machine])
         await analytics.drain()
         features.continuation.finish()

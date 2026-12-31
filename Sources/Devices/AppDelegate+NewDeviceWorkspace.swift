@@ -8,6 +8,10 @@ extension AppDelegate {
         catalog: SurfaceCatalog
     ) -> DeviceWorkspaceCreationCoordinator {
         DeviceWorkspaceCreationCoordinator(operations: operations) { machine, manager in
+            if let hostID = machine.pairedHostID { // Fork: the path below belongs to Cloud, which cancels it
+                guard let pairedMacs = catalog.pairedMacs else { throw DeviceLinkError.notConnected }
+                return try await pairedMacs.groupWorkspaces.create(on: hostID, in: manager)
+            }
             guard let provider = catalog.provider(for: machine) else { throw SurfaceCatalogError.noProvider(machine) }
             // Any navigation while the create runs, even back to this workspace, wins.
             let revision = manager.cloudWorkspaceSelection.revision

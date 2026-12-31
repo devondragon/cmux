@@ -496,12 +496,12 @@ final class RemoteMacHosts: PairedMacPaneOwner, RemoteMacHostList {
         RemoteMacID(hex: follows.hostID).flatMap { links[$0]?.provider }
     }
 
-    /// The host of a followed group, if it can be asked for something now.
+    /// The host with this ID, if it can be asked for something now.
     ///
     /// - Throws: ``RemoteMacGroupWorkspaceError``.
-    func connection(for follows: FollowedGroup) async throws -> (host: PairedHost, provider: DeviceSurfaceProvider) {
+    func connection(to hostID: String) async throws -> (host: PairedHost, provider: DeviceSurfaceProvider) {
         if !hasReadHosts { await readHosts() }
-        guard let id = RemoteMacID(hex: follows.hostID), let host = hosts.first(where: { $0.id == id }) else {
+        guard let id = RemoteMacID(hex: hostID), let host = hosts.first(where: { $0.id == id }) else {
             throw RemoteMacGroupWorkspaceError.notPaired
         }
         guard let provider = links[id]?.provider, provider.link.isConnected else {

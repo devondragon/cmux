@@ -1,9 +1,11 @@
+import CmuxRemoteMac
 import CmuxSurfaceCatalogModel
 import CmuxWorkspaces
 import Foundation
 import OSLog
 
-/// Fork: makes the new workspaces of a followed group on its host.
+/// Fork: makes the new workspaces of a followed group on its host, and those outside its groups that the user
+/// asks for below the last sidebar row.
 ///
 /// Each command sends one request, and never a second one: without an answer, the host may have made the
 /// workspace all the same. The follower then opens it later, in the background.
@@ -77,12 +79,48 @@ final class RemoteMacGroupWorkspaceStarter {
         return id
     }
 
+    /// Makes a workspace for the user outside every group, and selects it unless they have selected something else
+    /// meanwhile. Nothing opens it later if the answer is lost.
+    ///
+    /// - Throws: `RemoteMacGroupWorkspaceError`, as far as its words fit without a group. Otherwise the link's error,
+    ///   or `CancellationError` when the user closed the window or the workspace meanwhile.
+    func create(on hostID: RemoteMacID, in manager: TabManager) async throws {
+        let selection = manager.selectedTabId
+        let host: PairedHost, provider: DeviceSurfaceProvider
+        do {
+            (host, provider) = try await hosts.connection(to: hostID.hex)
+        } catch RemoteMacGroupWorkspaceError.notPaired {
+            throw DeviceLinkError.notConnected
+        }
+        let name = host.profile.name
+        let made: String
+        do {
+            made = try await provider.createRemoteWorkspace(name: nil).id
+        } catch {
+            Self.log.error("a host made no workspace: \(String(describing: type(of: error)), privacy: .public)")
+            switch RemoteMacGroupWorkspaceError(error, host: name) {
+            case .outdated: throw RemoteMacGroupWorkspaceError.outdated(host: name)
+            case let reason where reason.madeNothing: throw RemoteMacGroupWorkspaceError.refused(host: name)
+            default: throw error
+            }
+        }
+        do {
+            select(try await hosts.follower.show(
+                workspaceID: made, on: host, provider: provider, in: manager, select: false
+            ), in: manager, insteadOf: selection)
+        } catch RemoteMacGroupError.closedHere {
+            throw CancellationError()
+        } catch {
+            throw RemoteMacGroupWorkspaceError.notOpened(host: name, isClosedHere: false)
+        }
+    }
+
     /// Asks the host once, and opens what it made in the background.
     private func make(in groupID: UUID, of manager: TabManager, title: String?) async throws -> UUID {
         guard let follows = manager.workspaceGroups.first(where: { $0.id == groupID })?.follows else {
             throw RemoteMacGroupError.closedHere
         }
-        let (host, provider) = try await hosts.connection(for: follows)
+        let (host, provider) = try await hosts.connection(to: follows.hostID)
         try Task.checkCancellation()
         let name = host.profile.name
         let made: String
