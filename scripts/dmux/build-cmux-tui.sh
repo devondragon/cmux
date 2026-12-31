@@ -85,10 +85,11 @@ build() {
     RUSTC="$(rustup which --toolchain "$RUST_VERSION" rustc)"
     export CARGO_TARGET_DIR="$TARGET_DIR" CARGO_PROFILE_RELEASE_STRIP=symbols
     export CARGO_ENCODED_RUSTFLAGS="--remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=/cargo"$'\x1f'"--remap-path-prefix=$PWD=/dmux"
-    cd cmux-tui
+    cd cmux-tui || exit 1
     # Its build script watches only some folders of ghostty, so a change in another one
     # would leave the old library in the new programs.
-    rustup run "$RUST_VERSION" cargo clean -p ghostty-vt-sys --release --locked --target "$target"
+    rustup run "$RUST_VERSION" cargo clean -p ghostty-vt-sys --release --locked --target "$target" \
+      || exit 1 # set -e is off in here, because of the || below
     rustup run "$RUST_VERSION" cargo "$command" -p cmux-tui --bin cmux-tui --release --locked --target "$target"
   ) || fail "cmux-tui for $target didn't build"
   LC_ALL=C grep -q "$COMMIT" "$result" || fail "cmux-tui for $target doesn't name its commit"
