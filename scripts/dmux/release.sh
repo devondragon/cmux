@@ -87,7 +87,7 @@ build_release() {
     shift
   done
 
-  local tool commit build published identity tools
+  local tool commit build published team identity tools
   for tool in xcodebuild go gh python3; do command -v "$tool" >/dev/null || fail "$tool is missing"; done
   [[ -z "$(git status --porcelain)" ]] || fail "commit or remove your changes first"
   commit="$(git rev-parse HEAD)"
@@ -96,8 +96,8 @@ build_release() {
     [[ "$commit" == "$(git rev-parse origin/classic)" ]] || fail "HEAD isn't origin/classic. Use --from-branch for a test build."
   fi
   [[ -z "$(git ls-remote --tags origin "refs/tags/$TAG")" ]] || fail "$TAG is already released"
-  identity="$(scripts/dmux/signing-identity.sh)"
-  [[ "$identity" != "-" ]] || fail "a release needs a Developer ID Application certificate"
+  team="$(scripts/dmux/team-id.sh)"
+  identity="$(scripts/dmux/signing-identity.sh --release)"
   if [[ "$notarized" -eq 1 ]]; then
     xcrun notarytool history --keychain-profile "$NOTARY_PROFILE" >/dev/null 2>&1 \
       || fail "no working notarization login named $NOTARY_PROFILE. See docs/dmux-releases.md."
@@ -134,6 +134,12 @@ build_release() {
   scripts/strip-release-bundle.sh "$APP" >/dev/null
   scripts/thin-app-bundle.sh "$APP" arm64
   scripts/sign-cmux-bundle.sh "$APP" "$ENTITLEMENTS" "$identity"
+  # dmux refuses its own helpers if they have another signature than this.
+  local signed_by="anchor apple generic and certificate leaf[subject.OU] = \"$team\""
+  /usr/bin/codesign --verify --strict -R="$signed_by and identifier \"com.devondragon.dmux.cua\"" \
+    "$APP/Contents/Library/cmux Computer Use.app" || fail "dmux wouldn't accept its Computer Use helper"
+  /usr/bin/codesign --verify --strict -R="$signed_by" "$APP/Contents/Resources/bin/cmux" \
+    || fail "cmux sudo wouldn't accept its own command-line tool"
   scripts/verify-app-bundle-licenses.sh "$APP"
   python3 scripts/verify_remote_daemon_release.py --manifest "$OUT/assets/cmuxd-remote-manifest.json" \
     --assets-dir "$OUT/assets" --app "$APP" --verify-cli

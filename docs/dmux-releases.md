@@ -22,7 +22,7 @@ If a release is bad, publish a higher version. Sparkle never goes back to an old
 
 ## Set up a Mac for releases
 
-- **Certificate:** a Developer ID Application certificate in the login keychain. `scripts/dmux/signing-identity.sh` finds it.
+- **Certificate:** a Developer ID Application certificate of dmux's team in the login keychain. `scripts/dmux/signing-identity.sh` finds it, and `build` refuses any other team.
 - **Notarization login:** create an app-specific password for the Apple ID that owns the developer membership, then run `xcrun notarytool store-credentials dmux --team-id TEAMID`.
 - **Update key:** import it with Sparkle's `generate_keys --account dmux -f FILE`. The first `build` puts the tool in `~/Library/Developer/Xcode/DerivedData/dmux-release/sparkle-2.8.1/bin`.
 - **Tools:** Xcode, `go` and `gh`.
@@ -37,9 +37,13 @@ This key signs every update. If it is lost, a new key works only as long as the 
 
 Put the content in a password manager and delete the file. Never commit it.
 
+## The signing team
+
+dmux launches its Computer Use helper, and hands its command-line tool to `sudo`, only if the team in `DmuxIdentity.teamIdentifier` (CmuxFoundation) signed them. The scripts read the ID from there. If the team changes, change that one line before the next build. Users then have to allow Computer Use again in System Settings, because macOS ties the permissions to the team.
+
 ## Local builds
 
-`scripts/dmux/build-and-install.sh` replaces the installed app with a build of your checkout. It takes no updates, so a release never overwrites work that you are trying out. To go back to releases, install the latest disk image.
+`scripts/dmux/build-and-install.sh` replaces the installed app with a build of your checkout. It takes no updates, so a release never overwrites work that you are trying out. Without a certificate of dmux's team it still works, but Computer Use and `cmux sudo` stay off. To go back to releases, install the latest disk image.
 
 ## Tags
 

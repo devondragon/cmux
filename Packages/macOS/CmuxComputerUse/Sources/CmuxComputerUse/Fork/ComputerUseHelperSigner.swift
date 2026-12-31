@@ -21,7 +21,7 @@ struct ComputerUseHelperSigner: Equatable, Sendable {
 
     /// The identity that the app with `bundleIdentifier` requires.
     static func forApp(_ bundleIdentifier: String?) -> ComputerUseHelperSigner {
-        .cmux
+        DmuxIdentity.matches(bundleIdentifier) ? .dmux : .cmux
     }
 
     /// The code requirement for this identity. The two certificate fields mark a
@@ -38,6 +38,6 @@ struct ComputerUseHelperSigner: Equatable, Sendable {
     /// signed. dmux has none: the helper of an installed cmux has another
     /// identity, and dmux would refuse it.
     func installedCandidates(home: URL) -> [URL] {
-        ComputerUseHelperTrust.releaseCandidates(home: home)
+        self == .dmux ? [] : ComputerUseHelperTrust.releaseCandidates(home: home)
     }
 }

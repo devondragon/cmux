@@ -66,7 +66,7 @@ struct ComputerUseHelperLaunchConfiguration: Equatable, Sendable {
             "1.75",
         ])
         self.arguments = arguments
-        environment = [
+        var environment = [
             "CMUX_CUA_EXTERNAL_PERMISSION_FLOW": "1",
             "CMUX_CUA_PERMISSIONS_GATE": "0",
             // LaunchServices already establishes the helper as a separate GUI
@@ -90,5 +90,11 @@ struct ComputerUseHelperLaunchConfiguration: Equatable, Sendable {
             "CMUX_CUA_SOCKET_AUTHORIZED_ROOT_START_MICROSECONDS":
                 String(rootProcessIdentity.startMicroseconds),
         ]
+        // Fork: the helper keeps agents from operating the terminal that runs
+        // them. It knows cmux by its bundle ID, but not dmux.
+        if let appBundleIdentifier, DmuxIdentity.matches(appBundleIdentifier) {
+            environment["CMUX_CUA_HOST_BUNDLE_ID"] = appBundleIdentifier
+        }
+        self.environment = environment
     }
 }

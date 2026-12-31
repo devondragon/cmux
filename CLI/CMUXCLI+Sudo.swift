@@ -1,3 +1,4 @@
+import CmuxFoundation
 import CmuxSudoBroker
 import Darwin
 import Foundation
@@ -79,7 +80,10 @@ extension CMUXCLI {
                 for: .applicationSupportDirectory,
                 in: .userDomainMask
               ).first,
-              let helperPolicy = Self.sudoHelperPolicy(appBundleURL: bundle.bundleURL) else {
+              let helperPolicy = Self.sudoHelperPolicy(
+                appBundleURL: bundle.bundleURL,
+                bundleIdentifier: bundleIdentifier // Fork
+              ) else {
             throw CLIError(
                 message: String(
                     localized: "sudo.cli.error.enclosing_app",
@@ -99,19 +103,24 @@ extension CMUXCLI {
     }
 
     /// The Developer ID team that signs every distributed cmux build.
+    /// Fork: `DmuxIdentity.signingTeam` replaces it in dmux.
     private static let sudoReleaseTeamIdentifier = "7WLXT3NR37"
 
     /// Pins the signing identity of bundled helpers before any of them reaches sudo.
     ///
     /// Distributed builds require the Developer ID team. Debug builds, which are
     /// ad-hoc or development signed, require the running CLI's own identity instead.
-    private static func sudoHelperPolicy(appBundleURL: URL) -> SudoBundledHelperPolicy? {
+    private static func sudoHelperPolicy(
+        appBundleURL: URL,
+        bundleIdentifier: String // Fork
+    ) -> SudoBundledHelperPolicy? {
         #if DEBUG
         return SudoBundledHelperPolicy.runningCodeIdentity(appBundleURL: appBundleURL)
         #else
         return SudoBundledHelperPolicy.developerID(
             appBundleURL: appBundleURL,
-            teamIdentifier: sudoReleaseTeamIdentifier
+            // Fork: dmux requires the fork's team, and only that one.
+            teamIdentifier: DmuxIdentity.signingTeam(ofApp: bundleIdentifier, upstream: sudoReleaseTeamIdentifier)
         )
         #endif
     }

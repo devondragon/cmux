@@ -40,6 +40,6 @@ public enum DmuxIdentity {
     /// The one team whose signature the app `bundleIdentifier` accepts on its
     /// own helpers: the fork's for dmux, and `upstream` for every other app.
     public static func signingTeam(ofApp bundleIdentifier: String?, upstream: String) -> String {
-        upstream
+        matches(bundleIdentifier) ? teamIdentifier : upstream
     }
 }
