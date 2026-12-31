@@ -88,6 +88,7 @@ This installs `/Applications/dmux.app` and links `~/.local/bin/dmux` to its comm
 
 - A local build never updates itself.
 - Computer Use and `cmux sudo` work only in a build that is signed by dmux's own team, so they stay off in yours. To use them, put your team ID in `scripts/dmux/signing-identity.sh` and in [`DmuxIdentity.swift`](Packages/macOS/CmuxFoundation/Sources/CmuxFoundation/Fork/DmuxIdentity.swift).
+- `cmux ssh` works only if your Mac can build `cmux-tui`. [Releasing dmux](docs/dmux-releases.md#cmux-tui) lists the tools for it. The first build of it takes about 15 minutes, and later ones reuse it.
 - `scripts/dmux/import-from-cmux.sh` copies the session, history and settings of an installed cmux into dmux. Try it with `--dry-run` first.
 
 Work happens on the `classic` branch. The `main` branch mirrors cmux. [CLAUDE.md](CLAUDE.md) has the rules for changes, and [Releasing dmux](docs/dmux-releases.md) describes how a release is made.

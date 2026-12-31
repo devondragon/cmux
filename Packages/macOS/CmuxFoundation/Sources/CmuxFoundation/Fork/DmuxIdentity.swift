@@ -31,6 +31,14 @@ public enum DmuxIdentity {
     /// The slug that scopes dmux's socket and marker file names.
     public static let channelSlug = "dmux"
 
+    /// Where `cmux ssh` installs cmux-tui on a server. cmux has its own copy there,
+    /// often of another version, and each app replaces the one that it finds.
+    public static let serverProgram = "~/.local/bin/dmux-tui"
+
+    /// The cmux-tui session of dmux on a server. Its daemon, sockets and saved state
+    /// are named after it.
+    public static let serverSession = "dmux"
+
     /// Whether `bundleIdentifier` is the dmux app.
     public static func matches(_ bundleIdentifier: String?) -> Bool {
         guard let bundleIdentifier else { return false }

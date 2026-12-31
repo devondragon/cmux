@@ -90,6 +90,7 @@ build_release() {
   local tool commit build published identity tools
   for tool in xcodebuild go gh python3; do command -v "$tool" >/dev/null || fail "$tool is missing"; done
   [[ -z "$(git status --porcelain)" ]] || fail "commit or remove your changes first"
+  scripts/dmux/build-cmux-tui.sh --check
   commit="$(git rev-parse HEAD)"
   git fetch -q origin classic
   if [[ "$from_branch" -eq 0 ]]; then
@@ -129,6 +130,9 @@ build_release() {
   python3 scripts/verify_remote_daemon_release.py --manifest "$OUT/assets/cmuxd-remote-manifest.json" \
     --assets-dir "$OUT/assets" --app "$APP" --embed
 
+  step "Adding cmux-tui, which cmux ssh runs on both ends"
+  scripts/dmux/build-cmux-tui.sh "$APP"
+
   step "Signing"
   scripts/strip-release-bundle.sh "$APP" >/dev/null
   scripts/thin-app-bundle.sh "$APP" arm64
@@ -140,6 +144,7 @@ build_release() {
     "$APP/Contents/Library/cmux Computer Use.app" || fail "dmux wouldn't accept its Computer Use helper"
   /usr/bin/codesign --verify --strict -R="$signed_by" "$APP/Contents/Resources/bin/cmux" \
     || fail "cmux sudo wouldn't accept its own command-line tool"
+  "$APP/Contents/Resources/bin/cmux-tui" remote-probe --json >/dev/null || fail "the signed cmux-tui doesn't start"
   scripts/verify-app-bundle-licenses.sh "$APP"
   python3 scripts/verify_remote_daemon_release.py --manifest "$OUT/assets/cmuxd-remote-manifest.json" \
     --assets-dir "$OUT/assets" --app "$APP" --verify-cli

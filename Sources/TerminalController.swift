@@ -2081,8 +2081,13 @@ class TerminalController {
         case "surface.input_state":
             return v2Result(id: request.id, v2SurfaceInputState(params: request.params))
         case "workspace.ssh.open":
-            return v2VmCall(id: request.id, timeoutSeconds: 190) {
-                try await self.openSSHTuiWorkspace(params: request.params)
+            // Fork: a failing `cmux ssh` names its own problem, not a Cloud VM.
+            return v2VmCall(id: request.id, timeoutSeconds: 190, timeoutMessage: DmuxSSHOpenErrorText.timedOut(seconds: 190)) {
+                do {
+                    return try await self.openSSHTuiWorkspace(params: request.params)
+                } catch {
+                    throw Self.sshTuiOpenFailure(error)
+                }
             }
         case "surface.ssh_session_attach.resolve":
             return v2AsyncResultCall(id: request.id, timeoutSeconds: 180) {
@@ -4326,6 +4331,7 @@ class TerminalController {
         id: Any?,
         timeoutSeconds: TimeInterval? = 17 * 60,
         transportUnsupportedMachineID: String? = nil,
+        timeoutMessage: String? = nil, // Fork: for calls that aren't about a VM.
         _ work: @escaping () async throws -> [String: Any]
     ) -> String {
         let semaphore = DispatchSemaphore(value: 0)
@@ -4347,7 +4353,7 @@ class TerminalController {
                 return v2Error(
                     id: id,
                     code: "timeout",
-                    message: "VM request timed out after \(Int(timeoutSeconds)) seconds"
+                    message: timeoutMessage ?? "VM request timed out after \(Int(timeoutSeconds)) seconds"
                 )
             }
         } else {

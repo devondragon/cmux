@@ -99,9 +99,8 @@ impl PinnedArtifacts {
                 digest.len() == 64 && digest.bytes().all(|byte| byte.is_ascii_hexdigit())
             })
             .ok_or_else(|| {
-                BootstrapError::Configuration(
-                    "SSH artifact manifest lacks a checksum for this platform".into(),
-                )
+                // Fork: dmux leaves out the platforms that it has no build for.
+                BootstrapError::Configuration(format!("this app has no cmux-tui for {os} {arch}"))
             })?
             .to_ascii_lowercase();
         Ok(Some(PinnedPlatform { sha256, npm_package }))
@@ -582,7 +581,7 @@ mod tests {
         // silently turn a packaging failure into an unverified upload.
         assert!(matches!(
             payload(&executable, "fixture-build", "linux", "x86_64", &source),
-            Err(BootstrapError::Configuration(_))
+            Err(BootstrapError::Configuration(message)) if message.contains("linux x86_64")
         ));
         assert!(matches!(
             payload(&executable, "another-build", "linux", "riscv64", &source),

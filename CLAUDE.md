@@ -36,6 +36,11 @@ These notes take precedence over the upstream rules below wherever they conflict
 - Releases (notarized DMG, own update feed) are made with `scripts/dmux/release.sh`;
   see [docs/dmux-releases.md](docs/dmux-releases.md). `publish` needs the user's
   explicit yes. Never push a tag that starts with `v`.
+- `cmux ssh` needs `cmux-tui`, built from this repository by
+  `scripts/dmux/build-cmux-tui.sh` for releases and local builds. A commit that
+  changes `cmux-tui`, `ghostty` or that script means a new build of about 15 minutes. Building it
+  on this Mac is fine; `cmux-tui/AGENTS.md` forbids it for upstream only. Test:
+  `python3 tests/test_dmux_build_cmux_tui.py`.
 - The team that signs dmux is `DmuxIdentity.teamIdentifier` in Swift and
   `scripts/dmux/signing-identity.sh --team` for scripts. Tests compare the two:
   `python3 tests/test_dmux_apply_identity.py` and

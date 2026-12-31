@@ -274,6 +274,17 @@ pub fn self_exe_for_spawn() -> io::Result<PathBuf> {
     }
 }
 
+/// Fork: the first word of the per-user folders that don't depend on the session.
+/// dmux builds with its own, so that it and cmux keep apart on one server: their
+/// scripts (`~/.local/share/<prefix>-tui`) and terminal sockets (`/tmp/<prefix>-th-UID`).
+/// Folders with one entry per session keep cmux's name, because the session differs:
+/// `runtime_dir`, `workspace_state_dir` and `~/.local/state/cmux/remote`. Both apps
+/// also share the files at the root of the state folder and `~/.config/cmux`.
+pub const FILE_PREFIX: &str = match option_env!("CMUX_TUI_FILE_PREFIX") {
+    Some(prefix) => prefix,
+    None => "cmux",
+};
+
 /// Runtime socket/pidfile directory for the current user.
 pub fn runtime_dir() -> PathBuf {
     runtime_base_dir().join(format!("cmux-tui-{}", user_id_component()))

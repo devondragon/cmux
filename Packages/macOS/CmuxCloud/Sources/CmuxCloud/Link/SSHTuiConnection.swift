@@ -12,13 +12,18 @@ public struct SSHTuiConnection: Sendable {
     /// - Parameters:
     ///   - configuration: The persisted SSH workspace configuration.
     ///   - environment: The local environment inherited by SSH children.
+    ///   - isDmux: Fork: whether to use dmux's own names on the server.
     public init(
         configuration: WorkspaceRemoteConfiguration,
-        environment: [String: String] = ProcessInfo.processInfo.environment
+        environment: [String: String] = ProcessInfo.processInfo.environment,
+        isDmux: Bool = DmuxIdentity.isRunningApp
     ) {
         self.configuration = configuration
         inheritedEnvironment = environment
+        self.isDmux = isDmux
     }
+
+    private let isDmux: Bool
 
     public let configuration: WorkspaceRemoteConfiguration
     /// The complete local environment captured for this connection's children.
@@ -81,7 +86,7 @@ public struct SSHTuiConnection: Sendable {
             .map { String(format: "%02x", $0) }.joined()
     }
 
-    public var session: String { "cmux" }
+    public var session: String { isDmux ? DmuxIdentity.serverSession : "cmux" }
 
     public var authenticationArguments: [String] {
         routeCheckArguments(batchMode: false) + ["--", configuration.destination, "true"]
@@ -211,6 +216,8 @@ public struct SSHTuiConnection: Sendable {
         for argument in sshArguments { arguments += ["--ssh-arg", argument] }
         arguments += ["--device-name", deviceName]
         if upgrade { arguments.append("--upgrade") }
+        // Fork: never replace the program of cmux on the same server.
+        if isDmux { arguments += ["--remote-binary", DmuxIdentity.serverProgram] }
         if !agentHookProviders.isEmpty {
             arguments += ["--agent-hooks", agentHookProviders.joined(separator: ",")]
         }

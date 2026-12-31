@@ -14,6 +14,7 @@
 #   - no entitlements, like Debug builds: the Release entitlements include
 #     keychain-access-groups, which needs a provisioning profile
 #   - its own Computer Use helper identity (com.devondragon.dmux.cua)
+#   - its own build of cmux-tui, which cmux ssh needs (see build-cmux-tui.sh)
 #   - signed with your Developer ID certificate if you have one, so macOS keeps
 #     the permissions you gave dmux across builds (see signing-identity.sh)
 #
@@ -35,7 +36,7 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     --build-only) BUILD_ONLY=1; shift ;;
     --install-dir) INSTALL_DIR="$2"; shift 2 ;;
-    -h|--help) sed -n '2,20p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,21p' "$0"; exit 0 ;;
     *) echo "error: unknown option $1" >&2; exit 1 ;;
   esac
 done
@@ -67,9 +68,18 @@ echo "==> Applying dmux identity to ${STAGED_APP}"
 
 scripts/dmux/apply-identity.py "$STAGED_APP"
 
+# cmux ssh needs cmux-tui. Only a change to cmux-tui or ghostty builds it again.
+SIGNED_CODE=("Contents/Library/cmux Computer Use.app" "Contents/Resources/bin/cmux")
+if scripts/dmux/build-cmux-tui.sh --check; then
+  scripts/dmux/build-cmux-tui.sh "$STAGED_APP"
+  SIGNED_CODE+=("Contents/Resources/bin/cmux-tui")
+else
+  echo "warning: cmux ssh won't work in this build, because this Mac can't build cmux-tui (see above)" >&2
+fi
+
 # dmux launches its Computer Use helper, and hands its command-line tool to sudo, only
 # if the fork's team signed them. With another or no certificate, both stay off.
-for code in "Contents/Library/cmux Computer Use.app" "Contents/Resources/bin/cmux"; do
+for code in "${SIGNED_CODE[@]}"; do
   /usr/bin/codesign --force --options runtime --timestamp=none --entitlements cmux-helper.entitlements \
     --sign "$SIGN_IDENTITY" "$STAGED_APP/$code"
 done
