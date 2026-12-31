@@ -38,10 +38,9 @@ commit messages. Official cmux has its own rules and its own maintainers.
 
 ## Reporting
 
-Use **Report content** in the menu of the comment, issue or pull request. The
-maintainer of dmux reviews those reports. If the report is about the maintainer,
-[report it to GitHub](https://docs.github.com/en/communities/maintaining-your-safety-on-github/reporting-abuse-or-spam)
-instead.
+Mention the maintainer in the thread, or [report the comment to
+GitHub](https://docs.github.com/en/communities/maintaining-your-safety-on-github/reporting-abuse-or-spam)
+if you'd rather not do that in public or if it is about the maintainer.
 
 We try to acknowledge every report. What happens next depends on what happened: usually
 a private word, sometimes an edit or a lock, and for harassment or repeat
