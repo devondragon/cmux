@@ -184,6 +184,10 @@ extension MobileHostAuthorizationTests {
 
             // Disconnect this Mac from the terminal in the size panel, and reattach it.
             let session = try #require(provider.sessions[mirror.panel.id])
+            // This Mac takes part in the size once the user uses the terminal here.
+            mirror.panel.surface.requestBackgroundSurfaceStartIfNeeded()
+            await laptop.wait { mirror.panel.surface.hasLiveSurface }
+            try laptop.type(" ", into: mirror.panel, of: host)
             await laptop.wait { session.viewer?.selfParticipantID != nil }
             let participant = try #require(session.viewer?.selfParticipantID)
             #expect(session.sharingDisconnect(participantID: participant, by: nil))

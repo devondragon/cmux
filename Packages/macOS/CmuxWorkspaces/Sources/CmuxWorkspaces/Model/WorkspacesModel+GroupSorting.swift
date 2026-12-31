@@ -94,7 +94,7 @@ extension WorkspacesModel {
     /// being restored can be. Sorting would put the header into that place, and
     /// the whole group would follow it there. The normalization at the end of the
     /// restore settles the order instead.
-    private func arrangeMembers(of group: WorkspaceGroup, _ arrange: ([Tab]) -> [Tab]) -> [UUID] {
+    func arrangeMembers(of group: WorkspaceGroup, _ arrange: ([Tab]) -> [Tab]) -> [UUID] {
         let members = tabs.filter { $0.groupId == group.id }
         guard members.first?.id == group.anchorWorkspaceId else { return [] }
         let arranged = arrange(members)

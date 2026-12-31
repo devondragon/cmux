@@ -267,6 +267,21 @@ final class BrowserOmnibarNativeFieldRegistryTests: XCTestCase {
 }
 
 final class CmuxWebViewKeyEquivalentTests: XCTestCase {
+    /// Fork: the app's own menu, which these tests replace.
+    private var appMenu: NSMenu?
+
+    override func setUp() async throws {
+        try await super.setUp()
+        appMenu = await MainActor.run { NSApplication.shared.mainMenu }
+    }
+
+    override func tearDown() async throws {
+        let menu = appMenu
+        appMenu = nil
+        await MainActor.run { NSApplication.shared.mainMenu = menu }
+        try await super.tearDown()
+    }
+
     private final class ActionSpy: NSObject {
         private(set) var invoked: Bool = false
 

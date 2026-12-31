@@ -50,11 +50,17 @@ extension DeviceSurfaceProvider {
     }
 
     func createRemoteWorkspace(name: String?) async throws -> SurfaceRemoteWorkspace {
+        try await createRemoteWorkspace(name: name, groupID: nil)
+    }
+
+    /// Fork: `groupID` is one of a paired host's groups. The host puts the workspace where the group's own `+` would.
+    func createRemoteWorkspace(name: String?, groupID: String?) async throws -> SurfaceRemoteWorkspace {
         guard link.isConnected else { throw DeviceLinkError.notConnected }
         var params: [String: Any] = ["focus": false]
         if let name, !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             params["title"] = name
         }
+        if let groupID { params["group_id"] = groupID } // Fork
         let response = try await link.request("workspace.create", params: params)
         guard let workspaceID = (response["created_workspace_id"] as? String) ?? (response["workspace_id"] as? String) else {
             throw DeviceLinkError.malformedResponse("workspace.create")

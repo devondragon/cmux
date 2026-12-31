@@ -25,6 +25,7 @@ final class RemoteMacController {
     ///   - isBanned: Whether a policy forbids connections to this Mac.
     ///   - allowsConnecting: Whether policy allows connections to other Macs.
     ///   - profile: What to tell a laptop that pairs. Its name also goes to a host when pairing with one.
+    ///   - whenWindowsAreRestored: Returns once this Mac's windows are back after a start.
     ///   - handleLayout: Answers the layout requests, and returns nil for every other one.
     init(
         defaults: UserDefaults,
@@ -39,6 +40,7 @@ final class RemoteMacController {
         isBanned: @escaping @Sendable () -> Bool,
         allowsConnecting: @escaping @Sendable () -> Bool,
         profile: @escaping @Sendable () async -> RemoteMacProfile,
+        whenWindowsAreRestored: @escaping @MainActor () async -> Void,
         handleLayout: @escaping @Sendable (MobileHostRPCRequest) async -> MobileHostRPCResult?
     ) {
         let store = PairedMacStore(fileURL: pairingsFile)
@@ -77,13 +79,21 @@ final class RemoteMacController {
             notices: notices,
             isAllowed: allowsConnecting,
             name: { await profile().name },
+            windows: RemoteMacAppWindows(),
+            whenWindowsAreRestored: whenWindowsAreRestored,
+            clock: clock,
             makeDialer: { RemoteMacDialer(identity: $0, rules: rules, isAllowed: allowsConnecting) }
         )
     }
 
-    func start() async {
+    /// Starts this Mac's connections to its hosts, and then lets other Macs connect here.
+    ///
+    /// - Parameter whenHostIsReady: Returns once this Mac's windows are restored. Until then a laptop
+    ///   would get a list with only some of the workspaces, and close its views of the others.
+    func start(whenHostIsReady: @escaping @MainActor () async -> Void) async {
         // The host's side can wait for a keychain prompt, and the list doesn't depend on it.
         await hosts.start()
+        await whenHostIsReady()
         await host.start()
     }
 

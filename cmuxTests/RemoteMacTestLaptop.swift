@@ -30,9 +30,15 @@ final class RemoteMacTestLaptop {
     /// Only this laptop hears about policy changes posted here.
     let center = NotificationCenter()
     let catalog = SurfaceCatalog.shared
+    /// Opens when this laptop's windows are back. A test that restores them closes it before ``restart()``.
+    var restoreGate = StartupRestoreGate()
     private(set) var hosts: RemoteMacHosts!
     private(set) var notices: RemoteMacNotices!
     let alerts = RemoteMacTestAlerts()
+    let windows = RemoteMacTestWindows()
+    let savedGroups = RemoteMacTestSavedGroups()
+    /// The time that a script's new workspace may take. It stands still unless a test moves it.
+    let clock = CloudReadManualClock()
     private let dialer: (any RemoteMacDialing)?
 
     /// - Parameter dialer: Used in place of the real one.
@@ -43,6 +49,7 @@ final class RemoteMacTestLaptop {
         store = PairedMacStore(fileURL: folder.appendingPathComponent("pairings.json"))
         self.dialer = dialer
         notices = RemoteMacNotices(alerts: alerts)
+        restoreGate.open()
         hosts = makeHosts()
     }
 
@@ -62,6 +69,10 @@ final class RemoteMacTestLaptop {
                 await nameGate.pass()
                 return "Air"
             },
+            windows: windows,
+            whenWindowsAreRestored: { [restoreGate] in await restoreGate.wait() },
+            clock: clock,
+            savedGroups: { [savedGroups] in savedGroups.controller },
             makeDialer: { [resolver, dialer] in
                 dialer ?? RemoteMacDialer(
                     identity: $0, rules: RemoteMacAddressRules(allowsLoopback: true), resolver: resolver,
@@ -132,6 +143,8 @@ final class RemoteMacTestLaptop {
 
     /// Types into a mirrored terminal.
     func type(_ text: String, into panel: TerminalPanel, of host: RemoteMacTestHost) throws {
+        // As the terminal does it: first it says that there is input, and then it sends it.
+        panel.onManualMirrorExplicitInput?()
         try #require(provider(host)?.sessions[panel.id]).inputRouter.enqueue(.bytes(Data(text.utf8)))
     }
 
@@ -177,6 +190,7 @@ final class RemoteMacTestLaptop {
             }
         }
         hosts.stop()
+        savedGroups.tearDown()
         try? FileManager.default.removeItem(at: folder)
     }
 }

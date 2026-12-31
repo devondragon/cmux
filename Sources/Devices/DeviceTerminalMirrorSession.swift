@@ -77,6 +77,13 @@ final class DeviceTerminalMirrorSession {
     /// in memory. Not on every replay, which would undo a choice in the size panel.
     var preferredSizingPolicy: TerminalSizingPolicy?
     private var sizingPolicyPending = true
+    /// Fork: whether the user has used the terminal here since the link came up.
+    private var isInUse = false
+    /// Fork: the user has used the terminal, but its pane has no size yet. See ``userDidUse()``.
+    private var waitsForPaneSize = false
+    /// Fork: a paired Mac's terminal has the size of the Mac in use. Attaching counts as use there, so a pane that
+    /// is only open here, or comes back after a lost link, takes part without a size.
+    private var sendsSize: Bool { preferredSizingPolicy == nil || isInUse }
 
     convenience init(link: DeviceLink, remoteWorkspaceID: String, remoteSurfaceID: UUID) {
         self.init(
@@ -156,6 +163,9 @@ final class DeviceTerminalMirrorSession {
             // Hop out of the in-progress updateSize before re-reporting.
             Task { @MainActor [weak self] in self?.paneGridChanged() }
         }
+        surface.onPaneGeometryEstablished = { [weak self] in // Fork
+            if let self, waitsForPaneSize { userDidUse() }
+        }
         measurePaneGrid()
     }
 
@@ -203,6 +213,21 @@ final class DeviceTerminalMirrorSession {
             guard let self else { return }
             relay.attach(self.inputRouter)
         }
+    }
+
+    /// Fork: the user focused the terminal here, typed into it, or chose something about its size. From now on this
+    /// Mac's size counts.
+    ///
+    /// When a workspace is selected, its terminal gets the focus before its pane has a size on screen. Until then it
+    /// has the size that it started with off screen, and the host would resize its program for that one too.
+    func userDidUse() {
+        guard !sendsSize, viewer != nil, phase != .stopped, isConnected() else { return }
+        waitsForPaneSize = surface?.committedPaneGeometry == nil
+        guard !waitsForPaneSize else { return }
+        isInUse = true
+        measurePaneGrid()
+        // The replay tells the host about this Mac's pane.
+        if phase != .idle { scheduleAttach() }
     }
 
     // MARK: - Attach and bytes
@@ -259,7 +284,9 @@ final class DeviceTerminalMirrorSession {
                 linkDropped()
             }
         case .linkReconnected:
-            sizingPolicyPending = true // Fork
+            // Fork: `isInUse` stays. The loss of the link cleared it, and the user can have used the terminal since,
+            // because the link is up for a moment before this arrives.
+            sizingPolicyPending = true
             isLive = false
             temporaryRetries = 0
             scheduleAttach()
@@ -279,6 +306,8 @@ final class DeviceTerminalMirrorSession {
     /// sticks resumes forwarding from what is typed after it.
     private func linkDropped() {
         adoptedRelay?.discard()
+        isInUse = false // Fork: the next link starts with the host's size
+        waitsForPaneSize = false // Fork
         if phase == .attached || phase == .attaching { phase = .detached }
     }
 
@@ -303,6 +332,8 @@ final class DeviceTerminalMirrorSession {
         guard phase != .stopped, isConnected() else {
             if phase != .stopped {
                 adoptedRelay?.discard()
+                isInUse = false // Fork
+                waitsForPaneSize = false // Fork
                 phase = .detached
             }
             return
@@ -313,7 +344,7 @@ final class DeviceTerminalMirrorSession {
         guard !Task.isCancelled, phase != .stopped else { return }
         do {
             var params = surfaceParams
-            if let viewer, viewer.detachment == nil {
+            if let viewer, viewer.detachment == nil, sendsSize { // Fork: `sendsSize`
                 // Register this Mac with its pane grid before the host captures.
                 params.merge(viewer.replayParams()) { _, new in new }
             }
@@ -326,8 +357,11 @@ final class DeviceTerminalMirrorSession {
             surface?.processRemoteOutput(replay.bytes)
             expectedSequence = replay.sequence
             phase = .attached
-            if sizingPolicyPending, let preferredSizingPolicy { // Fork
-                sizingPolicyPending = !sharingSetPolicy(preferredSizingPolicy)
+            if sizingPolicyPending, sendsSize, let preferredSizingPolicy { // Fork
+                // Any other policy than the default is one that somebody chose.
+                let isChosen = viewer?.state.map { $0.policy != .fitEveryone } ?? false
+                if !isChosen { sendPolicy(preferredSizingPolicy) }
+                sizingPolicyPending = false
             }
             let buffered = attachingBytes
             attachingBytes.removeAll(keepingCapacity: true)
@@ -427,7 +461,7 @@ final class DeviceTerminalMirrorSession {
 
     @discardableResult
     private func measurePaneGrid() -> [String: Any]? {
-        guard viewer != nil, let natural = surface?.naturalGridSize() else { return nil }
+        guard viewer != nil, sendsSize, let natural = surface?.naturalGridSize() else { return nil } // Fork: `sendsSize`
         return viewer?.paneResized(TerminalGridSize(cols: natural.columns, rows: natural.rows))
     }
 
@@ -444,7 +478,7 @@ final class DeviceTerminalMirrorSession {
         publishSharing()
         // The replay's report expires on the host's TTL; the dedicated
         // report keeps this Mac attached for the link's lifetime.
-        if let report = viewer?.viewportParams() { sendSizing("mobile.terminal.viewport", report) }
+        if sendsSize, let report = viewer?.viewportParams() { sendSizing("mobile.terminal.viewport", report) } // Fork: `sendsSize`
     }
 
     /// Sends one sizing request; failures only log, since the next size
@@ -477,6 +511,7 @@ final class DeviceTerminalMirrorSession {
             TerminalController.shared.terminalSharing.unregister(self, surfaceID: surfaceID)
         }
         surface?.onNaturalGridInputsChanged = nil
+        surface?.onPaneGeometryEstablished = nil // Fork
         if viewer.viewport != nil {
             // Fork: also while the link is down, so another mirror doesn't
             // report this pane's size after a reconnect.
@@ -502,8 +537,16 @@ final class DeviceTerminalMirrorSession {
 extension DeviceTerminalMirrorSession: TerminalSharingSurfaceControlling {
     func sharingSetPolicy(_ policy: TerminalSizingPolicy) -> Bool {
         guard viewer != nil else { return false }
-        sendSizing("mobile.terminal.size_policy.set", ["policy": TerminalSizingWireCoder().jsonObject(policy)])
+        sendPolicy(policy)
+        // Fork: the user chose it, so this Mac's own rule must not replace it, and this Mac takes part.
+        sizingPolicyPending = false
+        userDidUse()
         return true
+    }
+
+    /// Fork: sends a rule, also this Mac's own one, which nobody chose.
+    private func sendPolicy(_ policy: TerminalSizingPolicy) {
+        sendSizing("mobile.terminal.size_policy.set", ["policy": TerminalSizingWireCoder().jsonObject(policy)])
     }
 
     /// The host's mobile RPC sets the counts override of this viewer only.
@@ -511,6 +554,7 @@ extension DeviceTerminalMirrorSession: TerminalSharingSurfaceControlling {
         guard let viewer, participantID == viewer.selfParticipantID,
               let report = viewer.countsParams(value) else { return false }
         sendSizing("mobile.terminal.viewport", report)
+        userDidUse() // Fork: after the report, so that a Mac that must not count never does
         return true
     }
 
@@ -533,9 +577,14 @@ extension DeviceTerminalMirrorSession: TerminalSharingSurfaceControlling {
         let requestData = requestData
         Task { @MainActor [weak self] in
             do {
-                _ = try await requestData("mobile.terminal.reattach", params)
+                do {
+                    _ = try await requestData("mobile.terminal.reattach", params)
+                } catch where Self.isViewportTransition(error) {
+                    // Fork: the host has let this Mac in again, and is still resizing for it. The replay below waits.
+                }
                 guard let self else { return }
                 self.viewer?.reattached()
+                self.userDidUse() // Fork: a lost link while this Mac was disconnected has cleared it
                 self.publishSharing()
                 // Re-anchor on a fresh replay: the host dropped this Mac's
                 // viewport and input while it was disconnected.

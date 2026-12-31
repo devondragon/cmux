@@ -29,7 +29,15 @@ extension AppDelegate {
     /// Not under automated tests, where the settings and the keychain are the user's.
     func startRemoteMacController() {
         guard !SessionRestorePolicy.isRunningUnderAutomatedTests() else { return }
-        Task { await remoteMacController.start() }
+        Task { await remoteMacController.start(whenHostIsReady: { [startupRestoreGate] in await startupRestoreGate.wait() }) }
+    }
+
+    /// Lets paired Macs connect once the windows of the last session are back, or won't come.
+    ///
+    /// Call it wherever that can become true. It does nothing while windows are still being restored:
+    /// the app makes all but the first one later, and each of them comes through here too.
+    func openStartupRestoreGateIfRestored() {
+        if didCompleteInitialSessionRestore { startupRestoreGate.open() }
     }
 
     /// Shows the window that connects to a paired host. The menu, the command palette and the
@@ -84,6 +92,7 @@ extension AppDelegate {
                     instanceTag: MobileHostIdentity.instanceTag()
                 )
             },
+            whenWindowsAreRestored: { [startupRestoreGate] in await startupRestoreGate.wait() },
             handleLayout: { await MobileHostIrxRuntime.shared.deviceWorkspaceLayouts.handle($0) }
         )
     }

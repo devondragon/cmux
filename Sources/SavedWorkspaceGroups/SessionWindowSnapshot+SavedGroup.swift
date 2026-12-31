@@ -9,6 +9,8 @@ extension SessionWindowSnapshot: SavedWorkspaceGroupContents {
     var workspaceSummaries: [SavedWorkspaceSummary] {
         tabManager.workspaces.map(\.savedGroupSummary)
     }
+
+    var followedGroup: FollowedGroup? { tabManager.workspaceGroups?.first?.follows }
 }
 
 extension SessionWindowSnapshot {
@@ -71,6 +73,20 @@ extension SessionWindowSnapshot {
         rest.tabManager.workspaceGroups = groups.isEmpty ? nil : groups
         if rest.dock?.panels.isEmpty == true { rest.dock = nil }
         return rest.tabManager.workspaces.isEmpty && groups.isEmpty && rest.dock == nil ? nil : rest
+    }
+
+    /// Returns a copy without the records of host groups that are followed already.
+    ///
+    /// - Parameter followed: What the open groups follow, in all windows.
+    func leavingOutSecondFollowers(of followed: [FollowedGroup]) -> SessionWindowSnapshot {
+        var window = self
+        window.tabManager.workspaceGroups = tabManager.workspaceGroups?.map { group in
+            guard let follows = group.follows, followed.contains(where: follows.followsSameGroup) else { return group }
+            var group = group
+            group.follows = nil
+            return group
+        }
+        return window
     }
 
     /// Returns a copy in which these groups do not follow their saved copy.

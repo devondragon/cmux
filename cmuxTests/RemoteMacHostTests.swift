@@ -506,9 +506,9 @@ extension MobileHostAuthorizationTests {
                     asked.turnOn()
                     return RemoteMacTestHost.profile
                 },
-                handleLayout: { _ in nil }
+                whenWindowsAreRestored: {}, handleLayout: { _ in nil }
             )
-            await controller.start()
+            await controller.start(whenHostIsReady: {})
             #expect(controller.host.state == .stopped)
             #expect(controller.host.keyError == nil)
             controller.hosts.connectRestoredHosts()
@@ -517,6 +517,89 @@ extension MobileHostAuthorizationTests {
             #expect(!asked.isOn)
             #expect(!FileManager.default.fileExists(atPath: folder.path))
             await controller.stop()
+        }
+
+        /// Until the windows are back, a laptop would get a list with only some of the workspaces.
+        @Test func theHostWaitsForTheRestoreAndTheLaptopsSideDoesNot() async throws {
+            let folder = FileManager.default.temporaryDirectory.appendingPathComponent("remote-mac-\(UUID().uuidString)")
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let suite = "remote-mac-controller-\(UUID().uuidString)"
+            let defaults = try #require(UserDefaults(suiteName: suite))
+            defer { defaults.removePersistentDomain(forName: suite) }
+            RemoteMacPreferences(defaults: defaults).allowsConnections = true
+            let file = folder.appendingPathComponent("pairings.json")
+            let studio = PairedHost(
+                id: MobileHostAuthorizationTests.newMacID(), profile: RemoteMacTestHost.profile,
+                address: RemoteMacAddress(host: "studio.local", port: 5000), pairedAt: Date()
+            )
+            try await PairedMacStore(fileURL: file).add(studio)
+            // The last step before the host listens. It fails, so this test opens no port on the network.
+            let keychain = RemoteMacTestKeychain(key: nil)
+            keychain.fail(with: .unavailable(errSecInteractionNotAllowed))
+            let controller = RemoteMacController(
+                defaults: defaults, pairingsFile: file, keychain: keychain,
+                rules: RemoteMacAddressRules(allowsLoopback: false), clock: ContinuousClock(),
+                registry: MobileHostConnectionRegistry(), catalog: SurfaceCatalog(),
+                notificationCenter: NotificationCenter(), notices: RemoteMacNotices(alerts: RemoteMacTestAlerts()),
+                isBanned: { false }, allowsConnecting: { true }, profile: { RemoteMacTestHost.profile },
+                whenWindowsAreRestored: {}, handleLayout: { _ in nil }
+            )
+            let gate = StartupRestoreGate()
+            let (asked, ask) = AsyncStream<Void>.makeStream()
+            let starting = Task {
+                await controller.start(whenHostIsReady: {
+                    ask.yield()
+                    await gate.wait()
+                })
+            }
+            for await _ in asked { break }
+            #expect(controller.hosts.entries.map(\.id) == [studio.id])
+            // Not even when the user turns the setting on now.
+            await controller.host.setAllowsConnections(true)
+            #expect(keychain.reads == 0)
+            #expect(controller.host.keyError == nil)
+
+            gate.open()
+            await starting.value
+            #expect(keychain.reads == 1)
+            #expect(controller.host.keyError == .unavailable(errSecInteractionNotAllowed))
+            await controller.stop()
+        }
+
+        /// Before the app exits, it ends agents, and their workspaces close.
+        @Test func nothingThatClosesWhileTheAppQuitsReachesALaptop() async throws {
+            // Events go to the connections in the shared registry.
+            let test = RemoteMacTestHost(registry: .shared)
+            await test.listen()
+            let laptop = try await test.pairedLaptop()
+            let client = try await test.connect(laptop)
+            #expect(try await client.subscribe(to: "workspace.updated").errorCode == nil)
+            MobileHostService.emitEvent(topic: "workspace.updated", payload: ["mark": "open"])
+            try await client.waitForEvent(marked: "open")
+
+            test.host.setQuitting(true)
+            MobileHostService.emitEvent(topic: "workspace.updated", payload: ["mark": "quitting"])
+            #expect(await client.messagesUntilEnd() != nil)
+            #expect(!client.hasEvent(marked: "quitting"))
+            await test.wait { test.host.state == .stopped }
+            await #expect(throws: RemoteMacConnectionError.unreachable) { try await test.connect(laptop) }
+
+            // The user or another app can stop the quit.
+            test.host.setQuitting(false)
+            await test.wait { test.host.state == .listening(port: test.preferences.port) }
+            #expect(try await test.connect(laptop).isAnswered())
+            await test.tearDown()
+        }
+
+        @Test func aStoppedQuitDoesNotStartAHostThatIsNotReady() async {
+            let test = RemoteMacTestHost()
+            test.preferences.allowsConnections = true
+            test.host.setQuitting(true)
+            test.host.setQuitting(false)
+            #expect(test.keychain.reads == 0)
+            // A quit that was stopped before the start doesn't keep the host from listening.
+            await test.listen()
+            await test.tearDown()
         }
 
         @Test func pairingsFileIsPerAppAndNeverTheUsersInTests() {

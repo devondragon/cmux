@@ -44,6 +44,8 @@ public struct WorkspaceGroup: Identifiable, Equatable, Sendable {
     /// Fork: whether this open group is not saved, although a saved copy with
     /// its id exists. The group then neither updates the copy nor reads it.
     public var ignoresSavedCopy: Bool
+    /// Fork: the group on another Mac that this group follows, or `nil` for an ordinary group.
+    public var follows: FollowedGroup?
     /// Whether the current anchor is still the cmux-created anchor.
     public var isGeneratedAnchor: Bool {
         anchorWorkspaceProvenance == .generated && liveAnchorWorkspaceId != nil
@@ -77,7 +79,8 @@ public struct WorkspaceGroup: Identifiable, Equatable, Sendable {
         externalID: String? = nil,
         anchorWorkspaceProvenance: WorkspaceGroupAnchorProvenance = .unknown,
         keepsSortedByName: Bool = false,
-        ignoresSavedCopy: Bool = false
+        ignoresSavedCopy: Bool = false,
+        follows: FollowedGroup? = nil
     ) {
         self.id = id
         self.name = name
@@ -90,6 +93,7 @@ public struct WorkspaceGroup: Identifiable, Equatable, Sendable {
         self.anchorWorkspaceProvenance = anchorWorkspaceProvenance
         self.keepsSortedByName = keepsSortedByName
         self.ignoresSavedCopy = ignoresSavedCopy
+        self.follows = follows
     }
 
     /// Creates a group with an explicit live or empty anchor state.
@@ -104,7 +108,8 @@ public struct WorkspaceGroup: Identifiable, Equatable, Sendable {
         externalID: String? = nil,
         anchorWorkspaceProvenance: WorkspaceGroupAnchorProvenance = .unknown,
         keepsSortedByName: Bool = false,
-        ignoresSavedCopy: Bool = false
+        ignoresSavedCopy: Bool = false,
+        follows: FollowedGroup? = nil
     ) {
         self.id = id
         self.name = name
@@ -117,5 +122,6 @@ public struct WorkspaceGroup: Identifiable, Equatable, Sendable {
         self.anchorWorkspaceProvenance = anchorWorkspaceProvenance
         self.keepsSortedByName = keepsSortedByName
         self.ignoresSavedCopy = ignoresSavedCopy
+        self.follows = follows
     }
 }

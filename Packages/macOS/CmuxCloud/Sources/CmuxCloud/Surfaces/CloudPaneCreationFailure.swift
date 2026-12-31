@@ -12,10 +12,16 @@ public struct CloudPaneCreationFailure: Identifiable, Equatable {
     public let errorText: String
     public let recoveryText: String
     public let diagnosticReference: String?
+    /// Fork: whether the card belongs to the whole workspace. It then shows there also when its tab has no
+    /// terminal or browser, is hidden, or is gone.
+    public let isAboutWorkspace: Bool
 
     /// Builds a privacy-safe, localized snapshot from a provider error.
-    public init(machine: SurfaceMachineID, error: Error, title: String? = nil, recoveryText: String? = nil, context: CloudOperationContext? = nil, sourcePanelID: UUID? = nil) {
+    ///
+    /// Fork: `detail` is the app's own localized text, shown in place of the general one for the error.
+    public init(machine: SurfaceMachineID, error: Error, title: String? = nil, recoveryText: String? = nil, detail: String? = nil, context: CloudOperationContext? = nil, sourcePanelID: UUID? = nil, isAboutWorkspace: Bool = false) {
         id = UUID()
+        self.isAboutWorkspace = isAboutWorkspace
         self.machine = machine
         self.sourcePanelID = sourcePanelID
         let isSSH = machine.isSSH
@@ -24,7 +30,7 @@ public struct CloudPaneCreationFailure: Identifiable, Equatable {
             defaultValue: isSSH ? "Couldn’t open SSH terminal" : "Couldn’t open terminal"
         )
         self.title = title ?? displayTitle
-        errorText = Self.errorMessage(error, isSSH: isSSH)
+        errorText = detail ?? Self.errorMessage(error, isSSH: isSSH) // Fork: `detail`
         diagnosticReference = context.map {
             "operation=\($0.operationID.uuidString.lowercased()) trace=\($0.traceID)"
         }
@@ -36,7 +42,7 @@ public struct CloudPaneCreationFailure: Identifiable, Equatable {
 
     /// The localized text copied from the card's context menu for troubleshooting.
     public var copyableText: String {
-        [displayTitle, errorText, recoveryText, diagnosticReference].compactMap { $0 }.joined(separator: "\n")
+        [displayTitle, errorText, recoveryText, diagnosticReference].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "\n") // Fork: without empty ones
     }
 
     /// Only known, structured errors may supply detail. A process response can

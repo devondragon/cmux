@@ -8,6 +8,7 @@ private struct StubSnapshot: SavedWorkspaceGroupContents, Equatable {
     var otherGroupID: UUID?
     /// One workspace for each name, with one tab in the first, two in the second and so on.
     var workspaceNames: [String?] = []
+    var followedGroup: FollowedGroup?
 
     func describesGroup(_ id: UUID) -> Bool { otherGroupID == nil || otherGroupID == id }
 
@@ -177,6 +178,29 @@ struct SavedWorkspaceGroupStoreTests {
             SavedWorkspaceSummary(name: "Docs", tabCount: 1),
         ])
         #expect(listings.first { $0.id == damagedID }?.workspaces == [])
+    }
+
+    @Test func listingSaysWhatACopyFollows() async throws {
+        let record = FollowedGroup(hostID: "ab", groupID: "g1", name: "Website", opened: ["w1"], dismissed: ["w2"])
+        var following = group(name: "Following")
+        following.snapshot.followedGroup = record
+        try await store.save(following)
+        let ordinary = group(name: "Ordinary")
+        try await store.save(ordinary)
+        let damaged = UUID()
+        _ = try writeRaw("{", id: damaged)
+
+        let rows = try await store.list()
+
+        #expect(rows.first { $0.id == following.id }?.followedGroup == record)
+        for id in [ordinary.id, damaged] {
+            let row = try #require(rows.first { $0.id == id })
+            #expect(row.followedGroup == nil)
+        }
+    }
+
+    @Test func contentsFollowNothingByDefault() {
+        #expect(NestedSnapshot.pane("a").followedGroup == nil)
     }
 
     @Test func missingFolderListsNothing() async throws {

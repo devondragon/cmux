@@ -33,6 +33,11 @@ struct RemoteMacConnectRow: Identifiable, Equatable {
         /// The group whose name is above them, or nil for workspaces without a heading.
         let group: RemoteMacWorkspaceGroup?
         var workspaces: [WorkspaceLine]
+
+        /// For example "3 workspaces".
+        var workspaceCount: String {
+            String(localized: "savedWorkspaceGroups.picker.workspaceCount", defaultValue: "\(workspaces.count) workspaces")
+        }
     }
 
     let id: RemoteMacID

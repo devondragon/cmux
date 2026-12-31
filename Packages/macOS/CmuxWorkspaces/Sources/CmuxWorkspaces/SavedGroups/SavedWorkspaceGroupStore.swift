@@ -309,7 +309,8 @@ public actor SavedWorkspaceGroupStore<Snapshot: SavedWorkspaceGroupContents> {
                 workspaces: group.snapshot.workspaceSummaries,
                 savedAt: group.savedAt,
                 isReadable: true,
-                revision: revision
+                revision: revision,
+                followedGroup: group.snapshot.followedGroup
             )
         }
         return SavedWorkspaceGroupListing(
@@ -319,7 +320,8 @@ public actor SavedWorkspaceGroupStore<Snapshot: SavedWorkspaceGroupContents> {
             workspaces: [],
             savedAt: attributes?[.modificationDate] as? Date ?? .distantPast,
             isReadable: false,
-            revision: revision
+            revision: revision,
+            followedGroup: nil
         )
     }
 

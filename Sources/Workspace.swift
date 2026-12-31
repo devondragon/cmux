@@ -216,6 +216,7 @@ extension Workspace {
         )
         snapshot.captureTodoState(from: self)
         snapshot.holdsAgentsAsleepUntilShown = holdsAgentsAsleep ? true : nil // Fork: keep the hold through a relaunch.
+        snapshot.viewedHostWorkspace = cloudBindingState.viewedHostWorkspace // Fork
         snapshot.dock = _dockSplit?.sessionSnapshot(
             includeScrollback: includeScrollback,
             restorableAgentIndex: restorableAgentIndex,
@@ -308,6 +309,7 @@ extension Workspace {
         // A legacy binding without a team adopts the selected team and is
         // persisted with it from then on.
         cloudVMBinding = Self.restoredCloudVMBinding(from: snapshot.cloudVM)?.adoptingOwningTeam()
+        cloudBindingState.viewedHostWorkspace = snapshot.viewedHostWorkspace // Fork
 
         let normalizedCurrentDirectory = snapshot.currentDirectory.trimmingCharacters(in: .whitespacesAndNewlines)
         if !normalizedCurrentDirectory.isEmpty {

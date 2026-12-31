@@ -320,6 +320,9 @@ public final class TerminalSurface: Identifiable, ObservableObject {
     /// A shared-sizing host uses it to re-report the Mac pane's grid as a
     /// participant viewport.
     @MainActor public var onNaturalGridInputsChanged: (@MainActor () -> Void)?
+    /// Fork: called when the pane gets a committed size after it had none, also when that is the
+    /// size the surface has already. ``naturalGridSize()`` is the pane's own from then on.
+    @MainActor public var onPaneGeometryEstablished: (@MainActor () -> Void)?
 
     /// Reports a cell-size change (the font size changed), which changes the
     /// natural grid without changing the pane's pixel size.

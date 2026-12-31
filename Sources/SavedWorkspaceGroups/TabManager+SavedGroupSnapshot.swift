@@ -60,7 +60,8 @@ extension TabManager {
             anchorWorkspaceProvenance: losesAnchor
                 ? WorkspaceGroupAnchorProvenance.user.rawValue
                 : group.anchorWorkspaceProvenance.rawValue,
-            keepsSortedByName: group.keepsSortedByName ? true : nil
+            keepsSortedByName: group.keepsSortedByName ? true : nil,
+            follows: group.follows
         )
     }
 }

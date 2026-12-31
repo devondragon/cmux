@@ -218,6 +218,236 @@ extension MobileHostAuthorizationTests {
             await tearDown()
         }
 
+        // MARK: Opening a group
+
+        /// A connected host with "api server", and the group "Website" with "docs" and "blog".
+        private func entryWithAGroup(_ name: String) -> RemoteMacHosts.Entry {
+            let website = RemoteMacWorkspaceGroup(id: "group", name: "Website")
+            return entry(
+                name, .connected, workspaces: ["api server", "docs", "blog"], groups: ["docs": website, "blog": website]
+            )
+        }
+
+        @Test func aHeadingCountsItsWorkspaces() async {
+            let website = RemoteMacWorkspaceGroup(id: "a", name: "Website"), shop = RemoteMacWorkspaceGroup(id: "b", name: "Shop")
+            let model = RemoteMacConnectModel(hosts: RemoteMacTestHostList([entry(
+                "Studio", .connected, workspaces: ["one", "two", "three", "four"],
+                groups: ["one": website, "two": shop, "three": website, "four": website]
+            )]))
+            #expect(model.rows.first?.sections.map(\.workspaceCount) == ["3 workspaces", "1 workspace"])
+            await tearDown()
+        }
+
+        @Test func aGroupOpensWithProgress() async {
+            let studio = entryWithAGroup("Studio"), mini = entryWithAGroup("Mini")
+            let list = RemoteMacTestHostList([studio, mini])
+            let model = RemoteMacConnectModel(hosts: list)
+            var opened = 0
+            model.onOpened = {
+                // The window closes here, and must not count as one that is still busy.
+                #expect(!model.isOpening)
+                opened += 1
+            }
+            var seen: [RemoteMacGroupProgress?] = []
+            list.openGroup = { progress in
+                seen.append(model.openingGroup)
+                for done in 0...2 {
+                    progress(done, 2)
+                    seen.append(model.openingGroup)
+                }
+                #expect(opened == 0)
+                return RemoteMacGroupOpening(groupID: UUID(), failed: [])
+            }
+            await model.openGroup("group", on: mini.id)
+            #expect(list.calls == [.openGroup("group", mini.id)])
+            #expect(seen == [(0, 0), (0, 2), (1, 2), (2, 2)].map {
+                RemoteMacGroupProgress(id: "group", host: mini.id, done: $0, total: $1)
+            })
+            #expect(seen.map { $0?.text } == [nil, "0 of 2", "1 of 2", "2 of 2"])
+            #expect(opened == 1)
+            #expect(model.openingGroup == nil)
+            #expect(model.notices.isEmpty)
+            await tearDown()
+        }
+
+        @Test(arguments: [
+            (["docs", "blog"], "2 workspaces of Website couldn't be opened: docs, blog."),
+            (["docs"], "docs of Website couldn't be opened."),
+            (["a", "b", "c", "d", "e"], "5 workspaces of Website couldn't be opened: a, b, c, d, e."),
+            (["a", "b", "c", "d", "e", "f"], "6 workspaces of Website couldn't be opened: a, b, c, d, e, 1 more."),
+            ((1...20).map(String.init), "20 workspaces of Website couldn't be opened: 1, 2, 3, 4, 5, 15 more."),
+            (["100% %@ %lld"], "100% %@ %lld of Website couldn't be opened."),
+            (
+                [String(repeating: "x", count: 256), String(repeating: "y", count: 40)],
+                "2 workspaces of Website couldn't be opened: \(String(repeating: "x", count: 39))…, \(String(repeating: "y", count: 40))."
+            ),
+        ])
+        func whatFailedIsNamedAndTheWindowStays(_ failed: [String], _ text: String) async throws {
+            let host = entryWithAGroup("Studio")
+            let list = RemoteMacTestHostList([host])
+            let model = RemoteMacConnectModel(hosts: list)
+            var opened = 0
+            model.onOpened = { opened += 1 }
+            list.openGroup = { _ in RemoteMacGroupOpening(groupID: UUID(), failed: failed) }
+            await model.openGroup("group", on: host.id)
+            #expect(model.notices.map(\.text) == [text])
+            #expect(model.notices.first?.subject == .host(host.id))
+            #expect(opened == 0)
+            #expect(!model.isOpening)
+
+            // The next attempt starts without it.
+            list.openGroup = { _ in
+                #expect(model.notices.isEmpty)
+                return RemoteMacGroupOpening(groupID: UUID(), failed: failed)
+            }
+            await model.openGroup("group", on: host.id)
+            model.dismissNotice(try #require(model.notices.first).id)
+            #expect(model.notices.isEmpty)
+            await tearDown()
+        }
+
+        @Test func onlyOneThingOpensAtATime() async {
+            let studio = entryWithAGroup("Studio"), mini = entryWithAGroup("Mini")
+            let list = RemoteMacTestHostList([studio, mini])
+            let model = RemoteMacConnectModel(hosts: list)
+            let openMore = {
+                #expect(model.isOpening)
+                for host in [studio.id, mini.id] {
+                    await model.open(workspaceID: "api server", on: host)
+                    await model.openGroup("group", on: host)
+                }
+            }
+            list.openGroup = { _ in
+                await openMore()
+                return RemoteMacGroupOpening(groupID: UUID(), failed: [])
+            }
+            list.openWorkspace = openMore
+            await model.openGroup("group", on: studio.id)
+            #expect(list.calls == [.openGroup("group", studio.id)])
+            #expect(!model.isOpening)
+            await model.open(workspaceID: "docs", on: studio.id)
+            #expect(list.calls == [.openGroup("group", studio.id), .open("docs", studio.id)])
+            #expect(!model.isOpening)
+            await tearDown()
+        }
+
+        @Test(arguments: [
+            (SurfaceCatalogError.nothingToOpen("Website"), "No workspace of Website has a terminal, so there is nothing to open."),
+            (
+                SavedWorkspaceGroupError.tooManyWorkspaces(limit: 128),
+                "The window can't hold any more workspaces. The limit is 128. Close some of them, then open Website again."
+            ),
+            (RemoteMacHosts.Failure.groupNotFound, "This group is no longer open on the other Mac."),
+        ] as [(any Error, String)])
+        func aGroupThatDoesNotOpenSaysWhy(_ error: any Error, _ text: String) async {
+            let host = entryWithAGroup("Studio")
+            let list = RemoteMacTestHostList([host])
+            let model = RemoteMacConnectModel(hosts: list)
+            var opened = 0
+            model.onOpened = { opened += 1 }
+            list.openGroup = { _ in throw error }
+            await model.openGroup("group", on: host.id)
+            #expect(model.notices.map(\.text) == [text])
+            #expect(opened == 0)
+            #expect(!model.isOpening)
+            await tearDown()
+        }
+
+        @Test func otherErrorsReadAsForASingleWorkspace() async throws {
+            let host = entryWithAGroup("Studio")
+            let list = RemoteMacTestHostList([host])
+            let model = RemoteMacConnectModel(hosts: list)
+            for error in [DeviceLinkError.notConnected, RemoteMacConnectionError.unreachable] as [any Error] {
+                list.openWorkspace = { throw error }
+                list.openGroup = { _ in throw error }
+                await model.open(workspaceID: "docs", on: host.id)
+                let text = try #require(model.notices.first?.text)
+                model.dismissNotice(try #require(model.notices.first).id)
+                await model.openGroup("group", on: host.id)
+                #expect(model.notices.map(\.text) == [text])
+            }
+            await tearDown()
+        }
+
+        @Test func aFullWindowIsNamedAsTheReason() async {
+            let host = entryWithAGroup("Studio")
+            let list = RemoteMacTestHostList([host])
+            let model = RemoteMacConnectModel(hosts: list)
+            list.openGroup = { _ in RemoteMacGroupOpening(groupID: UUID(), failed: ["docs", "blog"], windowLimit: 128) }
+            await model.openGroup("group", on: host.id)
+            #expect(model.notices.map(\.text) == [
+                "2 workspaces of Website couldn't be opened: docs, blog.\nThe window can't hold any more workspaces. The limit is 128.",
+            ])
+            await tearDown()
+        }
+
+        /// Only the user's own closing needs no words. A canceled request means that the connection ended.
+        @Test func onlyWhatTheUserClosedNeedsNoMessage() async {
+            let host = entryWithAGroup("Studio")
+            let list = RemoteMacTestHostList([host])
+            let model = RemoteMacConnectModel(hosts: list)
+            await model.reload()
+            var opened = 0
+            model.onOpened = { opened += 1 }
+            list.openWorkspace = { throw CancellationError() }
+            await model.open(workspaceID: "docs", on: host.id)
+            #expect(model.notices.count == 1)
+            #expect(opened == 0)
+
+            list.openWorkspace = { throw RemoteMacGroupError.closedHere }
+            await model.open(workspaceID: "docs", on: host.id)
+            #expect(model.notices.isEmpty)
+            #expect(opened == 1)
+            await tearDown()
+        }
+
+        enum Form: CaseIterable, Sendable { case pairing, address, removal }
+        enum Way: CaseIterable, Sendable { case open, openGroup }
+
+        /// What the user has typed must not go away with the window.
+        @Test(arguments: Form.allCases, Way.allCases)
+        func theWindowStaysWhileAFormIsOpen(_ form: Form, _ way: Way) async {
+            let host = entryWithAGroup("Studio")
+            let list = RemoteMacTestHostList([host])
+            let model = RemoteMacConnectModel(hosts: list)
+            await model.reload()
+            var opened = 0
+            model.onOpened = { opened += 1 }
+            var opensForm = true
+            func work() {
+                guard opensForm else { return }
+                switch form {
+                case .pairing: model.startPairing()
+                case .address: model.startEditingAddress()
+                case .removal: model.askToRemoveSelection()
+                }
+            }
+            func open() async {
+                switch way {
+                case .open: await model.open(workspaceID: "docs", on: host.id)
+                case .openGroup: await model.openGroup("group", on: host.id)
+                }
+            }
+            list.openWorkspace = { work() }
+            list.openGroup = { _ in
+                work()
+                return RemoteMacGroupOpening(groupID: UUID(), failed: [])
+            }
+            await open()
+            #expect(opened == 0)
+            #expect(!model.isOpening)
+            #expect(model.notices.isEmpty)
+            #expect(model.pairing != nil || model.addressEdit != nil || model.removalCandidate != nil)
+
+            model.pairing = nil
+            model.addressEdit = nil
+            model.removalCandidate = nil
+            opensForm = false
+            await open()
+            #expect(opened == 1)
+            await tearDown()
+        }
+
         // MARK: Pairing
 
         @Test func badAddressAndBadCodeAreCaughtBeforeDialing() async throws {
@@ -553,6 +783,150 @@ extension MobileHostAuthorizationTests {
             await tearDown()
         }
 
+        /// Two hosts have a group with the same ID, so a wrong one could open.
+        @Test func theButtonOfAHeadingOpensThatGroup() async throws {
+            let hosts = ["Studio", "Mini"].map(entryWithAGroup)
+            let list = RemoteMacTestHostList(hosts)
+            let model = RemoteMacConnectModel(hosts: list)
+            await model.reload()
+            let (window, content) = showKeyWindow(model)
+            // Each host, its three workspaces and the heading.
+            #expect(await eventually { table(in: content)?.numberOfRows == 10 })
+            let table = try #require(table(in: content))
+            try clickButton(ofRow: 7, of: table)
+            #expect(await eventually { list.calls == [.openGroup("group", hosts[1].id)] })
+            #expect(await eventually { !model.isOpening })
+            // The button of a workspace still opens only that.
+            try clickButton(ofRow: 3, of: table)
+            #expect(await eventually { list.calls.last == .open("docs", hosts[0].id) })
+            #expect(list.calls.count == 2)
+            window.close()
+            await tearDown()
+        }
+
+        /// The next window shows how far it is, and later what failed.
+        @Test func anOpeningOutlivesTheWindow() async throws {
+            let host = entryWithAGroup("Studio")
+            let list = RemoteMacTestHostList([host])
+            let controller = RemoteMacConnectWindowController(hosts: list)
+            await controller.show().value
+            list.openGroup = { progress in
+                progress(1, 2)
+                controller.window?.close()
+                #expect(controller.model == nil)
+                await controller.show().value
+                #expect(controller.model?.openingGroup?.done == 1)
+                await controller.model?.open(workspaceID: "api server", on: host.id)
+                progress(2, 2)
+                #expect(controller.model?.openingGroup?.done == 2)
+                controller.window?.close()
+                return RemoteMacGroupOpening(groupID: UUID(), failed: ["docs"])
+            }
+            await controller.model?.openGroup("group", on: host.id)
+            #expect(list.calls == [.openGroup("group", host.id)])
+
+            await controller.show().value
+            let window = try #require(controller.window)
+            #expect(controller.model?.notices.map(\.text) == ["docs of Website couldn't be opened."])
+            #expect(controller.model?.isOpening == false)
+            // As in any new window, the list gets the focus.
+            #expect(await eventually { window.firstResponder is NSTableView })
+            window.close()
+            await controller.show().value
+            #expect(controller.model?.notices.isEmpty == true)
+            controller.window?.close()
+            await tearDown()
+        }
+
+        /// The user opened it again to look at something. It closes only for what is opened in it.
+        @Test func aWindowThatWasOpenedAgainStays() async throws {
+            let host = entryWithAGroup("Studio")
+            let list = RemoteMacTestHostList([host])
+            let controller = RemoteMacConnectWindowController(hosts: list)
+            await controller.show().value
+            list.openGroup = { _ in
+                controller.window?.close()
+                await controller.show().value
+                return RemoteMacGroupOpening(groupID: UUID(), failed: [])
+            }
+            await controller.model?.openGroup("group", on: host.id)
+            #expect(controller.window?.isVisible == true)
+            #expect(controller.model?.isOpening == false)
+
+            list.openGroup = { _ in RemoteMacGroupOpening(groupID: UUID(), failed: []) }
+            await controller.model?.openGroup("group", on: host.id)
+            #expect(controller.window == nil)
+            await tearDown()
+        }
+
+        @Test func theNextWindowStartsWithoutForms() async throws {
+            let host = entryWithAGroup("Studio")
+            let list = RemoteMacTestHostList([host])
+            let controller = RemoteMacConnectWindowController(hosts: list)
+            await controller.show().value
+            list.openGroup = { _ in
+                controller.model?.startPairing()
+                controller.model?.startEditingAddress()
+                controller.model?.askToRemoveSelection()
+                #expect(controller.model?.removalCandidate != nil)
+                controller.window?.close()
+                await controller.show().value
+                #expect(controller.model?.isOpening == true)
+                #expect(controller.model?.pairing == nil)
+                #expect(controller.model?.addressEdit == nil)
+                #expect(controller.model?.removalCandidate == nil)
+                return RemoteMacGroupOpening(groupID: UUID(), failed: [])
+            }
+            await controller.model?.openGroup("group", on: host.id)
+            controller.window?.close()
+            await tearDown()
+        }
+
+        /// Without a window, only something to say is a reason to keep it.
+        @Test(arguments: [[], ["docs"]])
+        func aModelWithNothingToSayGoes(failed: [String]) async throws {
+            let host = entryWithAGroup("Studio")
+            let list = RemoteMacTestHostList([host])
+            let controller = RemoteMacConnectWindowController(hosts: list)
+            await controller.show().value
+            let isGone = { [weak model = controller.model] in model == nil }
+            list.openGroup = { _ in
+                controller.window?.close()
+                return RemoteMacGroupOpening(groupID: UUID(), failed: failed)
+            }
+            await Task { await controller.model?.openGroup("group", on: host.id) }.value
+            #expect(await eventually { isGone() == failed.isEmpty })
+            await controller.show().value
+            #expect(controller.model?.notices.count == failed.count)
+            controller.window?.close()
+            #expect(await eventually(isGone))
+            await tearDown()
+        }
+
+        /// VoiceOver finds the button, or in its place how far it is.
+        @Test func aHeadingIsReadAloud() async {
+            // SwiftUI makes no elements before an assistive client asks for them, and there is none in a test.
+            // The methods for it are deprecated and have no replacement, so they are called by name.
+            let client = "AXEnhancedUserInterface"
+            let set = NSSelectorFromString("accessibilitySetValue:forAttribute:")
+            let hadClient = NSApp.perform(NSSelectorFromString("accessibilityAttributeValue:"), with: client)?
+                .takeUnretainedValue() as? NSNumber
+            NSApp.perform(set, with: NSNumber(true), with: client)
+            defer { NSApp.perform(set, with: hadClient ?? NSNumber(false), with: client) }
+            func texts(progress: String?) async -> [String] {
+                let content = NSHostingView(rootView: RemoteMacConnectGroupView(
+                    name: "Website", workspaceCount: "3 workspaces", canOpen: progress == nil, progress: progress, onOpen: {}
+                ))
+                window.contentView = content
+                content.layoutSubtreeIfNeeded()
+                _ = await eventually { accessibleTexts(in: content).count == 3 }
+                return accessibleTexts(in: content)
+            }
+            #expect(await texts(progress: nil) == ["Website", "3 workspaces", "Open the group Website"])
+            #expect(await texts(progress: "2 of 5") == ["Website", "3 workspaces", "Opening the group Website: 2 of 5"])
+            await tearDown()
+        }
+
         @Test func openingTheWindowConnectsToNothing() async throws {
             let list = RemoteMacTestHostList([entry("Studio"), entry("Mini")])
             let controller = RemoteMacConnectWindowController(hosts: list)
@@ -613,6 +987,18 @@ extension MobileHostAuthorizationTests {
             return nil
         }
 
+        /// The label and the value of each element that isn't only a container.
+        private func accessibleTexts(in element: NSObject) -> [String] {
+            func read(_ attribute: NSAccessibility.Attribute, _ getter: String) -> Any? {
+                CloudTreeHeaderActionsTests.accessibilityAttribute(attribute, getter: getter, of: element)
+            }
+            let children = NSAccessibility.unignoredChildren(from: read(.children, "accessibilityChildren") as? [Any] ?? [])
+                .compactMap { $0 as? NSObject }
+            guard children.isEmpty else { return children.flatMap(accessibleTexts) }
+            let texts = [read(.description, "accessibilityLabel"), read(.value, "accessibilityValue")]
+            return [texts.compactMap { $0 as? String }.filter { !$0.isEmpty }.joined(separator: ": ")]
+        }
+
         private func table(in view: NSView) -> NSTableView? {
             view as? NSTableView ?? view.subviews.lazy.compactMap { self.table(in: $0) }.first
         }
@@ -632,6 +1018,24 @@ extension MobileHostAuthorizationTests {
                 }
                 NSApp.postEvent(try event(.leftMouseUp), atStart: false)
                 table.mouseDown(with: try event(.leftMouseDown))
+            }
+        }
+
+        /// Clicks at the start of the last column. The click goes through the window, as from a mouse.
+        private func clickButton(ofRow row: Int, of table: NSTableView) throws {
+            let window = try #require(table.window)
+            let rect = table.rect(ofRow: row)
+            let point = table.convert(
+                NSPoint(x: rect.maxX - RemoteMacConnectRowView.stateWidth, y: rect.midY), to: nil
+            )
+            for type in [NSEvent.EventType.leftMouseUp, .leftMouseDown] {
+                let event = try #require(NSEvent.mouseEvent(
+                    with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                    windowNumber: window.windowNumber, context: nil, eventNumber: 1, clickCount: 1,
+                    pressure: type == .leftMouseDown ? 1 : 0
+                ))
+                // The button may wait for the release, so that is in the queue first.
+                if type == .leftMouseUp { NSApp.postEvent(event, atStart: false) } else { window.sendEvent(event) }
             }
         }
 

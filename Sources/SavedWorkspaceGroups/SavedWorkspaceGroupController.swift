@@ -78,6 +78,10 @@ final class SavedWorkspaceGroupController {
     /// Workspaces of an earlier copy stay in it, unless they were open in the
     /// group and left it, or the group ignores that copy.
     ///
+    /// If the group follows one of another Mac, this waits for what is being
+    /// opened from that Mac. In the middle of it, a workspace could be left
+    /// beside the closed group, or be taken for one that the user closed.
+    ///
     /// - Parameters:
     ///   - approval: What the caller accepted. Pass `.none` first: if closing would
     ///     stop or lose something, the error has the review to show.
@@ -90,6 +94,19 @@ final class SavedWorkspaceGroupController {
         in manager: TabManager,
         approval: SavedWorkspaceGroupCloseApproval,
         callerPanelId: UUID? = nil
+    ) async throws -> SavedWorkspaceGroupCloseResult {
+        guard let hostID = manager.workspaceGroups.first(where: { $0.id == groupId })?.follows?.hostID else {
+            return try await closeNow(
+                groupId: groupId, in: manager, approval: approval, callerPanelId: callerPanelId
+            )
+        }
+        return try await host.inTurn(ofHosts: [hostID]) { [self] in
+            try await closeNow(groupId: groupId, in: manager, approval: approval, callerPanelId: callerPanelId)
+        }
+    }
+
+    private func closeNow(
+        groupId: UUID, in manager: TabManager, approval: SavedWorkspaceGroupCloseApproval, callerPanelId: UUID?
     ) async throws -> SavedWorkspaceGroupCloseResult {
         // Closing suspends, so a second request can arrive meanwhile.
         try begin([groupId])
@@ -125,15 +142,20 @@ final class SavedWorkspaceGroupController {
     /// If the group was ungrouped and all of its workspaces are still open, one
     /// of them is selected.
     ///
+    /// Only one open group follows a group of another Mac. A copy that opens
+    /// beside it is an ordinary group.
+    ///
     /// - Parameters:
     ///   - destination: Where groups that are not open yet go.
     ///   - activate: Whether to select what opened and bring its window forward.
     ///     When `false`, the selection in existing windows does not change.
+    ///   - hostInTurn: The paired Mac whose turn the caller already has, if any.
     /// - Throws: ``SavedWorkspaceGroupError``. Nothing has opened then.
     func open(
         ids: [UUID],
         destination: SavedWorkspaceGroupDestination,
-        activate: Bool
+        activate: Bool,
+        hostInTurn: String? = nil
     ) async throws -> SavedWorkspaceGroupOpenResult {
         var seen: Set<UUID> = []
         let groupIds = ids.filter { seen.insert($0).inserted }
@@ -156,6 +178,7 @@ final class SavedWorkspaceGroupController {
             store: store,
             saver: saver,
             host: host,
+            hostInTurn: hostInTurn,
             waitForEarlierWork: { [self] in
                 // The copy must have what is still being written.
                 await saver.queue.wait(for: Set(groupIds))

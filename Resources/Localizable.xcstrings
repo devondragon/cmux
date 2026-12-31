@@ -131536,19 +131536,19 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "1 borne"
+            "value": "1 terminal"
           }
         },
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "1 محطة"
+            "value": "1 طرفية"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "1個航廈"
+            "value": "1 個終端機"
           }
         },
         "zh-Hans": {
@@ -660204,6 +660204,124 @@
         }
       }
     },
+    "dialog.deleteGroup.message.remoteWork": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The remote workspaces keep running on %@."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Remote-Arbeitsbereiche laufen auf %@ weiter."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les espaces de travail distants continuent de fonctionner sur %@."
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تستمر مساحات العمل البعيدة في العمل على %@."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los espacios de trabajo remotos siguen funcionando en %@."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "遠端工作區會在 %@ 上繼續執行。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "远程工作区会在 %@ 上继续运行。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "원격 작업 공간은 %@에서 계속 실행됩니다."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "リモートのワークスペースは %@ で引き続き動作します。"
+          }
+        }
+      }
+    },
+    "dialog.deleteGroup.message.remoteWork.unnamed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The remote workspaces keep running where they are."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Remote-Arbeitsbereiche laufen dort weiter, wo sie sind."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les espaces de travail distants continuent de fonctionner là où ils se trouvent."
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تستمر مساحات العمل البعيدة في العمل في مكانها."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los espacios de trabajo remotos siguen funcionando donde están."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "遠端工作區會在原來的 Mac 上繼續執行。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "远程工作区会在原来的 Mac 上继续运行。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "원격 작업 공간은 원래 Mac에서 계속 실행됩니다."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "リモートのワークスペースは、元の Mac で引き続き動作します。"
+          }
+        }
+      }
+    },
     "dialog.deleteGroup.message.savedCopy": {
       "extractionState": "manual",
       "localizations": {
@@ -663628,6 +663746,65 @@
         }
       }
     },
+    "remoteMac.error.groupNotFound": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This group is no longer open on the other Mac."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Gruppe ist auf dem anderen Mac nicht mehr geöffnet."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ce groupe n’est plus ouvert sur l’autre Mac."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este grupo ya no está abierto en el otro Mac."
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لم تعد هذه المجموعة مفتوحة على جهاز Mac الآخر."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このグループは、もう一方の Mac で開かれていません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 그룹은 다른 Mac에서 더 이상 열려 있지 않습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此分组在另一台 Mac 上已不再打开。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此群組在另一部 Mac 上已不再開啟。"
+          }
+        }
+      }
+    },
     "remoteMac.pairing.code": {
       "extractionState": "manual",
       "localizations": {
@@ -664395,6 +664572,895 @@
         }
       }
     },
+    "remoteMac.connect.openGroup": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Group"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gruppe öffnen"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ouvrir le groupe"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abrir grupo"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "فتح المجموعة"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "グループを開く"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "그룹 열기"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开分组"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "開啟群組"
+          }
+        }
+      }
+    },
+    "remoteMac.connect.openGroup.named": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open the group %@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gruppe %@ öffnen"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ouvrir le groupe %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abrir el grupo %@"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "فتح المجموعة %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "グループ %@ を開く"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "그룹 %@ 열기"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开分组 %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "開啟群組 %@"
+          }
+        }
+      }
+    },
+    "remoteMac.connect.openGroup.progress": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld of %2$lld"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld von %2$lld"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld sur %2$lld"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld de %2$lld"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld من %2$lld"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%2$lld 個中 %1$lld 個"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%2$lld개 중 %1$lld개"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld / %2$lld"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld / %2$lld"
+          }
+        }
+      }
+    },
+    "remoteMac.connect.openGroup.progress.named": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opening the group %@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gruppe %@ wird geöffnet"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ouverture du groupe %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abriendo el grupo %@"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "جارٍ فتح المجموعة %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "グループ %@ を開いています"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "그룹 %@ 여는 중"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在打开分组 %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在開啟群組 %@"
+          }
+        }
+      }
+    },
+    "remoteMac.connect.openGroup.failed.one": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ of %2$@ couldn't be opened."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ aus %2$@ konnte nicht geöffnet werden."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossible d’ouvrir %1$@ du groupe %2$@."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo abrir %1$@ de %2$@."
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تعذّر فتح %1$@ من %2$@."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%2$@ の %1$@ を開けませんでした。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%2$@의 %1$@을(를) 열 수 없습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法打开 %2$@ 中的 %1$@。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法開啟 %2$@ 中的 %1$@。"
+          }
+        }
+      }
+    },
+    "remoteMac.connect.openGroup.failed.other": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld workspace of %2$@ couldn't be opened: %3$@."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld workspaces of %2$@ couldn't be opened: %3$@."
+                }
+              }
+            }
+          }
+        },
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld Arbeitsbereich aus %2$@ konnte nicht geöffnet werden: %3$@."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld Arbeitsbereiche aus %2$@ konnten nicht geöffnet werden: %3$@."
+                }
+              }
+            }
+          }
+        },
+        "fr": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Impossible d’ouvrir %1$lld espace de travail de %2$@ : %3$@."
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Impossible d’ouvrir %1$lld d’espaces de travail de %2$@ : %3$@."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Impossible d’ouvrir %1$lld espaces de travail de %2$@ : %3$@."
+                }
+              }
+            }
+          }
+        },
+        "es": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "No se pudo abrir %1$lld espacio de trabajo de %2$@: %3$@."
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "No se pudieron abrir %1$lld espacios de trabajo de %2$@: %3$@."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "No se pudieron abrir %1$lld espacios de trabajo de %2$@: %3$@."
+                }
+              }
+            }
+          }
+        },
+        "ar": {
+          "variations": {
+            "plural": {
+              "zero": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "تعذّر فتح صفر مساحة عمل (%1$lld) من %2$@: %3$@."
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "تعذّر فتح مساحة عمل واحدة (%1$lld) من %2$@: %3$@."
+                }
+              },
+              "two": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "تعذّر فتح مساحتي عمل (%1$lld) من %2$@: %3$@."
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "تعذّر فتح %1$lld مساحات عمل من %2$@: %3$@."
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "تعذّر فتح %1$lld مساحة عمل من %2$@: %3$@."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "تعذّر فتح %1$lld مساحة عمل من %2$@: %3$@."
+                }
+              }
+            }
+          }
+        },
+        "ja": {
+          "variations": {
+            "plural": {
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%2$@ の %1$lld 個のワークスペースを開けませんでした：%3$@。"
+                }
+              }
+            }
+          }
+        },
+        "ko": {
+          "variations": {
+            "plural": {
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%2$@의 작업 공간 %1$lld개를 열 수 없습니다: %3$@."
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans": {
+          "variations": {
+            "plural": {
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "无法打开 %2$@ 中的 %1$lld 个工作区：%3$@。"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hant": {
+          "variations": {
+            "plural": {
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "無法開啟 %2$@ 中的 %1$lld 個工作區：%3$@。"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "remoteMac.connect.openGroup.failed.more": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld more"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld more"
+                }
+              }
+            }
+          }
+        },
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld weiterer"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld weitere"
+                }
+              }
+            }
+          }
+        },
+        "fr": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld autre"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld autres"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld autres"
+                }
+              }
+            }
+          }
+        },
+        "es": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld más"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld más"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld más"
+                }
+              }
+            }
+          }
+        },
+        "ar": {
+          "variations": {
+            "plural": {
+              "zero": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "صفر أخرى (%lld)"
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "واحدة أخرى (%lld)"
+                }
+              },
+              "two": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "اثنتان أخريان (%lld)"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld أخرى"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld أخرى"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld أخرى"
+                }
+              }
+            }
+          }
+        },
+        "ja": {
+          "variations": {
+            "plural": {
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "他 %lld 個"
+                }
+              }
+            }
+          }
+        },
+        "ko": {
+          "variations": {
+            "plural": {
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld개 더"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans": {
+          "variations": {
+            "plural": {
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "另外 %lld 个"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hant": {
+          "variations": {
+            "plural": {
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "另外 %lld 個"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "remoteMac.connect.openGroup.failed.windowFull": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The window can't hold any more workspaces. The limit is %@."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In das Fenster passen keine weiteren Arbeitsbereiche. Die Obergrenze ist %@."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La fenêtre ne peut pas contenir plus d’espaces de travail. La limite est de %@."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La ventana no puede contener más espacios de trabajo. El límite es %@."
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لا تتسع النافذة لمزيد من مساحات العمل. الحد الأقصى هو %@."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ウインドウにこれ以上ワークスペースは入りません。上限は %@ 個です。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "윈도우에 작업 공간을 더 넣을 수 없습니다. 최대 개수는 %@개입니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "窗口无法容纳更多工作区。上限为 %@ 个。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "視窗無法容納更多工作區。上限為 %@ 個。"
+          }
+        }
+      }
+    },
+    "remoteMac.connect.openGroup.noTerminals": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No workspace of %@ has a terminal, so there is nothing to open."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kein Arbeitsbereich aus %@ hat ein Terminal. Es gibt also nichts zu öffnen."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aucun espace de travail de %@ n’a de terminal ; il n’y a donc rien à ouvrir."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ningún espacio de trabajo de %@ tiene un terminal, así que no hay nada que abrir."
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لا تحتوي أي مساحة عمل في %@ على طرفية، لذلك لا يوجد ما يمكن فتحه."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ のワークスペースにはターミナルがないため、開くものがありません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@의 작업 공간에 터미널이 없어 열 수 있는 항목이 없습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 中的工作区都没有终端，因此没有可打开的内容。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 中的工作區都沒有終端機，因此沒有可開啟的項目。"
+          }
+        }
+      }
+    },
+    "remoteMac.connect.openGroup.windowFull": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The window can't hold any more workspaces. The limit is %1$@. Close some of them, then open %2$@ again."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In das Fenster passen keine weiteren Arbeitsbereiche. Die Obergrenze ist %1$@. Schließen Sie einige davon und öffnen Sie dann %2$@ erneut."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La fenêtre ne peut pas contenir plus d’espaces de travail. La limite est de %1$@. Fermez-en quelques-uns, puis ouvrez à nouveau %2$@."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La ventana no puede contener más espacios de trabajo. El límite es %1$@. Cierra algunos y luego vuelve a abrir %2$@."
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لا تتسع النافذة لمزيد من مساحات العمل. الحد الأقصى هو %1$@. أغلق بعضها، ثم افتح %2$@ مرة أخرى."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ウインドウにこれ以上ワークスペースは入りません。上限は %1$@ 個です。いくつか閉じてから、%2$@ をもう一度開いてください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "윈도우에 작업 공간을 더 넣을 수 없습니다. 최대 개수는 %1$@개입니다. 일부를 닫은 다음 %2$@을(를) 다시 여세요."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "窗口无法容纳更多工作区。上限为 %1$@ 个。请关闭其中一些，然后重新打开 %2$@。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "視窗無法容納更多工作區。上限為 %1$@ 個。請關閉其中一些，然後重新開啟 %2$@。"
+          }
+        }
+      }
+    },
+    "remoteMac.connect.openGroup.openElsewhere": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The workspaces of %1$@ are already open in other windows or groups. Close them there, then open %2$@ again."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Arbeitsbereiche aus %1$@ sind bereits in anderen Fenstern oder Gruppen geöffnet. Schließen Sie sie dort und öffnen Sie dann %2$@ erneut."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les espaces de travail de %1$@ sont déjà ouverts dans d’autres fenêtres ou groupes. Fermez-les d’abord, puis ouvrez à nouveau %2$@."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los espacios de trabajo de %1$@ ya están abiertos en otras ventanas o grupos. Ciérralos ahí y luego vuelve a abrir %2$@."
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "مساحات العمل في %1$@ مفتوحة بالفعل في نوافذ أو مجموعات أخرى. أغلقها هناك، ثم افتح %2$@ مرة أخرى."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ のワークスペースは、すでにほかのウインドウまたはグループで開いています。そこで閉じてから、%2$@ をもう一度開いてください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@의 작업 공간이 이미 다른 윈도우나 그룹에 열려 있습니다. 그곳에서 닫은 다음 %2$@을(를) 다시 여세요."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 中的工作区已在其他窗口或分组中打开。请先在那里将其关闭，然后重新打开 %2$@。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 中的工作區已在其他視窗或群組中開啟。請先在那裡將其關閉，然後重新開啟 %2$@。"
+          }
+        }
+      }
+    },
     "remoteMac.error.hostRemovalNotSaved": {
       "extractionState": "manual",
       "localizations": {
@@ -664627,6 +665693,714 @@
           "stringUnit": {
             "state": "translated",
             "value": "dmux 無法儲存已配對 Mac 的清單。請確認磁碟空間未滿，然後再試一次。"
+          }
+        }
+      }
+    },
+    "remoteMac.error.noWindow": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "dmux couldn't open a window. Open one with File > New Window, then try again."
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تعذّر على dmux فتح نافذة. افتح نافذة من ملف > نافذة جديدة، ثم حاول مرة أخرى."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "dmux konnte kein Fenster öffnen. Öffnen Sie eines über „Ablage“ > „Neues Fenster“ und versuchen Sie es dann erneut."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "dmux no pudo abrir una ventana. Abre una con Archivo > Nueva ventana y vuelve a intentarlo."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "dmux n’a pas pu ouvrir de fenêtre. Ouvrez-en une avec Fichier > Nouvelle fenêtre, puis réessayez."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "dmux はウインドウを開けませんでした。「ファイル」>「新規ウインドウ」でウインドウを開いてから、もう一度お試しください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "dmux가 윈도우를 열 수 없었습니다. 파일 > 새 윈도우에서 윈도우를 연 다음 다시 시도하세요."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "dmux 无法打开窗口。请通过“文件”>“新建窗口”打开一个窗口，然后重试。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "dmux 無法開啟視窗。請透過「檔案」>「新增視窗」開啟一個視窗，然後再試一次。"
+          }
+        }
+      }
+    },
+    "remoteMac.newWorkspace.notPaired": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No workspace was made, because the Mac that this group follows isn't in the list of paired Macs. Pair with it again with File > Connect to Remote dmux Host."
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لم يتم إنشاء مساحة عمل، لأن جهاز Mac الذي تتبعه هذه المجموعة ليس في قائمة أجهزة Mac المقترنة. أعد الإقران من ملف > الاتصال بمضيف dmux بعيد."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Es wurde kein Arbeitsbereich erstellt, weil der Mac, dem diese Gruppe folgt, nicht in der Liste der gekoppelten Macs steht. Koppeln Sie ihn erneut über „Ablage“ > „Mit dmux-Remote-Host verbinden“."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se creó ningún espacio de trabajo porque el Mac al que sigue este grupo no está en la lista de Mac emparejados. Vuelve a emparejarlo con Archivo > Conectar a un host dmux remoto."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aucun espace de travail n’a été créé, car le Mac que ce groupe suit ne figure pas dans la liste des Mac associés. Associez-le à nouveau avec Fichier > Se connecter à un hôte dmux distant."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このグループの追従先の Mac がペアリング済みの Mac のリストにないため、ワークスペースは作成されませんでした。「ファイル」>「リモート dmux ホストに接続」から再度ペアリングしてください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 그룹이 따르는 Mac이 페어링된 Mac 목록에 없어서 작업 공간을 만들지 않았습니다. 파일 > 원격 dmux 호스트에 연결에서 다시 페어링하세요."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未创建工作区，因为此分组所跟随的 Mac 不在已配对 Mac 的列表中。请通过“文件”>“连接到远程 dmux 主机”重新配对。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未建立工作區，因為此群組所跟隨的 Mac 不在已配對 Mac 的清單中。請透過「檔案」>「連線到遠端 dmux 主機」重新配對。"
+          }
+        }
+      }
+    },
+    "remoteMac.newWorkspace.timedOut": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The new workspace isn't here after 30 seconds. The other Mac may have made it. If it did, the workspace opens in this group later. Check that before you try again."
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لم تظهر مساحة العمل الجديدة هنا بعد 30 ثانية. ربما أنشأها جهاز Mac الآخر. في هذه الحالة ستُفتح في هذه المجموعة لاحقًا. تحقق من ذلك قبل المحاولة مرة أخرى."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der neue Arbeitsbereich ist nach 30 Sekunden noch nicht hier. Der andere Mac hat ihn möglicherweise erstellt. In diesem Fall wird er später in dieser Gruppe geöffnet. Prüfen Sie das, bevor Sie es erneut versuchen."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El nuevo espacio de trabajo no está aquí después de 30 segundos. Es posible que el otro Mac lo haya creado. En ese caso, se abrirá más tarde en este grupo. Compruébalo antes de volver a intentarlo."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le nouvel espace de travail n’est pas là après 30 secondes. L’autre Mac l’a peut-être créé. Dans ce cas, il s’ouvrira plus tard dans ce groupe. Vérifiez-le avant de réessayer."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "30 秒待っても新規ワークスペースがここに表示されませんでした。もう一方の Mac が作成した可能性があります。作成されていれば、あとでこのグループで開きます。もう一度試す前に確認してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "30초가 지나도 새 작업 공간이 여기에 나타나지 않았습니다. 다른 Mac에서 만들었을 수도 있습니다. 만들어졌다면 나중에 이 그룹에서 열립니다. 다시 시도하기 전에 확인하세요."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "30 秒后，新工作区仍未出现在这里。另一台 Mac 可能已创建它。如果已创建，该工作区稍后会在此分组中打开。请先确认，再重试。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "30 秒後，新工作區仍未出現在這裡。另一部 Mac 可能已建立它。如果已建立，該工作區稍後會在此群組中開啟。請先確認，再重試。"
+          }
+        }
+      }
+    },
+    "remoteMac.newWorkspace.away": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No workspace was made, because %@ isn't connected. Connect with File > Connect to Remote dmux Host, then try again."
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لم يتم إنشاء مساحة عمل، لأن %@ غير متصل. اتصل من ملف > الاتصال بمضيف dmux بعيد، ثم حاول مرة أخرى."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Es wurde kein Arbeitsbereich erstellt, weil %@ nicht verbunden ist. Stellen Sie die Verbindung über „Ablage“ > „Mit dmux-Remote-Host verbinden“ her und versuchen Sie es dann erneut."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se creó ningún espacio de trabajo porque %@ no está conectado. Conéctate con Archivo > Conectar a un host dmux remoto y vuelve a intentarlo."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aucun espace de travail n’a été créé, car %@ n’est pas connecté. Connectez-vous avec Fichier > Se connecter à un hôte dmux distant, puis réessayez."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ に接続されていないため、ワークスペースは作成されませんでした。「ファイル」>「リモート dmux ホストに接続」で接続してから、もう一度お試しください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@이(가) 연결되어 있지 않아 작업 공간을 만들지 않았습니다. 파일 > 원격 dmux 호스트에 연결에서 연결한 다음 다시 시도하세요."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未创建工作区，因为 %@ 未连接。请通过“文件”>“连接到远程 dmux 主机”进行连接，然后重试。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未建立工作區，因為 %@ 未連線。請透過「檔案」>「連線到遠端 dmux 主機」進行連線，然後再試一次。"
+          }
+        }
+      }
+    },
+    "remoteMac.newWorkspace.outdated": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No workspace was made, because the version of dmux on %1$@ is too old for this. Update dmux on %2$@, then try again."
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لم يتم إنشاء مساحة عمل، لأن إصدار dmux على %1$@ أقدم من أن يدعم ذلك. حدّث dmux على %2$@، ثم حاول مرة أخرى."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Es wurde kein Arbeitsbereich erstellt, weil die dmux-Version auf %1$@ dafür zu alt ist. Aktualisieren Sie dmux auf %2$@ und versuchen Sie es dann erneut."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se creó ningún espacio de trabajo porque la versión de dmux de %1$@ es demasiado antigua para esto. Actualiza dmux en %2$@ y vuelve a intentarlo."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aucun espace de travail n’a été créé, car la version de dmux sur %1$@ est trop ancienne pour cela. Mettez à jour dmux sur %2$@, puis réessayez."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ の dmux のバージョンが古く、この操作に対応していないため、ワークスペースは作成されませんでした。%2$@ の dmux をアップデートしてから、もう一度お試しください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@의 dmux 버전이 너무 오래되어 이 작업을 지원하지 않으므로 작업 공간을 만들지 않았습니다. %2$@의 dmux를 업데이트한 다음 다시 시도하세요."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未创建工作区，因为 %1$@ 上的 dmux 版本过旧，不支持此操作。请更新 %2$@ 上的 dmux，然后重试。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未建立工作區，因為 %1$@ 上的 dmux 版本過舊，不支援此操作。請更新 %2$@ 上的 dmux，然後再試一次。"
+          }
+        }
+      }
+    },
+    "remoteMac.newWorkspace.groupNotFound": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No workspace was made, because this group is no longer open on %@."
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لم يتم إنشاء مساحة عمل، لأن هذه المجموعة لم تعد مفتوحة على %@."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Es wurde kein Arbeitsbereich erstellt, weil diese Gruppe auf %@ nicht mehr geöffnet ist."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se creó ningún espacio de trabajo porque este grupo ya no está abierto en %@."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aucun espace de travail n’a été créé, car ce groupe n’est plus ouvert sur %@."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このグループは %@ で開かれていないため、ワークスペースは作成されませんでした。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 그룹이 %@에서 더 이상 열려 있지 않아 작업 공간을 만들지 않았습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未创建工作区，因为此分组在 %@ 上已不再打开。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未建立工作區，因為此群組在 %@ 上已不再開啟。"
+          }
+        }
+      }
+    },
+    "remoteMac.newWorkspace.belongsToAnotherMac": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No workspace was made, because the group on %@ follows another Mac. Make the workspace on that Mac."
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لم يتم إنشاء مساحة عمل، لأن المجموعة على %@ تتبع جهاز Mac آخر. أنشئ مساحة العمل على ذلك الجهاز."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Es wurde kein Arbeitsbereich erstellt, weil die Gruppe auf %@ einem anderen Mac folgt. Erstellen Sie den Arbeitsbereich auf jenem Mac."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se creó ningún espacio de trabajo porque el grupo de %@ sigue a otro Mac. Crea el espacio de trabajo en ese Mac."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aucun espace de travail n’a été créé, car le groupe sur %@ suit un autre Mac. Créez l’espace de travail sur ce Mac-là."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ のグループは別の Mac に追従しているため、ワークスペースは作成されませんでした。その Mac でワークスペースを作成してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@의 그룹이 다른 Mac을 따르고 있어 작업 공간을 만들지 않았습니다. 해당 Mac에서 작업 공간을 만드세요."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未创建工作区，因为 %@ 上的分组跟随另一台 Mac。请在那台 Mac 上创建工作区。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未建立工作區，因為 %@ 上的群組跟隨另一部 Mac。請在那部 Mac 上建立工作區。"
+          }
+        }
+      }
+    },
+    "remoteMac.newWorkspace.refused": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ refused to make the workspace."
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "رفض %@ إنشاء مساحة العمل."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ hat das Erstellen des Arbeitsbereichs abgelehnt."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ rechazó crear el espacio de trabajo."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ a refusé de créer l’espace de travail."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ がワークスペースの作成を拒否しました。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@에서 작업 공간 만들기를 거부했습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 拒绝创建工作区。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 拒絕建立工作區。"
+          }
+        }
+      }
+    },
+    "remoteMac.newWorkspace.unanswered": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It isn't clear whether %1$@ made the workspace. If it did, the workspace opens in this group once %2$@ is connected. Check that before you try again."
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ليس من الواضح ما إذا كان %1$@ قد أنشأ مساحة العمل. إذا كان قد أنشأها، فستُفتح في هذه المجموعة بمجرد اتصال %2$@. تحقق من ذلك قبل المحاولة مرة أخرى."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Es ist nicht klar, ob %1$@ den Arbeitsbereich erstellt hat. Falls ja, wird er in dieser Gruppe geöffnet, sobald %2$@ verbunden ist. Prüfen Sie das, bevor Sie es erneut versuchen."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No está claro si %1$@ creó el espacio de trabajo. Si lo hizo, se abrirá en este grupo cuando %2$@ esté conectado. Compruébalo antes de volver a intentarlo."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On ne sait pas si %1$@ a créé l’espace de travail. Si c’est le cas, il s’ouvrira dans ce groupe dès que %2$@ sera connecté. Vérifiez-le avant de réessayer."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ がワークスペースを作成したかどうか確認できません。作成されていれば、%2$@ に接続されたときにこのグループで開きます。もう一度試す前に確認してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@에서 작업 공간을 만들었는지 확실하지 않습니다. 만들어졌다면 %2$@이(가) 연결될 때 이 그룹에서 열립니다. 다시 시도하기 전에 확인하세요."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法确定 %1$@ 是否已创建工作区。如果已创建，%2$@ 连接后，该工作区会在此分组中打开。请先确认，再重试。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法確定 %1$@ 是否已建立工作區。如果已建立，%2$@ 連線後，該工作區會在此群組中開啟。請先確認，再重試。"
+          }
+        }
+      }
+    },
+    "remoteMac.newWorkspace.unansweredOutsideGroups": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It isn't clear whether %1$@ made the workspace. If it did, it is in the list under File > Connect to Remote dmux Host once %2$@ is connected. Check that before you try again."
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ليس من الواضح ما إذا كان %1$@ قد أنشأ مساحة العمل. إذا كان قد أنشأها، فستجدها في القائمة ضمن ملف > الاتصال بمضيف dmux بعيد بمجرد اتصال %2$@. تحقق من ذلك قبل المحاولة مرة أخرى."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Es ist nicht klar, ob %1$@ den Arbeitsbereich erstellt hat. Falls ja, steht er in der Liste unter „Ablage“ > „Mit dmux-Remote-Host verbinden“, sobald %2$@ verbunden ist. Prüfen Sie das, bevor Sie es erneut versuchen."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No está claro si %1$@ creó el espacio de trabajo. Si lo hizo, aparecerá en la lista de Archivo > Conectar a un host dmux remoto cuando %2$@ esté conectado. Compruébalo antes de volver a intentarlo."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On ne sait pas si %1$@ a créé l’espace de travail. Si c’est le cas, il figurera dans la liste sous Fichier > Se connecter à un hôte dmux distant dès que %2$@ sera connecté. Vérifiez-le avant de réessayer."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ がワークスペースを作成したかどうか確認できません。作成されていれば、%2$@ に接続されたときに「ファイル」>「リモート dmux ホストに接続」のリストに表示されます。もう一度試す前に確認してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@에서 작업 공간을 만들었는지 확실하지 않습니다. 만들어졌다면 %2$@이(가) 연결될 때 파일 > 원격 dmux 호스트에 연결의 목록에 표시됩니다. 다시 시도하기 전에 확인하세요."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法确定 %1$@ 是否已创建工作区。如果已创建，%2$@ 连接后，可在“文件”>“连接到远程 dmux 主机”的列表中找到它。请先确认，再重试。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法確定 %1$@ 是否已建立工作區。如果已建立，%2$@ 連線後，可在「檔案」>「連線到遠端 dmux 主機」的清單中找到它。請先確認，再重試。"
+          }
+        }
+      }
+    },
+    "remoteMac.newWorkspace.notOpened": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The workspace was made on %@, but it isn't open here."
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تم إنشاء مساحة العمل على %@، لكنها ليست مفتوحة هنا."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Arbeitsbereich wurde auf %@ erstellt, ist aber hier nicht geöffnet."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El espacio de trabajo se creó en %@, pero no está abierto aquí."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L’espace de travail a été créé sur %@, mais il n’est pas ouvert ici."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ワークスペースは %@ で作成されましたが、ここでは開いていません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "작업 공간이 %@에 만들어졌지만 여기에는 열려 있지 않습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "工作区已在 %@ 上创建，但未在此处打开。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "工作區已在 %@ 上建立，但未在此處開啟。"
+          }
+        }
+      }
+    },
+    "socket.newWorkspace.unsupportedOnHost": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This group follows another Mac, which makes the workspace. These options aren't supported there: %@"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تتبع هذه المجموعة جهاز Mac آخر هو الذي ينشئ مساحة العمل. هذه الخيارات غير مدعومة هناك: %@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Gruppe folgt einem anderen Mac, der den Arbeitsbereich erstellt. Diese Optionen werden dort nicht unterstützt: %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este grupo sigue a otro Mac, que es el que crea el espacio de trabajo. Estas opciones no se admiten allí: %@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ce groupe suit un autre Mac, qui crée l’espace de travail. Ces options n’y sont pas prises en charge : %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このグループは別の Mac に追従しており、ワークスペースはその Mac が作成します。次のオプションはそこでは使えません: %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 그룹은 작업 공간을 만드는 다른 Mac을 따릅니다. 그곳에서는 다음 옵션이 지원되지 않습니다: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此分组跟随另一台 Mac，工作区由那台 Mac 创建。那里不支持这些选项：%@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此群組跟隨另一部 Mac，工作區由那部 Mac 建立。那裡不支援這些選項：%@"
           }
         }
       }

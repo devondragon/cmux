@@ -799,5 +799,17 @@
     "arguments": [
       1
     ]
+  },
+  "remoteMac.connect.openGroup.failed.other": {
+    "source": "%1$lld workspaces of %2$@ couldn't be opened: %3$@.",
+    "arguments": [
+      1
+    ]
+  },
+  "remoteMac.connect.openGroup.failed.more": {
+    "source": "%lld more",
+    "arguments": [
+      1
+    ]
   }
 }

@@ -4,6 +4,7 @@ import CmuxSettings
 import CmuxSettingsUI
 import CmuxSurfaceCatalogModel
 import CmuxTerminalSizing
+import CmuxWorkspaces
 import Foundation
 import Observation
 
@@ -63,7 +64,13 @@ final class RemoteMacHosts: PairedMacPaneOwner, RemoteMacHostList {
     private let notificationCenter: NotificationCenter
     private let isAllowed: @Sendable () -> Bool
     private let name: @Sendable () async -> String
+    private let windows: any RemoteMacWindows
+    private let whenWindowsAreRestored: @MainActor () async -> Void
+    private let clock: any Clock<Duration>
     private let makeDialer: @Sendable (RemoteMacIdentity) -> any RemoteMacDialing
+
+    /// Opens workspaces and groups, one after another for each host, and keeps the groups in step.
+    let follower: RemoteMacGroupFollower
 
     @ObservationIgnored private var hosts: [PairedHost] = []
     @ObservationIgnored private var links: [RemoteMacID: Link] = [:]
@@ -91,6 +98,11 @@ final class RemoteMacHosts: PairedMacPaneOwner, RemoteMacHostList {
     ///   - notices: Tells the user when a host still lists this Mac.
     ///   - isAllowed: Whether policy allows connecting to other Macs.
     ///   - name: This Mac's name, for the host's list.
+    ///   - windows: Where workspaces and groups open.
+    ///   - whenWindowsAreRestored: Returns once this Mac's windows are back after a start. Until then, nobody
+    ///     knows which workspaces of a followed group are open.
+    ///   - clock: Limits how long a script waits for a new workspace.
+    ///   - savedGroups: Opens the saved copies of followed groups.
     ///   - makeDialer: Makes the dialer, which must ask the same policy.
     init(
         store: PairedMacStore,
@@ -100,6 +112,12 @@ final class RemoteMacHosts: PairedMacPaneOwner, RemoteMacHostList {
         notices: RemoteMacNotices,
         isAllowed: @escaping @Sendable () -> Bool,
         name: @escaping @Sendable () async -> String,
+        windows: any RemoteMacWindows,
+        whenWindowsAreRestored: @escaping @MainActor () async -> Void,
+        clock: any Clock<Duration> = ContinuousClock(),
+        savedGroups: @escaping @MainActor () -> SavedWorkspaceGroupController? = {
+            AppDelegate.shared?.savedWorkspaceGroupController
+        },
         makeDialer: @escaping @Sendable (RemoteMacIdentity) -> any RemoteMacDialing
     ) {
         self.store = store
@@ -109,7 +127,15 @@ final class RemoteMacHosts: PairedMacPaneOwner, RemoteMacHostList {
         self.notices = notices
         self.isAllowed = isAllowed
         self.name = name
+        self.windows = windows
+        self.whenWindowsAreRestored = whenWindowsAreRestored
+        self.clock = clock
         self.makeDialer = makeDialer
+        follower = RemoteMacGroupFollower(
+            catalog: catalog, managers: { AppDelegate.shared?.liveWorkspaceIdentityTabManagers() ?? [] },
+            savedGroups: savedGroups, isUserElsewhere: { windows.isUserElsewhere },
+            whenWindowsAreRestored: whenWindowsAreRestored
+        )
     }
 
     /// Reads the pairings, and connects to the hosts whose panes are restored, now or later.
@@ -320,7 +346,9 @@ final class RemoteMacHosts: PairedMacPaneOwner, RemoteMacHostList {
         defer { removals.remove(id) }
         // The link has to end first. On a live one, closing a pane closes its terminal on the host.
         links[id]?.provider.stop()
-        closePanes(of: .device(host.deviceInstance))
+        RemoteMacPaneCloser(catalog: catalog, machine: .device(host.deviceInstance))
+            .closeAll(in: AppDelegate.shared?.liveWorkspaceIdentityTabManagers().flatMap(\.tabs) ?? [])
+        follower.stopFollowing(id)
         endLink(to: id)
         show()
 
@@ -334,25 +362,6 @@ final class RemoteMacHosts: PairedMacPaneOwner, RemoteMacHostList {
         }
         try await removeFromList(host)
         return removal
-    }
-
-    /// Closes the panes that show a host's terminals, and the workspaces that this leaves empty.
-    private func closePanes(of machine: SurfaceMachineID) {
-        var panes = catalog.projections.union(catalog.pendingRestoredProjections.projections)
-            .filter { $0.resource.machine == machine }
-            .map { (panelID: $0.panelID, workspaceID: $0.workspaceID) }
-        // Panes whose terminal the host was still creating aren't in the catalog yet.
-        let workspaces = AppDelegate.shared?.liveWorkspaceIdentityTabManagers().flatMap(\.tabs) ?? []
-        panes += workspaces.flatMap { workspace in
-            workspace.cloudPendingCreations.values.filter { $0.machine == machine }.map { ($0.panelID, workspace.id) }
-        }
-        for pane in panes {
-            if DockSplitStore.liveStore(containingPanel: pane.panelID) != nil {
-                SurfacePaneFactory.close(panelID: pane.panelID, in: pane.workspaceID)
-            } else {
-                SurfacePaneFactory.closeExited(panelID: pane.panelID, in: pane.workspaceID)
-            }
-        }
     }
 
     // MARK: Links
@@ -416,15 +425,95 @@ final class RemoteMacHosts: PairedMacPaneOwner, RemoteMacHostList {
         catalog.pendingRestoredProjections.machineIDs.filter { $0.pairedHostID != nil }
     }
 
-    /// Opens one of a host's workspaces as a new workspace here.
+    /// Opens one of a host's workspaces as a new workspace here, unless it is open already.
+    ///
+    /// - Parameter focus: Whether to select it, also when it was open. Its window comes to the front unless the user
+    ///   went on to another one.
+    /// - Throws: ``RemoteMacGroupError/closedHere`` when the user closed it, or its window, while it was opening.
     func open(workspaceID: String, on id: RemoteMacID, focus: Bool) async throws {
-        guard let provider = links[id]?.provider, provider.link.isConnected else { throw DeviceLinkError.notConnected }
-        guard let workspace = provider.info.remoteWorkspaces?.first(where: { $0.id == workspaceID }) else {
-            throw Failure.workspaceNotFound
+        let (host, provider) = try connectedHost(id)
+        _ = try await inWindow { manager, new in
+            try await follower.show(
+                workspaceID: workspaceID, on: host, provider: provider, in: manager, new: new, select: focus
+            )
         }
-        _ = try await TerminalController.openExistingRemoteWorkspace(
-            workspace, machine: provider.machine, provider: provider, catalog: catalog, focus: focus
-        )
+    }
+
+    /// Opens one of a host's groups as a group here, in the window where a single workspace would open.
+    ///
+    /// A group that is open already is selected, and gets back what was closed or moved out of it here.
+    ///
+    /// - Parameter progress: Hears how many of the workspaces that have to open are done.
+    func openGroup(
+        _ groupID: String, on id: RemoteMacID, progress: @escaping @MainActor (_ done: Int, _ total: Int) -> Void
+    ) async throws -> RemoteMacGroupOpening {
+        let (host, provider) = try connectedHost(id)
+        return try await inWindow { manager, new in
+            try await follower.open(
+                groupID: groupID, on: host, provider: provider, in: manager, new: new, progress: progress
+            )
+        }
+    }
+
+    /// Does something in the window where a new workspace opens. Without any, it makes one, as New Workspace does.
+    ///
+    /// - Parameter work: Takes the window, and once more if it is a new one.
+    private func inWindow<Result>(
+        _ work: (_ manager: TabManager, _ new: RemoteMacNewWindow?) async throws -> Result
+    ) async throws -> Result {
+        // The last session's windows may still be on their way.
+        if windows.preferred == nil { await whenWindowsAreRestored() }
+        if let manager = windows.preferred { return try await work(manager, nil) }
+        guard let new = RemoteMacNewWindow(in: windows) else { throw Failure.noWindow }
+        defer { new.finish() }
+        return try await work(new.manager, new)
+    }
+
+    func inTurn<Value: Sendable>(
+        ofHosts hostIDs: Set<String>, _ work: @escaping @MainActor () async throws -> Value
+    ) async throws -> Value {
+        // Always in the same order, so that two that need the same turns can't wait for each other.
+        guard let next = hostIDs.min() else { return try await work() }
+        let others = hostIDs.subtracting([next])
+        guard let id = RemoteMacID(hex: next) else { return try await inTurn(ofHosts: others, work) }
+        return try await follower.turns.add(for: id) { [self] in
+            defer {
+                // Panes that come back start a pass, but a group can have come back without any.
+                if let host = hosts.first(where: { $0.id == id }), let provider = links[id]?.provider {
+                    follower.panesWereRestored(on: host, provider: provider)
+                }
+            }
+            return try await inTurn(ofHosts: others, work)
+        }.value
+    }
+
+    // MARK: New workspaces in a followed group
+
+    var groupWorkspaces: RemoteMacGroupWorkspaceStarter { RemoteMacGroupWorkspaceStarter(hosts: self, clock: clock) }
+
+    /// The link to a group's host, also while it isn't connected. It has the host's last list.
+    func provider(for follows: FollowedGroup) -> DeviceSurfaceProvider? {
+        RemoteMacID(hex: follows.hostID).flatMap { links[$0]?.provider }
+    }
+
+    /// The host with this ID, if it can be asked for something now.
+    ///
+    /// - Throws: ``RemoteMacGroupWorkspaceError``.
+    func connection(to hostID: String) async throws -> (host: PairedHost, provider: DeviceSurfaceProvider) {
+        if !hasReadHosts { await readHosts() }
+        guard let id = RemoteMacID(hex: hostID), let host = hosts.first(where: { $0.id == id }) else {
+            throw RemoteMacGroupWorkspaceError.notPaired
+        }
+        guard let provider = links[id]?.provider, provider.link.isConnected else {
+            throw RemoteMacGroupWorkspaceError.away(host: host.profile.name)
+        }
+        return (host, provider)
+    }
+
+    private func connectedHost(_ id: RemoteMacID) throws -> (host: PairedHost, provider: DeviceSurfaceProvider) {
+        guard let host = hosts.first(where: { $0.id == id }), let provider = links[id]?.provider,
+              provider.link.isConnected else { throw DeviceLinkError.notConnected }
+        return (host, provider)
     }
 
     /// Makes the link once the keychain gives out the key.
@@ -458,13 +547,25 @@ final class RemoteMacHosts: PairedMacPaneOwner, RemoteMacHostList {
             isAllowed: { [isAllowed] in isAllowed() }
         )
         let provider = DeviceSurfaceProvider(record: record, link: link, catalog: catalog)
-        // The Mac in use sets the size of a terminal. Otherwise the smallest window would.
+        // The Mac in use sets the size of a terminal, unless the host's user chose something else. Otherwise the
+        // smallest window would.
         provider.preferredSizingPolicy = TerminalSizingPolicy(mode: .latest)
-        provider.onPublish = { [weak self] in self?.show() }
+        provider.onPublish = { [weak self] in self?.linkDidPublish(host.id) }
         links[host.id] = Link(provider: provider, runtime: runtime)
         catalog.register(provider)
         // The first look at the record is what starts connecting.
         provider.update(record: record)
+    }
+
+    /// Something about a host changed: its list, or how the link is doing.
+    private func linkDidPublish(_ id: RemoteMacID) {
+        show()
+        guard let host = hosts.first(where: { $0.id == id }), let provider = links[id]?.provider else { return }
+        if provider.link.isConnected {
+            follower.listChanged(on: host, provider: provider)
+        } else {
+            follower.connectionEnded(id)
+        }
     }
 
     /// Drops the connection or the attempt, and dials again.
@@ -480,6 +581,7 @@ final class RemoteMacHosts: PairedMacPaneOwner, RemoteMacHostList {
         guard let link = links.removeValue(forKey: id) else { return }
         link.provider.onPublish = nil
         link.provider.stop()
+        follower.connectionEnded(id)
         catalog.unregister(machine: link.provider.machine)
     }
 
@@ -501,6 +603,10 @@ final class RemoteMacHosts: PairedMacPaneOwner, RemoteMacHostList {
 
     func panesWereRestored() {
         connectRestoredHosts()
+        // A window or a saved group can come back while its host is connected and has nothing new to send.
+        for host in hosts {
+            if let provider = links[host.id]?.provider { follower.panesWereRestored(on: host, provider: provider) }
+        }
     }
 
     func retry(_ machine: SurfaceMachineID, in status: DeviceTerminalAttachmentStatus) -> Bool {

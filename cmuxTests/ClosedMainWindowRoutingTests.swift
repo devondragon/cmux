@@ -1641,7 +1641,8 @@ struct GhostMainWindowContextLifecycleTests {
         #expect(GhosttyApp.terminalSurfaceRegistry.surface(id: terminalPanel.id) == nil)
     }
 
-    @Test("Activating the first main window retires the unowned launch bootstrap manager")
+    // Fork: puts `AppDelegate.shared` back, which the new delegate replaces.
+    @Test("Activating the first main window retires the unowned launch bootstrap manager", .exclusiveAppContext)
     func activatingFirstMainWindowRetiresUnownedLaunchBootstrapManager() throws {
         _ = NSApplication.shared
         let app = AppDelegate()

@@ -563,6 +563,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     let cloudBannerDismissalStore: CloudBannerDismissalStore
     private(set) var devicesRegistry: DeviceSurfaceProviderRegistry?
     private(set) lazy var remoteMacController = makeRemoteMacController() // Fork
+    let startupRestoreGate = StartupRestoreGate() // Fork: paired Macs can't connect before it opens.
     /// Stateless control-socket syscall layer (CmuxControlSocket); composition-root owned.
     nonisolated let socketTransport = SocketTransport()
     nonisolated let processSnapshotService = CmuxTopProcessSnapshot.makeProcessSnapshotService()
@@ -1412,7 +1413,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     private var didScheduleInitialMainWindowBootstrap = false
     var shouldDeferInitialMainWindowBootstrapForExternalConfirmation = false
     private var didBootstrapInitialMainWindow = false
-    var isTerminatingApp = false
+    var isTerminatingApp = false {
+        didSet { if isTerminatingApp != oldValue { remoteMacController.host.setQuitting(isTerminatingApp) } } // Fork
+    }
     private var closedWindowHistorySuppressedWindowIds: Set<UUID> = []
 #if DEBUG
     var closeMainWindowContainingTabIdObserverForTesting: ((UUID, Bool) -> Void)?
@@ -4114,6 +4117,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             // restored panel-identity aliases are recorded.
             AgentJournalLifecycleCenter.shared.noteStartupReplayReady()
             scheduleAgentSessionRecoveryAfterUncleanLaunchIfNeeded()
+            openStartupRestoreGateIfRestored() // Fork
         }
         if Self.shouldSaveSessionSnapshotAfterMainWindowRegistration(
             isTerminatingApp: isTerminatingApp,
@@ -4257,6 +4261,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             // restored process-detected bindings until a later live scan.
             _ = saveSessionSnapshot(includeScrollback: false)
         }
+        openStartupRestoreGateIfRestored() // Fork
     }
 
     private func consumeWindowlessRecoverableRouteForSessionReopen(windowId: UUID) {
@@ -8715,6 +8720,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             debugSource: debugSource,
             skipConfiguredAction: true,
             forceLocal: true,
+            makesOnHost: false, // Fork
             inheritWorkingDirectoryOverride: manager.map { shouldInheritWorkingDirectoryForLocalWorkspace(in: $0) }
         )
     }
@@ -8965,6 +8971,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         skipConfiguredAction: Bool = false,
         runsCustomConfiguredAction: Bool = false,
         forceLocal: Bool = false,
+        makesOnHost: Bool = true, // Fork: only New Local Workspace stays here in a followed group
         inheritWorkingDirectoryOverride: Bool? = nil
     ) -> Bool {
         // `runsCustomConfiguredAction` narrows `skipConfiguredAction`: the
@@ -9092,6 +9099,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
            let context,
            !hasCustomConfiguredNewWorkspaceAction,
            remoteTmuxController.handleNewWorkspaceRequested(in: context.tabManager) {
+            return true
+        }
+
+        // Fork: in a followed group, the host makes the workspace.
+        if initialSurface == .terminal, makesOnHost, let context, let workspaceGroupTarget,
+           startWorkspaceOnHost(inFollowedGroup: workspaceGroupTarget.groupId, of: context.tabManager, event: event) {
             return true
         }
 
@@ -10136,6 +10149,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             didAttemptStartupSessionRestore = true
             // Explicit open intent cancels restore; deferred links cannot gain targets.
             flushPendingStartupNavigationURLRequests()
+            openStartupRestoreGateIfRestored() // Fork
         }
     }
 
@@ -18232,7 +18246,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         return executeConfiguredCmuxAction(
             action,
             context: context,
-            preferredWindow: event.window ?? shortcutRoutingActiveWindow
+            preferredWindow: event.window ?? shortcutRoutingActiveWindow,
+            event: event // Fork
         )
     }
 
@@ -18263,6 +18278,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         // the bare `+` button. The generic executor below uses addWorkspace()
         // which skips both behaviors.
         if case .builtIn(.newWorkspace) = action.action {
+            if startWorkspaceOnHost(inFollowedGroup: groupId, of: tabManager) { return true } // Fork
             return tabManager.createWorkspaceInGroup(
                 groupId: groupId,
                 placement: groupPlacement,
@@ -18375,7 +18391,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         preferredWindow: NSWindow? = nil,
         onExecuted: (() -> Void)? = nil,
         onCloudVMCompletion: ((CloudVMActionLauncher.Completion) -> Void)? = nil,
-        destination: CloudWorkspaceGroupDestination? = nil
+        destination: CloudWorkspaceGroupDestination? = nil,
+        event: NSEvent? = nil // Fork: the shortcut's key
     ) -> Bool {
         switch action.action {
         case .builtIn(let builtIn):
@@ -18396,6 +18413,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
                 ) {
                     return true
                 }
+                // Fork: with `onExecuted`, the caller places a local workspace outside the group.
+                if onExecuted == nil, startWorkspaceOnHost(inSelectedGroupOf: context.tabManager, event: event) { return true }
                 guard context.tabManager.addWorkspaceIfActive() != nil else { return false }
                 onExecuted?()
                 return true

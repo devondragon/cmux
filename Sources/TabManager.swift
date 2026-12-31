@@ -2409,6 +2409,7 @@ class TabManager: ObservableObject {
     }
 
     func removeWorkspaceFromGroup(workspaceId: UUID) {
+        keepFollowedGroup(losing: workspaceId) // Fork
         workspaceGrouping.removeWorkspaceFromGroup(workspaceId: workspaceId)
     }
 
@@ -2796,6 +2797,7 @@ class TabManager: ObservableObject {
     /// Used by the socket API for cross-window moves.
     @discardableResult
     func detachWorkspace(tabId: UUID) -> Workspace? {
+        keepFollowedGroup(losing: tabId) // Fork: before anything is looked up, because it changes the order
         guard let index = tabs.firstIndex(where: { $0.id == tabId }) else { return nil }
         panelTitleUpdateCoalescer.flushNow()
         sidebarGitMetadataService.clearWorkspaceGitProbes(workspaceId: tabId)
@@ -6647,6 +6649,7 @@ extension TabManager {
             hasher.combine(group.anchorWorkspaceProvenance.rawValue)
             hasher.combine(group.keepsSortedByName) // Fork
             hasher.combine(group.ignoresSavedCopy) // Fork
+            hasher.combine(group.follows) // Fork
         }
         for workspace in tabs.prefix(SessionPersistencePolicy.maxWorkspacesPerWindow) {
             hasher.combine(workspace.id)
@@ -6972,7 +6975,8 @@ extension TabManager {
                         externalID: group.externalID,
                         anchorWorkspaceProvenance: group.anchorWorkspaceProvenance.rawValue,
                         keepsSortedByName: group.keepsSortedByName ? true : nil, // Fork
-                        ignoresSavedCopy: group.ignoresSavedCopy ? true : nil // Fork
+                        ignoresSavedCopy: group.ignoresSavedCopy ? true : nil, // Fork
+                        follows: group.follows // Fork
                     )
                 }
             return snapshots.isEmpty ? nil : snapshots
@@ -7234,7 +7238,8 @@ extension TabManager {
                             rawValue: groupSnapshot.anchorWorkspaceProvenance ?? ""
                         ) ?? .unknown,
                         keepsSortedByName: groupSnapshot.keepsSortedByName ?? false, // Fork
-                        ignoresSavedCopy: groupSnapshot.ignoresSavedCopy ?? false // Fork
+                        ignoresSavedCopy: groupSnapshot.ignoresSavedCopy ?? false, // Fork
+                        follows: groupSnapshot.follows // Fork
                     )
                 }
                 // Resolve anchor: prefer the restore-stable index, then the
@@ -7268,7 +7273,8 @@ extension TabManager {
                     anchorWorkspaceProvenance: savedAnchorId == nil && savedProvenance == .generated
                         ? .user : savedProvenance,
                     keepsSortedByName: groupSnapshot.keepsSortedByName ?? false, // Fork
-                    ignoresSavedCopy: groupSnapshot.ignoresSavedCopy ?? false // Fork
+                    ignoresSavedCopy: groupSnapshot.ignoresSavedCopy ?? false, // Fork
+                    follows: groupSnapshot.follows // Fork
                 )
             }
         }()

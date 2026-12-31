@@ -110,7 +110,8 @@ final class CloudWorkspaceRenameService {
         catalog.bindCloudWorkspace(
             localWorkspaceID: localWorkspaceID,
             machine: target.machine,
-            remoteWorkspaceID: target.remoteWorkspaceID
+            remoteWorkspaceID: target.remoteWorkspaceID,
+            isInferred: true // Fork
         )
     }
     /// The one remote cmux-tui workspace a local workspace stands for. The persisted
@@ -212,6 +213,7 @@ final class CloudWorkspaceRenameService {
             target = nil
         }
         guard let target else { return }
+        guard workspace.givesItsName(to: target.remoteWorkspaceID, on: target.machine) else { return } // Fork
         let remoteWorkspaceName = snapshot.resources(on: target.machine)
             .flatMap(\.remoteWorkspaces)
             .first(where: { $0.id == target.remoteWorkspaceID })?.name

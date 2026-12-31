@@ -16,8 +16,10 @@ struct SavedWorkspaceGroupDialogs: SavedWorkspaceGroupPrompting {
         return await run(closeAlert(for: review), content: content, in: window) == .alertFirstButtonReturn
     }
 
-    func confirmDeleteGroup(name: String, memberCount: Int, deletesSavedCopy: Bool) -> Bool {
-        confirmDeleteWorkspaceGroup(groupName: name, memberCount: memberCount, deletesSavedCopy: deletesSavedCopy)
+    func confirmDeleteGroup(name: String, memberCount: Int, deletesSavedCopy: Bool, remoteNote: String?) -> Bool {
+        confirmDeleteWorkspaceGroup(
+            groupName: name, memberCount: memberCount, deletesSavedCopy: deletesSavedCopy, remoteNote: remoteNote
+        )
     }
 
     func confirmDelete(_ rows: [SavedWorkspaceGroupPickerRow], in window: NSWindow?) async -> Bool {

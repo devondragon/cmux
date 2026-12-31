@@ -1887,6 +1887,8 @@ struct SessionWorkspaceSnapshot: Codable, Sendable {
     var dock: SessionSplitContainerSnapshot? = nil // Missing legacy fields continue to seed from dock.json.
     /// Fork: `true` while a workspace from a saved group has not been shown, absent otherwise. Older builds ignore it.
     var holdsAgentsAsleepUntilShown: Bool? = nil
+    /// Fork: the paired host's workspace that this one was opened as, absent for any other. Older builds ignore it.
+    var viewedHostWorkspace: HostWorkspaceReference? = nil
 }
 extension SessionWorkspaceSnapshot: WorkspaceSessionRemoteRestoreSnapshot {}
 
@@ -1937,6 +1939,8 @@ struct SessionWorkspaceGroupSnapshot: Codable, Sendable, Equatable {
     var keepsSortedByName: Bool? = nil
     /// Fork: `true` when the open group ignores its saved copy, otherwise absent. A saved copy never has it.
     var ignoresSavedCopy: Bool? = nil
+    /// Fork: the group on another Mac that this group follows, absent for an ordinary group.
+    var follows: FollowedGroup? = nil
 }
 
 extension SessionWorkspaceSnapshot {

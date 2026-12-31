@@ -35,10 +35,10 @@ extension SavedWorkspaceGroupCapture {
     private func makeCopy(
         keepingFrom earlier: SavedSidebarGroup?
     ) throws(SavedWorkspaceGroupError) -> SavedSidebarGroup {
-        let keptWorkspaces = earlier?.workspacesToKeep(
+        let keptWorkspaces = (earlier?.workspacesToKeep(
             capturedStableIds: Set(workspaces.compactMap(\.stableId)),
             departedStableIds: departedStableIds
-        ) ?? []
+        ) ?? []).leavingOutViews(alreadyIn: { hostID in workspaces.map { $0.hostContents(on: hostID) } }, of: group.follows)
         let capturedWorkspaces = earlier?.fillingGaps(
             in: workspaces, tabsNotRunning: tabsNotRunning,
             hasScrollback: hasScrollback, hasFreshAgents: hasFreshAgents
@@ -99,7 +99,7 @@ extension SavedWorkspaceGroupCapture {
 }
 
 extension SessionWorkspaceGroupSnapshot {
-    /// Uses the header of another snapshot, if it is one of these workspaces.
+    /// Uses the header of another snapshot, if it is one of these workspaces, and what its record says about them.
     ///
     /// - Parameters:
     ///   - source: A group from the same copy as the workspaces, so its header has the same id there.
@@ -107,6 +107,7 @@ extension SessionWorkspaceGroupSnapshot {
     mutating func takeHeader(of source: SessionWorkspaceGroupSnapshot, from workspaces: [SessionWorkspaceSnapshot]) {
         let index = source.anchorWorkspaceId.flatMap { id in workspaces.firstIndex { $0.workspaceId == id } }
         setHeader(at: index, of: workspaces, provenance: source.anchorWorkspaceProvenance)
+        follows?.remember(workspaces, from: source.follows)
     }
 
     /// Makes one of the workspaces the header. Without one, opening picks

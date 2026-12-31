@@ -13477,7 +13477,11 @@ struct CMUXCLI {
             if let placementOpt {
                 params["placement"] = placementOpt
             }
-            let response = try client.sendV2(method: "workspace.group.new_workspace", params: params)
+            // Fork: the group can follow another Mac, which has 30 seconds to make the workspace.
+            let response = try client.sendV2(
+                method: "workspace.group.new_workspace", params: params,
+                responseTimeout: max(SocketClient.responseTimeoutSeconds, 40)
+            )
             if jsonOutput {
                 print(jsonString(formatIDs(response, mode: idFormat)))
             } else if let wsId = response["workspace_ref"] as? String {

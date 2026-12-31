@@ -411,11 +411,27 @@ final class DeviceLink {
 
     // MARK: - Sync and events
 
+    /// Fork: how far a list of the host's workspaces and groups goes.
+    struct ListPosition: Equatable {
+        let workspaces: MobileSyncCursor?
+        let groups: MobileSyncCursor?
+    }
+
+    /// Fork: how far `mirror` goes now.
+    var listPosition: ListPosition {
+        ListPosition(workspaces: mirror.workspaces.cursor, groups: mirror.groups.cursor)
+    }
+
     /// The explicit Refresh verb's awaitable half: re-fetch the synced tree now
     /// on a live link (a reconnect fetches on its own).
-    func fetchNow() async {
-        guard phase == .connected else { return }
-        await performFetch(generation: generation)
+    ///
+    /// Fork: returns how far the host's answer went, or nil without an answer. The host answers with
+    /// workspaces and groups from one moment, but sends changes of the two one after the other. So the
+    /// mirror has both from one moment only while `listPosition` is what this returned.
+    @discardableResult
+    func fetchNow() async -> ListPosition? {
+        guard phase == .connected else { return nil }
+        return await performFetch(generation: generation)
     }
 
     private func scheduleFetch() {
@@ -428,33 +444,40 @@ final class DeviceLink {
         }
     }
 
-    private func performFetch(generation: UInt64) async {
-        guard generation == self.generation else { return }
+    @discardableResult
+    private func performFetch(generation: UInt64) async -> ListPosition? { // Fork: how far the answer went
+        guard generation == self.generation else { return nil }
         let coder = MobileSyncFrameCoder()
         do {
             let params = try coder.jsonObject(from: mirror.fetchRequest)
             let object = try await request("mobile.sync.fetch", params: params)
-            guard generation == self.generation else { return }
-            let response = try coder.decode(MobileSyncFetchResponse.self, fromJSONObject: object)
+            guard generation == self.generation else { return nil }
+            var response = try coder.decode(MobileSyncFetchResponse.self, fromJSONObject: object) // Fork: `var`
             if mirror.apply(response: response) == .gap {
                 // The cursor fell behind the host's tombstone ring: cold start.
                 mirror.reset()
                 terminalList = .pending // Fork
                 let cold = try coder.jsonObject(from: mirror.fetchRequest)
                 let retry = try await request("mobile.sync.fetch", params: cold)
-                guard generation == self.generation else { return }
-                _ = mirror.apply(response: try coder.decode(MobileSyncFetchResponse.self, fromJSONObject: retry))
+                guard generation == self.generation else { return nil }
+                response = try coder.decode(MobileSyncFetchResponse.self, fromJSONObject: retry) // Fork: kept for its position
+                _ = mirror.apply(response: response)
             }
             terminalList = mirror.workspaces.hasState ? .current : .failed // Fork
             onChange?()
+            return ListPosition( // Fork
+                workspaces: response.workspaces.map { MobileSyncCursor(epoch: response.epoch, rev: $0.rev) },
+                groups: response.groups.map { MobileSyncCursor(epoch: response.epoch, rev: $0.rev) }
+            )
         } catch {
-            guard generation == self.generation else { return }
+            guard generation == self.generation else { return nil }
             deviceLinkLog.error("device sync fetch failed \(self.instance.wireValue, privacy: .private(mask: .hash)): \(String(describing: error), privacy: .private)")
             // Fork: a pane may be waiting for the list. A list from earlier on this connection still counts.
             if terminalList == .pending {
                 terminalList = .failed
                 onChange?()
             }
+            return nil
         }
     }
 

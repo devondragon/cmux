@@ -10,10 +10,10 @@ import Security
 /// Fork: lets paired Macs use this Mac's workspaces while the setting is on.
 ///
 /// The listener decides who gets in. From then on a connection belongs to this type, which ends
-/// it when the pairing is removed, the setting is turned off, a policy forbids it or the pairings
-/// can't be read.
+/// it when the pairing is removed, the setting is turned off, a policy forbids it, the pairings
+/// can't be read or the app quits.
 ///
-/// Ending access always goes in this order: first the setting, the policy or the pairing changes,
+/// Ending access always goes in this order: first the setting, the policy, the pairing or the quit changes,
 /// and then the registered connections close. A new connection goes the other way: it is
 /// registered first and then checked. So one of the two always sees the other.
 @MainActor
@@ -69,6 +69,8 @@ final class RemoteMacHost {
     }
 
     let preferences: RemoteMacPreferences
+    /// Whether the app is quitting. Nobody may connect then.
+    @ObservationIgnored private(set) var isQuitting = false
 
     private var connectionCounts: [RemoteMacID: Int] = [:]
 
@@ -173,8 +175,20 @@ final class RemoteMacHost {
         await update()
     }
 
+    /// Ends every connection while the app quits. If the quit is stopped, the host listens again.
+    ///
+    /// Before the app exits, it ends agents and waits for terminals. Their workspaces close one by
+    /// one, and a laptop would take that for workspaces that the user closed.
+    func setQuitting(_ quitting: Bool) {
+        isQuitting = quitting
+        guard isStarted else { return }
+        // At once, so nothing that closes from here on reaches a laptop.
+        if quitting { disconnect(nil) }
+        Task { await update() }
+    }
+
     private var isAllowed: Bool {
-        isStarted && preferences.allowsConnections && !isBanned()
+        isStarted && !isQuitting && preferences.allowsConnections && !isBanned()
     }
 
     private func policyMayHaveChanged() async {

@@ -190,7 +190,8 @@ struct SidebarNewLocalWorkspaceTests {
         #expect(created.currentDirectory == fixture.root.path)
     }
 
-    @Test func commandNWithoutAWindowKeepsTheInitialWorkspace() throws {
+    // Fork: puts `AppDelegate.shared` back, which the new delegate replaces.
+    @Test(.exclusiveAppContext) func commandNWithoutAWindowKeepsTheInitialWorkspace() throws {
         let app = AppDelegate()
         #expect(app.mainWindowContexts.isEmpty)
         #expect(app.performNewLocalWorkspaceAction(debugSource: "test.local.noWindow"))
@@ -208,6 +209,8 @@ struct SidebarNewLocalWorkspaceTests {
 private extension SidebarNewLocalWorkspaceTests {
     @MainActor
     final class Fixture {
+        /// Fork: the new delegate replaces it, and ``tearDown()`` puts it back.
+        let previousApp = AppDelegate.shared
         let app = AppDelegate()
         let manager: TabManager
         let root: URL
@@ -258,6 +261,8 @@ private extension SidebarNewLocalWorkspaceTests {
             app.forgetRecoverableMainWindowRoute(windowId: windowID)
             defaults.removePersistentDomain(forName: suiteName)
             try? FileManager.default.removeItem(at: root)
+            AppDelegate.shared = previousApp
+            if let previousApp { GhosttyApp.terminalSurfaceRegistry.attachRouteRetirer(previousApp) }
         }
     }
 }

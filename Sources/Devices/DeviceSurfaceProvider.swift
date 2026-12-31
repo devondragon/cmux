@@ -1,3 +1,4 @@
+import AppKit
 import CMUXMobileCore
 import CmuxCloud
 import CmuxCore
@@ -34,7 +35,14 @@ final class DeviceSurfaceProvider: SurfaceProvider {
         didAccept: { [weak self] in self?.publish() }
     )
     /// Fork: sizing this Mac asks for on each terminal it mirrors; nil keeps the host's.
+    /// With one, this Mac's size counts only for terminals that the user uses here.
     var preferredSizingPolicy: TerminalSizingPolicy?
+    /// Fork: whether a terminal that gets the focus gets it from the user: the app is active, and the terminal's
+    /// window is the key window.
+    var isAppActive: @MainActor () -> Bool = { NSApp.isActive }
+    var isKeyWindow: @MainActor (NSWindow) -> Bool = { $0.isKeyWindow }
+    /// Fork: for terminals that have the focus before the user comes to their window.
+    var arrivals: RemoteMacWindowArrivals?
     /// Fork: called after everything this Mac publishes, which includes each change of the link.
     var onPublish: (@MainActor () -> Void)?
     private var restoreTasks: [UUID: Task<Void, Never>] = [:]
@@ -329,12 +337,14 @@ final class DeviceSurfaceProvider: SurfaceProvider {
                 }
             }
         }
+        session.preferredSizingPolicy = preferredSizingPolicy // Fork
         session.bind(surface: created.surface)
         // Only a pane this session actually adopted writes into the relay. A
         // reservation that fell through to a new pane keeps its own owner.
         if let adoptedRelay { session.adopt(adoptedRelay) }
         sessions[created.panelID] = session
-        session.preferredSizingPolicy = preferredSizingPolicy // Fork
+        // Fork: a terminal that the user made here is in use.
+        watchUse(of: created.panelID, in: created.workspaceID, isInUse: adoptedRelay != nil)
         session.start()
         Self.setInitialTitle(resource.title, panelID: created.panelID, workspaceID: created.workspaceID)
         return SurfaceProjection(

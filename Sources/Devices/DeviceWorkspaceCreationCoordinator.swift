@@ -8,6 +8,10 @@ final class DeviceWorkspaceCreationCoordinator {
     private let operations: CloudWorkspaceOperationController
     private let create: @MainActor (SurfaceMachineID, TabManager) async throws -> Void
     private let analytics: ProductAnalytics // Fork
+    /// Fork: paired Macs need no account, so this one runs without Cloud, and nothing that ends Cloud stops it.
+    let pairedMacOperations = CloudWorkspaceOperationController(
+        isAvailable: { true }, notificationCenter: NotificationCenter()
+    )
 
     init(
         operations: CloudWorkspaceOperationController,
@@ -22,6 +26,7 @@ final class DeviceWorkspaceCreationCoordinator {
     func start(on machine: SurfaceMachineID, in manager: TabManager) -> Bool {
         guard machine.isDevice else { return false }
         let origin = manager.selectedWorkspace
+        let operations = machine.pairedHostID == nil ? operations : pairedMacOperations // Fork
         return operations.start(key: "new-device-workspace." + machine.rawValue) { [create, analytics, weak manager, weak origin] in
             guard let manager else { return }
             do {
@@ -31,6 +36,10 @@ final class DeviceWorkspaceCreationCoordinator {
                 if machine.pairedHostID == nil { analytics.featureUsed(.devices) }
             } catch is CancellationError {
                 throw CancellationError()
+            } catch let error as RemoteMacGroupWorkspaceError { // Fork: every error of a paired Mac, with its own words
+                let workspace = manager.tabs.first { $0 === origin } ?? manager.selectedWorkspace
+                workspace?.showNewWorkspaceFailure(error, hostID: machine.pairedHostID?.hex ?? "")
+                throw error
             } catch {
                 if let origin {
                     let requestID = origin.cloudPaneCreationFailureStore.beginRequest()

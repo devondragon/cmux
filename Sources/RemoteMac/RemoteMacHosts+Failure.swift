@@ -7,6 +7,10 @@ extension RemoteMacHosts {
         case invalidAddress
         /// The host closed the workspace in the meantime.
         case workspaceNotFound
+        /// The host closed or ungrouped the group in the meantime.
+        case groupNotFound
+        /// There was no window, and the app couldn't make one.
+        case noWindow
         /// This Mac is still telling a host that it was removed.
         case removalInProgress
 
@@ -21,6 +25,16 @@ extension RemoteMacHosts {
                 String(
                     localized: "remoteMac.error.workspaceNotFound",
                     defaultValue: "This workspace is no longer open on the other Mac."
+                )
+            case .groupNotFound:
+                String(
+                    localized: "remoteMac.error.groupNotFound",
+                    defaultValue: "This group is no longer open on the other Mac."
+                )
+            case .noWindow:
+                String(
+                    localized: "remoteMac.error.noWindow",
+                    defaultValue: "dmux couldn't open a window. Open one with File > New Window, then try again."
                 )
             case .removalInProgress:
                 String(

@@ -1022,6 +1022,11 @@ final class MobileHostService {
                 if request.method == "phone_push.keys.exchange" {
                     return await MobileHostService.shared.handlePhonePushKeyExchange(request)
                 }
+                // Fork: with a group, a paired Mac's workspace goes where the group's own `+` puts it.
+                if case .pairedMac = authorization, request.method == "workspace.create",
+                   request.params["group_id"] != nil {
+                    return await TerminalController.shared.createWorkspaceForPairedMac(request)
+                }
                 let result = await TerminalController.shared.mobileHostHandleRPC(
                     request,
                     executionContext: MobileHostRPCExecutionContext(

@@ -102,7 +102,11 @@ extension CMUXCLI {
             params["layout"] = layoutObj
         }
         try applyFocusOption(focusOpt, defaultValue: false, to: &params)
-        let response = try client.sendV2(method: "workspace.create", params: params)
+        // Fork: a group can follow another Mac, which has 30 seconds to make the workspace.
+        let response = try client.sendV2(
+            method: "workspace.create", params: params,
+            responseTimeout: groupOpt == nil ? nil : max(SocketClient.responseTimeoutSeconds, 40)
+        )
         let wsId = (response["workspace_ref"] as? String) ?? (response["workspace_id"] as? String) ?? ""
         if jsonOutput && honorJSONOutput {
             print(jsonString(formatIDs(response, mode: idFormat)))

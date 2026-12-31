@@ -62,7 +62,9 @@ From the ticket:
 - Either Mac can remove a pairing. Removing it on the host ends any live
   connection.
 - "Allow connections from my other Macs" is off by default.
-- Terminals resize to the Mac in use, and the link reconnects by itself.
+- Terminals resize to the Mac in use, and the link reconnects by itself. A Mac
+  is in use for a terminal once its user focuses it there or types into it. A
+  terminal that is only open there keeps its size.
 
 On December 27, 2026:
 
@@ -295,7 +297,7 @@ are the requests the mirroring code sends today:
 | --- | --- | --- |
 | Link | `mobile.host.status`, `mobile.events.probe`, `mobile.events.subscribe`, `mobile.sync.fetch` | Only the event topics in `DeviceLink.eventTopics` |
 | Terminals | `mobile.terminal.create`, `.close`, `.rename`, `.input`, `.replay`, `.viewport`, `.reattach`, `.size_policy.set`, `.participant.disconnect` | Only parameters the client sends |
-| Workspaces | `workspace.create`, `workspace.close`, `workspace.action` | Create takes a title and focus. Action takes only `rename` and `clear_name` |
+| Workspaces | `workspace.create`, `workspace.close`, `workspace.action` | Create takes a title, focus, and one of the host's groups (since DMX-19). Action takes only `rename` and `clear_name` |
 | Layout | `device.workspace.layout`, `device.workspace.layout.apply`, `device.workspace.terminal.create` | Only parameters the client sends. The handler checks them for changes but not for reads |
 | Notifications | `notification.feed.list`, `notification.feed.mark_read` | |
 

@@ -26,7 +26,7 @@ public struct RemoteMacRequestRules: Sendable {
         "mobile.terminal.reattach": viewer.union(["as_viewer"]),
         "mobile.terminal.size_policy.set": surface.union(["policy"]),
         "mobile.terminal.participant.disconnect": surface.union(["participant_id", "client_id"]),
-        "workspace.create": ["title", "focus"],
+        "workspace.create": ["title", "focus", "group_id"],
         "workspace.close": ["workspace_id"],
         "workspace.action": ["workspace_id", "action", "title"],
         "device.workspace.layout": ["workspace_id"],

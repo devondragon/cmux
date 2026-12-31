@@ -1,7 +1,9 @@
 import SwiftUI
 
 /// Fork: one of a connected host's workspaces in the Connect window.
-struct RemoteMacConnectWorkspaceView: View {
+///
+/// It is compared without its closure, so that the progress of a group doesn't draw it again.
+struct RemoteMacConnectWorkspaceView: View, Equatable {
     private typealias Row = RemoteMacConnectRowView
     /// Puts the name below the host's name, which follows its symbol.
     static let indent: CGFloat = 22
@@ -11,6 +13,10 @@ struct RemoteMacConnectWorkspaceView: View {
     let isInGroup: Bool
     let canOpen: Bool
     let onOpen: () -> Void
+
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.workspace == rhs.workspace && lhs.isInGroup == rhs.isInGroup && lhs.canOpen == rhs.canOpen
+    }
 
     var body: some View {
         HStack(spacing: Row.columnSpacing) {

@@ -161,6 +161,13 @@ extension TerminalController {
                     data: ["group_id": groupID.uuidString]
                 ))
             }
+            // Fork: a phone's request must not go on to a third Mac, and a shell here would not belong there.
+            guard AppDelegate.shared?.hostWorkspaceStarter(inFollowedGroup: groupID, of: preparation.tabManager) == nil else {
+                return .failure(.err(
+                    code: "invalid_state", message: "The group belongs to another Mac",
+                    data: ["group_id": groupID.uuidString]
+                ))
+            }
             guard validation.1 else {
                 return .failure(.err(
                     code: "invalid_params",

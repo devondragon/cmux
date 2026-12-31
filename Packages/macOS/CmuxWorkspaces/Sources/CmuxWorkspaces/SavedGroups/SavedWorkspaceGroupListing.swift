@@ -20,4 +20,7 @@ public struct SavedWorkspaceGroupListing: Sendable, Equatable, Identifiable {
     public let isReadable: Bool
     /// The version of the file that this row describes, or `nil` if it could not be determined.
     public let revision: SavedWorkspaceGroupRevision?
+    /// The group on another Mac that the saved group follows, or `nil` for an
+    /// ordinary group or when the file cannot be read.
+    public let followedGroup: FollowedGroup?
 }
