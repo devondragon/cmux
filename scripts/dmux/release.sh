@@ -5,12 +5,15 @@
 #   scripts/dmux/release.sh build VERSION [--from-branch] [--no-notarize]
 #   scripts/dmux/release.sh draft VERSION --notes FILE
 #   scripts/dmux/release.sh publish VERSION
+#   scripts/dmux/release.sh cask VERSION
 #
 # build    makes everything on this Mac and uploads only to Apple's notary
 #          service. --from-branch allows a commit that isn't on classic, and
 #          --no-notarize skips Apple. Neither result can be drafted.
 # draft    uploads the result to a draft release that only you can see
-# publish  makes the draft public. Installed copies offer it within a day.
+# publish  makes the draft public and updates the Homebrew cask. Installed copies
+#          offer the release within a day.
+# cask     only updates the cask, for when that failed in publish
 #
 # See docs/dmux-releases.md for the one-time setup.
 set -euo pipefail
@@ -18,6 +21,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 
 REPO="devondragon/cmux"
+TAP_REPO="devondragon/homebrew-tap"
 FEED_URL="https://github.com/$REPO/releases/latest/download/appcast.xml"
 # The public half of the update key. The private half, which signs updates, is in
 # the login keychain.
@@ -32,7 +36,7 @@ SPARKLE_SHA256="5cddb7695674ef7704268f38eccaee80e3accbf19e61c1689efff5b6116d85be
 
 fail() { echo "error: $*" >&2; exit 1; }
 step() { echo "==> $*"; }
-usage() { sed -n '2,16p' "$0"; }
+usage() { sed -n '2,17p' "$0"; }
 plist() { /usr/libexec/PlistBuddy -c "Print :$2" "$1/Contents/Info.plist"; }
 
 # Sparkle's own signing tools, checked against a fixed checksum.
@@ -221,6 +225,7 @@ publish_release() {
   for _ in {1..12}; do
     if curl -fsSL "$FEED_URL" 2>/dev/null | cmp -s - "$OUT/assets/appcast.xml"; then
       step "dmux $VERSION is out"
+      cask_release
       return
     fi
     sleep 5
@@ -228,11 +233,32 @@ publish_release() {
   fail "the release is public, but $FEED_URL doesn't show it yet. Check it again in a few minutes."
 }
 
+# Put the published release into the Homebrew cask.
+cask_release() {
+  [[ -f "$OUT/ready" ]] || fail "there is no finished build of $VERSION on this Mac"
+  [[ "$(gh api "repos/$REPO/releases/latest" --jq .tag_name)" == "$TAG" ]] || fail "$TAG isn't the latest release"
+  local sha tap
+  sha="$(shasum -a 256 "$DMG" | cut -d' ' -f1)"
+  tap="$(mktemp -d)"
+  gh repo clone "$TAP_REPO" "$tap" -- --quiet --depth 1 || fail "can't clone $TAP_REPO"
+  mkdir -p "$tap/Casks"
+  sed -e "s/VERSION/$VERSION/" -e "s/SHA256/$sha/" scripts/dmux/cask-template.rb >"$tap/Casks/dmux.rb"
+  git -C "$tap" add Casks/dmux.rb
+  if git -C "$tap" diff --cached --quiet; then
+    step "The Homebrew cask already has $VERSION"
+  else
+    git -C "$tap" commit --quiet -m "dmux $VERSION"
+    git -C "$tap" push --quiet || fail "can't push the cask. Try again with: scripts/dmux/release.sh cask $VERSION"
+    step "The Homebrew cask has $VERSION"
+  fi
+  /bin/rm -rf "$tap"
+}
+
 COMMAND="${1:-}"
 VERSION="${2:-}"
 case "$COMMAND" in
   -h|--help) usage; exit 0 ;;
-  build|draft|publish) ;;
+  build|draft|publish|cask) ;;
   *) usage >&2; exit 2 ;;
 esac
 [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "the version must look like 1.2.3"
