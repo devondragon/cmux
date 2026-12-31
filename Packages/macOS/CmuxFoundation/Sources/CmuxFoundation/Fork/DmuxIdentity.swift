@@ -10,6 +10,9 @@ import Foundation
 /// app's control socket and update feed. dmux is therefore classified as an
 /// isolated, locally built channel, the same way cmux treats staging builds.
 public enum DmuxIdentity {
+    /// The app's name.
+    public static let appName = "dmux"
+
     /// The dmux app's bundle identifier.
     public static let bundleIdentifier = "com.devondragon.dmux"
 

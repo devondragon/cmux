@@ -1,5 +1,6 @@
 import AppKit
 import CmuxFeedback
+import CmuxFoundation
 import SwiftUI
 
 extension cmuxApp {
@@ -26,7 +27,9 @@ extension cmuxApp {
             Divider()
 
             helpResourceButton(.githubIssues)
-            helpResourceButton(.discord)
+            if !DmuxIdentity.isRunningApp { // Fork
+                helpResourceButton(.discord)
+            }
             if let offer = ProUpgradePresenter.currentUpgradeOffer {
                 Button(ProUpgradePresenter.upgradeMenuTitle(for: offer)) {
                     ProUpgradePresenter.present(source: .helpMenu)

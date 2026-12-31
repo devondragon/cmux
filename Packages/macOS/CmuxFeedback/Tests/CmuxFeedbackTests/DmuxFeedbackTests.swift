@@ -21,6 +21,12 @@ struct DmuxFeedbackTests {
         #expect(opened.isEmpty)
     }
 
+    @Test func aSubmissionNamesTheIssuesPage() throws {
+        let message = try #require(DmuxFeedback.notSentMessage(appBundleIdentifier: DmuxIdentity.bundleIdentifier))
+        #expect(message.contains(DmuxLinks.issues.absoluteString))
+        #expect(DmuxFeedback.notSentMessage(appBundleIdentifier: "com.cmuxterm.app") == nil)
+    }
+
     /// The upload has no address in dmux, not even one from the environment.
     @Test func dmuxHasNoUploadEndpoint() {
         let settings = FeedbackComposerSettings()

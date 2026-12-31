@@ -10437,6 +10437,11 @@ struct CMUXCLI {
         CLIExecutableLocator.enclosingAppBundle()?.bundleURL.path ?? "cmux"
     }
 
+    /// Fork: whether this command-line tool is the one inside dmux.
+    static var isInsideDmux: Bool {
+        DmuxIdentity.matches(CLIExecutableLocator.enclosingAppBundle()?.bundleIdentifier)
+    }
+
     private func runFeedback(
         commandArgs: [String],
         socketPath: String,
@@ -10450,6 +10455,19 @@ struct CMUXCLI {
 
         if let unknown = remaining.first {
             throw CLIError(message: "feedback: unknown flag '\(unknown)'. Known flags: --email <email>, --body <text>, --image <path>")
+        }
+
+        // Fork: dmux names its issues page and sends nothing.
+        if Self.isInsideDmux {
+            let url = DmuxLinks.issues.absoluteString
+            print(jsonOutput ? jsonString(["submitted": false, "url": url] as [String: Any]) : url)
+            if emailOpt != nil || bodyOpt != nil || !imagePaths.isEmpty {
+                cliWriteStderr(String(
+                    localized: "cli.feedback.dmux.notSent",
+                    defaultValue: "dmux sent nothing. Open an issue on that page instead."
+                ) + "\n")
+            }
+            return
         }
 
         let client = try connectClient(
@@ -21597,6 +21615,12 @@ struct CMUXCLI {
             return forkSubcommandUsage()
         case "sessions", "session-debug": return sessionsUsage()
         case "session": return sessionCommandUsage()
+        case "feedback" where Self.isInsideDmux: // Fork
+            return """
+            Usage: cmux feedback
+
+            Print the page for bug reports and feedback about dmux: \(DmuxLinks.issues.absoluteString)
+            """
         case "feedback":
             return """
             Usage: cmux feedback
@@ -45900,7 +45924,7 @@ export default {
 
         let logo = """
         \(c1)  ::\(reset)
-        \(c2)    ::::\(reset)              \(c1)c\(c2)m\(c3)u\(c7)x\(reset)
+        \(c2)    ::::\(reset)              \(c1)\(Self.isInsideDmux ? "d" : "c")\(c2)m\(c3)u\(c7)x\(reset)
         \(c3)      ::::::\(reset)
         \(c4)        ::::::\(reset)        \(tagline)the open source terminal\(reset)
         \(c5)      ::::::\(reset)          \(tagline)built for coding agents\(reset)
@@ -45953,9 +45977,14 @@ export default {
         print(shortcutLines.joined(separator: "\n"))
         print()
         print("  \(bold)Docs\(reset)\(subdued)                https://cmux.com/docs\(reset)")
-        print("  \(bold)Discord\(reset)\(subdued)             https://discord.gg/xsgFEVrWCZ\(reset)")
-        print("  \(bold)GitHub\(reset)\(subdued)              https://github.com/manaflow-ai/cmux (please leave a star ⭐)\(reset)")
-        print("  \(bold)Email\(reset)\(subdued)               founders@cmux.com\(reset)")
+        if Self.isInsideDmux { // Fork
+            print("  \(bold)GitHub\(reset)\(subdued)              \(DmuxLinks.repository.absoluteString)\(reset)")
+            print("  \(bold)Issues\(reset)\(subdued)              \(DmuxLinks.issues.absoluteString)\(reset)")
+        } else {
+            print("  \(bold)Discord\(reset)\(subdued)             https://discord.gg/xsgFEVrWCZ\(reset)")
+            print("  \(bold)GitHub\(reset)\(subdued)              https://github.com/manaflow-ai/cmux (please leave a star ⭐)\(reset)")
+            print("  \(bold)Email\(reset)\(subdued)               founders@cmux.com\(reset)")
+        }
         print()
         print("  \(subdued)Run \(reset)\(bold)cmux --help\(reset)\(subdued) for all commands.\(reset)")
         print("  \(subdued)Run \(reset)\(bold)cmux feedback\(reset)\(subdued) to report a bug.\(reset)")

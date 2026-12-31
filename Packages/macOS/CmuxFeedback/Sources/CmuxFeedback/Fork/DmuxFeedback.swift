@@ -13,6 +13,18 @@ public enum DmuxFeedback {
         appBundleIdentifier: String? = Bundle.main.bundleIdentifier,
         open: (URL) -> Void = { NSWorkspace.shared.open($0) }
     ) -> Bool {
-        false
+        guard DmuxIdentity.matches(appBundleIdentifier) else { return false }
+        open(DmuxLinks.issues)
+        return true
+    }
+
+    /// The answer to a script that submits feedback to dmux, or nil in cmux.
+    static func notSentMessage(appBundleIdentifier: String? = Bundle.main.bundleIdentifier) -> String? {
+        guard DmuxIdentity.matches(appBundleIdentifier) else { return nil }
+        return String(format: String(
+            localized: "feedback.dmux.notSent",
+            defaultValue: "dmux doesn't send feedback. Open an issue at %@ instead.",
+            bundle: .module
+        ), DmuxLinks.issues.absoluteString)
     }
 }

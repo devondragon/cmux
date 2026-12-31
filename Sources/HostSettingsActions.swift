@@ -1,5 +1,6 @@
 import CmuxCloud
 import CmuxComputerUse
+import CmuxFeedback
 import AppKit
 import CMUXMobileCore
 import CmuxWorkspaces
@@ -466,6 +467,7 @@ final class HostSettingsActions: SettingsHostActions {
     }
 
     func sendFeedback() {
+        if DmuxFeedback.openIssuesPage() { return } // Fork
         guard let url = URL(string: "https://github.com/manaflow-ai/cmux/issues/new") else { return }
         NSWorkspace.shared.open(url)
     }

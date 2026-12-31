@@ -164,6 +164,11 @@ if [ -n "$note_file" ]; then
   note_text="$(cat "$note_file")"
 fi
 
+# Fork: a capture of dmux stays on this Mac. cmux's team can't help with it.
+if [ "$bundle_id" = "com.devondragon.dmux" ] && [ "$recipient" = "founders@cmux.com" ]; then
+  package_only="true"
+fi
+
 safe_base="$(basename "$profile_dir" | tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9._-]+/-/g; s/^-+//; s/-+$//')"
 [ -n "$safe_base" ] || safe_base="cmux-profile"
 archive_dir="${TMPDIR:-/tmp}/cmux-profile-submissions"

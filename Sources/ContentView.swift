@@ -10285,6 +10285,8 @@ struct ContentView: View {
     }
 
     private func presentFeedbackComposer() {
+        // Fork: every way to the form ends here. In dmux it opens the issues page.
+        if DmuxFeedback.openIssuesPage() { return }
         DispatchQueue.main.async {
             isFeedbackComposerPresented = true
         }
@@ -15839,10 +15841,11 @@ private enum SidebarHelpMenuAction {
 
 private struct SidebarHelpMenuButton: View {
     private let docsURL = URL(string: "https://cmux.com/docs")
-    private let changelogURL = URL(string: "https://cmux.com/docs/changelog")
-    private let githubURL = URL(string: "https://github.com/manaflow-ai/cmux")
-    private let githubIssuesURL = URL(string: "https://github.com/manaflow-ai/cmux/issues")
-    private let discordURL = URL(string: "https://discord.gg/xsgFEVrWCZ")
+    // Fork: dmux has its own pages, and no Discord.
+    private let changelogURL: URL? = CmuxHelpResource.changelog.url
+    private let githubURL: URL? = AboutLicenseContent.repositoryURL(for: .main)
+    private let githubIssuesURL: URL? = CmuxHelpResource.githubIssues.url
+    private let discordURL: URL? = DmuxIdentity.isRunningApp ? nil : CmuxHelpResource.discord.url
     private let helpTitle = String(localized: "sidebar.help.button", defaultValue: "Help")
     private let buttonSize = SidebarFooterButtonMetrics.buttonSize
 #if DEBUG
