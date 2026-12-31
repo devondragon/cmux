@@ -672,11 +672,26 @@ extension MobileHostAuthorizationTests.RemoteMacGroupTests {
         await tearDown(opened.host)
     }
 
-    @Test(arguments: [Refusal.away, .bad])
+    /// What the message says when the host may have made it. Nothing opens it later, as it would in a followed group.
+    private static let unclear = "It isn't clear whether Studio made the workspace. If it did, it is in the list under File > Connect to Remote dmux Host. Check that before you try again."
+
+    /// Waits for the message, and checks that it can be seen over every kind of tab and offers no Retry.
+    private func expectMessage(
+        _ text: String, title: String, in workspace: Workspace, sourceLocation: SourceLocation = #_sourceLocation
+    ) async {
+        #expect(await waitForFailure(in: workspace, sourceLocation: sourceLocation) == text, sourceLocation: sourceLocation)
+        let store = workspace.cloudPaneCreationFailureStore
+        #expect(store.failure?.displayTitle == title, sourceLocation: sourceLocation)
+        #expect(store.failure?.recoveryText == "", sourceLocation: sourceLocation)
+        #expect(store.failure?.isAboutWorkspace == true, sourceLocation: sourceLocation)
+        #expect(!store.canRetry, sourceLocation: sourceLocation)
+    }
+
+    @Test(arguments: [Refusal.away, .bad, .unavailable, .unknown])
     func belowTheRowsAHostThatMakesNoneIsNamed(_ refusal: Refusal) async throws {
         let opened = try await shareThree()
         _ = try await follow(opened)
-        let before = manager.tabs.map(\.id)
+        let before = manager.tabs.map(\.id), isUnclear = [.unavailable, .unknown].contains(refusal)
         if refusal == .away {
             laptop.hosts.disconnect(opened.id)
         } else {
@@ -684,12 +699,56 @@ extension MobileHostAuthorizationTests.RemoteMacGroupTests {
         }
         try doubleClickBelowTheRows(of: opened)
         let selected = try #require(manager.selectedWorkspace)
-        #expect(await waitForFailure(in: selected) == refusal.message)
-        #expect(selected.cloudPaneCreationFailureStore.failure?.displayTitle == "Failed to create workspace.")
+        await expectMessage(
+            isUnclear ? Self.unclear : refusal.message, title: isUnclear ? "New Workspace" : "Failed to create workspace.",
+            in: selected
+        )
         await finishPasses(opened.id)
         #expect(manager.tabs.map(\.id) == before)
         #expect(manager.selectedTabId == selected.id)
         #expect(count("workspace.create", opened) == (refusal == .away ? 0 : 1))
+        await tearDown(opened.host)
+    }
+
+    /// The host made it, and the link ended before its answer. The user must hear of it, or they try again.
+    @Test func belowTheRowsALinkThatEndsMeanwhileIsNamed() async throws {
+        let opened = try await shareThree()
+        _ = try await follow(opened)
+        let before = Set(manager.tabs.map(\.id))
+        hook.answerCreate = { request in
+            let result = await TerminalController.shared.mobileHostHandleRPC(request)
+            laptop.hosts.disconnect(opened.id)
+            return result
+        }
+        try doubleClickBelowTheRows(of: opened)
+        let selected = try #require(manager.selectedWorkspace)
+        await expectMessage(Self.unclear, title: "New Workspace", in: selected)
+
+        // It is in the list that the message names, and nothing asks for another one.
+        await laptop.connect(opened.id)
+        await catchUp(opened)
+        let made = manager.tabs.filter { !before.contains($0.id) }
+        #expect(made.count == 1)
+        let id = try #require(made.first).id.uuidString
+        await laptop.wait { laptop.entry(opened.id)?.workspaces.contains { $0.id == id } == true }
+        #expect(count("workspace.create", opened) == 1)
+        await tearDown(opened.host)
+    }
+
+    /// The view outlives the pairing, for example in a saved group.
+    @Test func belowTheRowsAHostThatIsNotPairedIsNamed() async throws {
+        let opened = try await shareThree()
+        _ = try await follow(opened)
+        let before = manager.tabs.map(\.id)
+        try await laptop.store.removeHost(opened.id)
+        await laptop.hosts.readHosts()
+        try doubleClickBelowTheRows(of: opened)
+        await expectMessage(
+            "This Mac is no longer paired with the Mac of this terminal. Pair again with File > Connect to Remote dmux Host.",
+            title: "Failed to create workspace.", in: try #require(manager.selectedWorkspace)
+        )
+        #expect(manager.tabs.map(\.id) == before)
+        #expect(count("workspace.create", opened) == 0)
         await tearDown(opened.host)
     }
 
