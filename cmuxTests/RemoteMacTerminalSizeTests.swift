@@ -74,7 +74,7 @@ extension MobileHostAuthorizationTests.RemoteMacGroupTests {
             mirrors[0].onTerminalFocus?()
         }
         for mirror in mirrors {
-            mirror.surface.onManualWindowAttached = arrive
+            mirror.surface.onManualWindowAttached = { arrive() }
             mirror.surface.onManualVisibilityChanged = { _ in arrive() }
         }
         return { hadSize }
