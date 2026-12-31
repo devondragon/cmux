@@ -79,6 +79,8 @@ final class DeviceTerminalMirrorSession {
     private var sizingPolicyPending = true
     /// Fork: whether the user has used the terminal here since the link came up.
     private var isInUse = false
+    /// Fork: the user has used the terminal, but its pane has no size yet. See ``userDidUse()``.
+    private var waitsForPaneSize = false
     /// Fork: a paired Mac's terminal has the size of the Mac in use. Attaching counts as use there, so a pane that
     /// is only open here, or comes back after a lost link, takes part without a size.
     private var sendsSize: Bool { preferredSizingPolicy == nil || isInUse }
@@ -161,6 +163,9 @@ final class DeviceTerminalMirrorSession {
             // Hop out of the in-progress updateSize before re-reporting.
             Task { @MainActor [weak self] in self?.paneGridChanged() }
         }
+        surface.onPaneGeometryEstablished = { [weak self] in // Fork
+            if let self, waitsForPaneSize { userDidUse() }
+        }
         measurePaneGrid()
     }
 
@@ -212,8 +217,13 @@ final class DeviceTerminalMirrorSession {
 
     /// Fork: the user focused the terminal here, typed into it, or chose something about its size. From now on this
     /// Mac's size counts.
+    ///
+    /// When a workspace is selected, its terminal gets the focus before its pane has a size on screen. Until then it
+    /// has the size that it started with off screen, and the host would resize its program for that one too.
     func userDidUse() {
         guard !sendsSize, viewer != nil, phase != .stopped, isConnected() else { return }
+        waitsForPaneSize = surface?.committedPaneGeometry == nil
+        guard !waitsForPaneSize else { return }
         isInUse = true
         measurePaneGrid()
         // The replay tells the host about this Mac's pane.
@@ -297,6 +307,7 @@ final class DeviceTerminalMirrorSession {
     private func linkDropped() {
         adoptedRelay?.discard()
         isInUse = false // Fork: the next link starts with the host's size
+        waitsForPaneSize = false // Fork
         if phase == .attached || phase == .attaching { phase = .detached }
     }
 
@@ -322,6 +333,7 @@ final class DeviceTerminalMirrorSession {
             if phase != .stopped {
                 adoptedRelay?.discard()
                 isInUse = false // Fork
+                waitsForPaneSize = false // Fork
                 phase = .detached
             }
             return
@@ -499,6 +511,7 @@ final class DeviceTerminalMirrorSession {
             TerminalController.shared.terminalSharing.unregister(self, surfaceID: surfaceID)
         }
         surface?.onNaturalGridInputsChanged = nil
+        surface?.onPaneGeometryEstablished = nil // Fork
         if viewer.viewport != nil {
             // Fork: also while the link is down, so another mirror doesn't
             // report this pane's size after a reconnect.

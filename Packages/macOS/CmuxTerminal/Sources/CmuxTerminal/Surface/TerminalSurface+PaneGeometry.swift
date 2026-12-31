@@ -26,6 +26,8 @@ extension TerminalSurface {
     @MainActor
     @discardableResult
     public func commitPaneGeometry(_ geometry: TerminalPaneGeometry) -> Bool {
+        let isEstablished = committedPaneGeometry != nil // Fork
+        defer { if !isEstablished { onPaneGeometryEstablished?() } } // Fork
         committedPaneGeometry = geometry
         guard surface != nil else {
             startPendingRuntimeSurfaceCreationIfNeeded()
