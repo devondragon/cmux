@@ -33,6 +33,9 @@ These notes take precedence over the upstream rules below wherever they conflict
   `scripts/dmux/build-and-install.sh`; import the official app's state once with
   `scripts/dmux/import-from-cmux.sh`. Never quit or replace the official app or
   dmux for the user; the scripts refuse to run while they are open.
+- Releases (notarized DMG, own update feed) are made with `scripts/dmux/release.sh`;
+  see [docs/dmux-releases.md](docs/dmux-releases.md). `publish` needs the user's
+  explicit yes. Never push a tag that starts with `v`.
 - Run app tests with `scripts/dmux/test-unit.sh`, which takes the arguments of
   `scripts/test-unit.sh`. It signs the test app with the Developer ID
   certificate, so macOS doesn't ask for folder and privacy access again after

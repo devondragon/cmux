@@ -19,8 +19,8 @@ cd "$(dirname "$0")/../.."
 
 REPO="devondragon/cmux"
 FEED_URL="https://github.com/$REPO/releases/latest/download/appcast.xml"
-# The public half of the update key. Installed copies accept only updates that
-# are signed with the private half, which is in the login keychain.
+# The public half of the update key. The private half, which signs updates, is in
+# the login keychain.
 PUBLIC_KEY="nD4gUG8eBwCyf7SA/bJiDSXh2Son3tIrw1yllK8jHEE="
 KEY_ACCOUNT="dmux"
 NOTARY_PROFILE="${DMUX_NOTARY_PROFILE:-dmux}"
@@ -42,9 +42,10 @@ sparkle_tools() {
     mkdir -p "$dir"
     archive="$dir/sparkle.tar.xz"
     curl -fsSL --retry 3 -o "$archive" \
-      "https://github.com/sparkle-project/Sparkle/releases/download/$SPARKLE_VERSION/Sparkle-$SPARKLE_VERSION.tar.xz"
+      "https://github.com/sparkle-project/Sparkle/releases/download/$SPARKLE_VERSION/Sparkle-$SPARKLE_VERSION.tar.xz" \
+      || fail "can't download Sparkle's tools"
     echo "$SPARKLE_SHA256  $archive" | shasum -a 256 -c - >/dev/null || fail "wrong checksum for Sparkle's tools"
-    tar -xf "$archive" -C "$dir" ./bin
+    tar -xf "$archive" -C "$dir" ./bin || fail "can't unpack Sparkle's tools"
   fi
   echo "$dir/bin"
 }
@@ -138,7 +139,7 @@ build_release() {
     --assets-dir "$OUT/assets" --app "$APP" --verify-cli
 
   if [[ "$notarized" -eq 1 ]]; then
-    # dmux copies this helper out of the app, so it carries a ticket of its own.
+    # The app runs a copy of this helper outside the bundle, so it needs its own ticket.
     # Stapling changes it, and the app around it has to be signed again.
     local helper="$APP/Contents/Library/cmux Computer Use.app"
     /usr/bin/ditto -c -k --keepParent "$helper" "$OUT/helper.zip"
@@ -185,6 +186,10 @@ build_release() {
 draft_release() {
   [[ "${1:-}" == --notes && -f "${2:-}" ]] || fail "draft needs --notes FILE"
   [[ -f "$OUT/ready" ]] || fail "first run: scripts/dmux/release.sh build $VERSION"
+  # An upload that fails halfway leaves its draft behind.
+  if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
+    fail "there is already a release $TAG. If it's an old draft, delete it with: gh release delete $TAG --repo $REPO"
+  fi
   gh release create "$TAG" --repo "$REPO" --draft --target "$(cat "$OUT/ready")" \
     --title "dmux $VERSION" --notes-file "$2" \
     "$DMG" "$OUT/assets/appcast.xml" "$OUT"/assets/cmuxd-remote-*
@@ -192,7 +197,13 @@ draft_release() {
 
 publish_release() {
   [[ -f "$OUT/ready" ]] || fail "there is no finished build of $VERSION on this Mac"
+  local local_files draft_files
   [[ "$(gh release view "$TAG" --repo "$REPO" --json isDraft --jq .isDraft)" == true ]] || fail "$TAG isn't a draft"
+  [[ "$(gh release view "$TAG" --repo "$REPO" --json targetCommitish --jq .targetCommitish)" == "$(cat "$OUT/ready")" ]] \
+    || fail "the draft is for another commit than the build on this Mac"
+  draft_files="$(gh release view "$TAG" --repo "$REPO" --json assets --jq '.assets[] | .digest + " " + .name' | LC_ALL=C sort)"
+  local_files="$(shasum -a 256 "$DMG" "$OUT"/assets/* | sed -E 's#^([0-9a-f]+)  .*/#sha256:\1 #' | LC_ALL=C sort)"
+  [[ "$draft_files" == "$local_files" ]] || fail "the draft's files differ from the build on this Mac. Delete the draft and make it again."
   gh release edit "$TAG" --repo "$REPO" --draft=false --latest
   step "Waiting until the update feed shows $VERSION"
   local _
