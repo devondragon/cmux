@@ -7060,6 +7060,12 @@ struct CMUXCLI {
         case "vpn":
             try runVPNCommand(commandArgs: commandArgs, client: client, jsonOutput: jsonOutput)
 
+        case "billing" where Self.isInsideDmux: // Fork: this command only opens a checkout
+            throw CLIError(message: String(
+                localized: "cli.billing.dmux.unavailable",
+                defaultValue: "cmux billing isn't available in dmux."
+            ))
+
         case "billing":
             let (planOption, rest) = parseOption(Array(commandArgs.dropFirst()), name: "--plan")
             guard let plan = planOption, commandArgs.first == "checkout", ["go", "pro", "max"].contains(plan), rest.allSatisfy({ $0 == "--no-open" }) else {
@@ -7298,7 +7304,11 @@ struct CMUXCLI {
                             }
                             return String(format: String(localized: "machines.freeAccess.countdown.minutes", defaultValue: "%dm"), max(minutes, 1))
                         }
-                        if remaining <= 0 {
+                        if Self.isInsideDmux { // Fork: the same news without the link to pricing
+                            print(remaining <= 0
+                                ? String(localized: "machines.freeAccess.expired", defaultValue: "Free cloud access expired \u{00B7} Upgrade to Pro")
+                                : String(format: String(localized: "machines.freeAccess.expiresIn", defaultValue: "Free cloud access \u{00B7} expires in %@"), countdown(remaining)))
+                        } else if remaining <= 0 {
                             let format = String(
                                 localized: "cli.vm.list.freeAccessExpired",
                                 defaultValue: "Free cloud access has expired \u{2014} upgrade to reconnect: %1$@"
@@ -18055,8 +18065,10 @@ struct CMUXCLI {
         let downloadURL = entry?.downloadURL ?? "unknown"
         let checksumsAssetName = manifest?.checksumsAssetName ?? "unknown"
         let checksumsURL = manifest?.checksumsURL ?? "unknown"
-        let downloadCommand = "gh release download \(releaseTag) --repo manaflow-ai/cmux --pattern \(assetName)"
-        let downloadChecksumsCommand = "gh release download \(releaseTag) --repo manaflow-ai/cmux --pattern \(checksumsAssetName)"
+        // Fork: dmux's helpers come from the fork's releases, which have no attestation.
+        let repository = Self.isInsideDmux ? DmuxLinks.repositoryName : "manaflow-ai/cmux"
+        let downloadCommand = "gh release download \(releaseTag) --repo \(repository) --pattern \(assetName)"
+        let downloadChecksumsCommand = "gh release download \(releaseTag) --repo \(repository) --pattern \(checksumsAssetName)"
         let checksumVerifyCommand = "shasum -a 256 -c \(checksumsAssetName) --ignore-missing"
         let signerWorkflow = releaseTag == "nightly" || releaseTag == "rc"
             ? "manaflow-ai/cmux/.github/workflows/nightly.yml"
@@ -18085,7 +18097,7 @@ struct CMUXCLI {
             "download_command": downloadCommand,
             "download_checksums_command": downloadChecksumsCommand,
             "checksum_verify_command": checksumVerifyCommand,
-            "attestation_verify_command": verifyCommand,
+            "attestation_verify_command": Self.isInsideDmux ? NSNull() : verifyCommand as Any, // Fork
         ]
 
         if jsonOutput {
@@ -18119,7 +18131,9 @@ struct CMUXCLI {
         print("download command: \(downloadCommand)")
         print("download checksums: \(downloadChecksumsCommand)")
         print("verify checksum: \(checksumVerifyCommand)")
-        print("attestation verify: \(verifyCommand)")
+        if !Self.isInsideDmux { // Fork
+            print("attestation verify: \(verifyCommand)")
+        }
         if manifest == nil {
             print("note: this build has no embedded remote daemon manifest. Set CMUX_REMOTE_DAEMON_ALLOW_LOCAL_BUILD=1 only for dev builds.")
         }
@@ -21267,6 +21281,8 @@ struct CMUXCLI {
             never leave this Mac. Signed builds fail closed if the Network
             Extension is absent. There is no privileged fallback.
             """
+        case "billing" where Self.isInsideDmux: // Fork
+            return String(localized: "cli.billing.dmux.unavailable", defaultValue: "cmux billing isn't available in dmux.")
         case "billing":
             return "Usage: cmux billing checkout --plan <go|pro|max> [--no-open]\n\nCreate checkout for the signed-in cmux account. Max is $200/month or $1,920/year ($160/month equivalent). Payment requires browser confirmation. --no-open or --json returns the URL without opening a browser."
         case "auth":
