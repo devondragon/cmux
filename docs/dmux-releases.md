@@ -14,7 +14,9 @@ scripts/dmux/release.sh publish 1.2.3
 
 1. `build` makes, signs and notarizes everything. The result is in `~/Library/Developer/Xcode/DerivedData/dmux-release/releases/1.2.3`. Install the disk image from there and try it.
 2. `draft` uploads it to a draft that only you can see. Read the notes there once more.
-3. `publish` makes it public. Every installed copy now offers it.
+3. `publish` makes it public and updates the [Homebrew cask](https://github.com/devondragon/homebrew-tap). Every installed copy now offers the release. If only the cask failed, run `scripts/dmux/release.sh cask 1.2.3`.
+
+The cask comes from `scripts/dmux/cask-template.rb`. Change it there, because `publish` replaces the one in the tap. After a change, run `brew style` and `brew audit --cask --online devondragon/tap/dmux`.
 
 To try the script on a branch, use `build 1.2.3 --from-branch`, and add `--no-notarize` to skip Apple. Neither can be drafted. `publish` refuses a draft whose files differ from the build on this Mac.
 

@@ -44,8 +44,15 @@ This is off by default. Turn it on under **Settings > Remote Macs** on the Mac t
 
 You need a Mac with Apple silicon and macOS 14 or later.
 
-1. Download `dmux-macos-arm64.dmg` from the [latest release](https://github.com/devondragon/cmux/releases/latest).
-2. Open it and drag dmux to your Applications folder.
+With [Homebrew](https://brew.sh):
+
+```bash
+brew install --cask devondragon/tap/dmux
+```
+
+Or download `dmux-macos-arm64.dmg` from the [latest release](https://github.com/devondragon/cmux/releases/latest), open it and drag dmux to your Applications folder.
+
+Both ways install the same app, and dmux updates itself afterward. If you already have dmux from the download, `brew install --cask --adopt devondragon/tap/dmux` lets Homebrew take it over.
 
 dmux reads your Ghostty configuration, including themes, fonts and colors. Its own settings are in `~/.config/dmux/cmux.json`.
 
