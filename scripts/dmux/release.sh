@@ -195,8 +195,8 @@ publish_release() {
   [[ "$(gh release view "$TAG" --repo "$REPO" --json isDraft --jq .isDraft)" == true ]] || fail "$TAG isn't a draft"
   gh release edit "$TAG" --repo "$REPO" --draft=false --latest
   step "Waiting until the update feed shows $VERSION"
-  local try
-  for try in {1..12}; do
+  local _
+  for _ in {1..12}; do
     if curl -fsSL "$FEED_URL" 2>/dev/null | cmp -s - "$OUT/assets/appcast.xml"; then
       step "dmux $VERSION is out"
       return
