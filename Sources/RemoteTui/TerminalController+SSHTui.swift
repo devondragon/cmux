@@ -92,9 +92,10 @@ extension TerminalController {
 
     /// OpenSSH and carrier output belongs to the user's own SSH route, so it
     /// keeps its text instead of the Cloud VM fallback that hides provider detail.
-    private static func sshTuiOpenFailure(_ error: Error) -> Error {
-        guard error is SSHTuiPreflightError || error is CloudMachineLink.LinkError else { return error }
-        return SSHTuiOpenFailure(reason: CloudMachineLink.errorText(error))
+    /// Fork: every other failure names the SSH workspace too.
+    nonisolated static func sshTuiOpenFailure(_ error: Error) -> Error {
+        guard !(error is SSHTuiOpenFailure), let reason = DmuxSSHOpenErrorText.text(for: error) else { return error }
+        return SSHTuiOpenFailure(reason: reason)
     }
 }
 

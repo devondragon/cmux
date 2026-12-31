@@ -666936,6 +666936,183 @@
         }
       }
     },
+    "dmux.ssh.open.clientMissing": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This app was built without cmux-tui, the program that connects SSH workspaces. Install the latest release."
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تم إنشاء هذا التطبيق بدون cmux-tui، وهو البرنامج الذي يربط مساحات عمل SSH. ثبّت أحدث إصدار."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese App wurde ohne cmux-tui erstellt, das Programm, das SSH-Arbeitsbereiche verbindet. Installieren Sie die neueste Version."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta app se compiló sin cmux-tui, el programa que conecta los espacios de trabajo SSH. Instale la última versión."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cette app a été compilée sans cmux-tui, le programme qui connecte les espaces de travail SSH. Installez la dernière version."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このアプリには、SSH ワークスペースを接続するプログラム cmux-tui が含まれていません。最新リリースをインストールしてください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 앱에는 SSH 작업 공간을 연결하는 프로그램인 cmux-tui가 포함되어 있지 않습니다. 최신 릴리스를 설치하세요."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此应用构建时未包含 cmux-tui，即用于连接 SSH 工作区的程序。请安装最新版本。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此 App 建置時未包含 cmux-tui，也就是用來連接 SSH 工作區的程式。請安裝最新版本。"
+          }
+        }
+      }
+    },
+    "dmux.ssh.open.failed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The SSH workspace couldn't be opened: %@"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تعذّر فتح مساحة عمل SSH: %@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der SSH-Arbeitsbereich konnte nicht geöffnet werden: %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo abrir el espacio de trabajo SSH: %@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossible d’ouvrir l’espace de travail SSH : %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SSH ワークスペースを開けませんでした: %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SSH 작업 공간을 열 수 없습니다: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法打开 SSH 工作区：%@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法開啟 SSH 工作區：%@"
+          }
+        }
+      }
+    },
+    "dmux.ssh.open.timedOut": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The SSH workspace didn't open within %@ seconds."
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لم تُفتح مساحة عمل SSH خلال %@ ثانية."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der SSH-Arbeitsbereich wurde nicht innerhalb von %@ Sekunden geöffnet."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El espacio de trabajo SSH no se abrió en %@ segundos."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L’espace de travail SSH ne s’est pas ouvert en %@ secondes."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SSH ワークスペースが %@ 秒以内に開きませんでした。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SSH 작업 공간이 %@초 안에 열리지 않았습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SSH 工作区未在 %@ 秒内打开。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SSH 工作區未在 %@ 秒內開啟。"
+          }
+        }
+      }
+    },
     "dmux.cloudPlan.size": {
       "extractionState": "manual",
       "localizations": {
