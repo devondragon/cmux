@@ -17,26 +17,20 @@ struct MachinesFreeAccessBanner: View {
 
     var body: some View {
         HStack(spacing: 5) {
-            Button {
-                ProUpgradePresenter.present(source: .machinesPanelTrialBanner)
-            } label: {
-                HStack(spacing: 5) {
-                    Image(systemName: isExpired ? "lock.fill" : "clock")
-                        .font(.system(size: 10, weight: .semibold))
-                    Text(text)
-                        .cmuxFont(size: 11, monospacedDigit: true)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                    Spacer(minLength: 0)
-                    Text(String(localized: "machines.freeAccess.upgrade", defaultValue: "Upgrade"))
-                        .cmuxFont(size: 11)
-                        .underline(isHovered)
+            // Fork: a plain line where no plan is offered.
+            if DmuxCloudPlans.areOffered {
+                Button {
+                    ProUpgradePresenter.present(source: .machinesPanelTrialBanner)
+                } label: {
+                    line
                 }
+                .buttonStyle(.plain)
+                .foregroundColor(isExpired ? Color.orange : .secondary)
+                .accessibilityLabel(text)
+                .layoutPriority(1)
+            } else {
+                line.layoutPriority(1)
             }
-            .buttonStyle(.plain)
-            .foregroundColor(isExpired ? Color.orange : .secondary)
-            .accessibilityLabel(text)
-            .layoutPriority(1)
             CloudBannerDismissButton(action: onDismiss)
         }
         .padding(.horizontal, RightSidebarChromeMetrics.barHorizontalPadding)
@@ -49,6 +43,23 @@ struct MachinesFreeAccessBanner: View {
         .help(helpText)
         .accessibilityIdentifier("CloudMachinesFreeAccessBanner")
         .upgradePromptImpression(.machinesPanelTrialBanner)
+    }
+
+    private var line: some View {
+        HStack(spacing: 5) {
+            Image(systemName: isExpired ? "lock.fill" : "clock")
+                .font(.system(size: 10, weight: .semibold))
+            Text(text)
+                .cmuxFont(size: 11, monospacedDigit: true)
+                .lineLimit(1)
+                .truncationMode(.tail)
+            Spacer(minLength: 0)
+            if DmuxCloudPlans.areOffered {
+                Text(String(localized: "machines.freeAccess.upgrade", defaultValue: "Upgrade"))
+                    .cmuxFont(size: 11)
+                    .underline(isHovered)
+            }
+        }
     }
 
     private var helpText: String {

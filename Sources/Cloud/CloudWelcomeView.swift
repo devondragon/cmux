@@ -22,12 +22,14 @@ enum CloudWelcomeNextStep: Equatable {
         isAuthenticated: Bool,
         isPlanKnown: Bool,
         isPro: Bool,
-        hasCloudTeamAccess: Bool = false
+        hasCloudTeamAccess: Bool = false,
+        offersPlans: Bool = DmuxCloudPlans.areOffered // Fork
     ) -> CloudWelcomeNextStep {
         // Signed out reads like Free: Upgrade to Pro (the pricing page signs in).
-        guard isAuthenticated else { return .upgrade }
+        // Fork: without plans to offer, sign in, and let the Cloud tab say what the plan lacks.
+        guard isAuthenticated else { return offersPlans ? .upgrade : .signIn }
         guard isPlanKnown else { return .openCloud }
-        return isPro || hasCloudTeamAccess ? .enable : .upgrade
+        return isPro || hasCloudTeamAccess ? .enable : (offersPlans ? .upgrade : .openCloud)
     }
 }
 

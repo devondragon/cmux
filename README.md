@@ -38,7 +38,7 @@ This is off by default. Turn it on under **Settings > Remote Macs** on the Mac t
 
 - Choose the app that opens Markdown files.
 - Anonymous usage and crash reports to cmux's developers are off by default.
-- cmux's upgrade offers are gone from the menus and the sidebar.
+- There are no buttons or links for cmux's paid plans.
 
 ## Install
 

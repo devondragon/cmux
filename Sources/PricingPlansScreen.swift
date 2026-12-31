@@ -1,5 +1,4 @@
 import CmuxCloud
-import CmuxFoundation
 import CmuxProductAnalytics
 import AppKit
 import CMUXMobileCore
@@ -42,7 +41,7 @@ enum ProUpgradePresenter {
     /// already on the top tier or its plan is not yet known.
     @MainActor
     static var currentUpgradeOffer: CmuxPlanTier? {
-        guard !DmuxIdentity.isRunningApp else { return nil } // Fork: dmux isn't sold
+        guard DmuxCloudPlans.areOffered else { return nil } // Fork
         guard let flow = AppDelegate.shared?.auth?.accountFlow else { return .pro }
         return flow.upgradeOffer
     }
@@ -60,6 +59,7 @@ enum ProUpgradePresenter {
         analytics: ProductAnalytics = .app,
         open: @MainActor (ProUpgradeSource) -> Void = { presentAppPricingWeb(source: $0) }
     ) {
+        guard DmuxCloudPlans.areOffered else { return DmuxCloudPlans.showLimitNotice() } // Fork
         analytics.track(.upgradeOpened(source, destination: .pricingPage))
         open(source)
     }
@@ -70,6 +70,7 @@ enum ProUpgradePresenter {
     /// entry is a no-op.
     @MainActor
     static func prefetch(source: ProUpgradeSource) {
+        guard DmuxCloudPlans.areOffered else { return } // Fork
         guard BrowserAvailabilitySettings.isEnabled() else { return }
         // When an upgrade workspace already exists, present() refocuses it and
         // navigates its existing panel, so a prewarmed webview would go unused.
@@ -112,6 +113,7 @@ enum ProUpgradePresenter {
         plan: CheckoutPlan = .pro,
         analytics: ProductAnalytics = .app
     ) {
+        guard DmuxCloudPlans.areOffered else { return DmuxCloudPlans.showLimitNotice() } // Fork
         analytics.track(.upgradeOpened(source, plan: plan, destination: .checkout))
         NSWorkspace.shared.open(checkoutURL(source: source, plan: plan))
     }

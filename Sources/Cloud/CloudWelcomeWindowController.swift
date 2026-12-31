@@ -95,8 +95,10 @@ final class CloudWelcomeWindowController: NSObject, NSWindowDelegate {
         policy: ManagedDevicePolicy,
         isDebugBuild: Bool = false,
         isRunningUnderXCTest: Bool = false,
-        isUITestMode: Bool = false
+        isUITestMode: Bool = false,
+        offersPlans: Bool = DmuxCloudPlans.areOffered // Fork
     ) -> Bool {
+        guard offersPlans else { return false } // Fork: dmux doesn't advertise cmux Cloud
         guard !isDebugBuild, !isRunningUnderXCTest, !isUITestMode else { return false }
         return campaignAppVersions.contains(appVersion)
             && !hasSeenWelcome(in: defaults)

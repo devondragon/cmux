@@ -239,6 +239,7 @@ enum ProWelcomeChecklistPresenter {
 
     @MainActor
     static func presentIfNewlyPro(isPro: Bool, defaults: UserDefaults = .standard) {
+        guard DmuxCloudPlans.areOffered else { return } // Fork
         guard consumeAutomaticPresentation(
             isPro: isPro,
             defaults: defaults

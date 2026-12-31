@@ -299,7 +299,7 @@ final class NewMachineModel {
 
     func selectSize(_ memoryMb: Int) {
         if lockedMemoryOptionsMb.contains(memoryMb) {
-            guard let target = upgradePlan(for: memoryMb) else { return }
+            guard DmuxCloudPlans.areOffered, let target = upgradePlan(for: memoryMb) else { return } // Fork
             selectedUpgradePlanId = target
             showsMaxUpgrade = true
             PostHogAnalytics.shared.capture("cmux_vm_size_upgrade_prompted", properties: [
