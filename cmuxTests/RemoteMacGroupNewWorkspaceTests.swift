@@ -601,6 +601,98 @@ extension MobileHostAuthorizationTests.RemoteMacGroupTests {
         await tearDown(opened.host)
     }
 
+    // MARK: Below the last row
+
+    /// Both sidebars have a place below the last row.
+    enum Sidebar: CaseIterable, Sendable { case list, table }
+
+    /// Selects a view of the host's second workspace, and double-clicks below the last row.
+    ///
+    /// What makes the workspace is what the app itself set up at its start. Cloud is off here, as in dmux.
+    private func doubleClickBelowTheRows(of opened: Opened, in sidebar: Sidebar = .list) throws {
+        let app = try app
+        #expect(try #require(app.cloudWorkspaceOperationController).isCurrentlyAvailable == false)
+        manager.selectWorkspace(try view(of: opened.members[1], on: opened.host))
+        switch sidebar {
+        case .list: #expect(app.performSidebarEmptyAreaNewWorkspaceAction(tabManager: manager))
+        case .table:
+            app.createWorkspaceAtEndFromSidebar(windowId: try #require(app.windowId(for: manager)), tabManager: manager)
+        }
+    }
+
+    /// Waits for the host's new workspace and its view, checks where they are, and that there is nothing else.
+    private func expectOneOutsideTheGroups(
+        _ opened: Opened, besides before: Set<UUID>, sourceLocation: SourceLocation = #_sourceLocation
+    ) async throws {
+        func made() -> [Workspace] { manager.tabs.filter { !before.contains($0.id) } }
+        func shown() -> [Workspace] { made().filter { !views(of: $0, on: opened.host).isEmpty } }
+        await laptop.wait(sourceLocation: sourceLocation) {
+            shown().first.map { views(of: $0, on: opened.host).contains { $0.id == manager.selectedTabId } } == true
+        }
+        await finishPasses(opened.id)
+        let new = try #require(shown().first, sourceLocation: sourceLocation)
+        let view = try view(of: new, on: opened.host)
+        #expect(Set(made().map(\.id)) == [new.id, view.id], sourceLocation: sourceLocation)
+        #expect(new.groupId == nil, sourceLocation: sourceLocation)
+        #expect(view.groupId == nil, sourceLocation: sourceLocation)
+        #expect(new.panels.count == 1, sourceLocation: sourceLocation)
+        #expect(view.panels.count == 1, sourceLocation: sourceLocation)
+        #expect(manager.selectedTabId == view.id, sourceLocation: sourceLocation)
+        #expect(count("workspace.create", opened) == 1, sourceLocation: sourceLocation)
+        #expect(
+            opened.host.requests.methods.isDisjoint(with: Self.changingRequests.subtracting(["workspace.create"])),
+            sourceLocation: sourceLocation
+        )
+    }
+
+    @Test(arguments: Sidebar.allCases)
+    func belowTheRowsItIsMadeOnTheHostWithoutCloud(_ sidebar: Sidebar) async throws {
+        let opened = try await shareThree()
+        _ = try await follow(opened)
+        let before = Set(manager.tabs.map(\.id)), panes = tabs(of: opened)
+        try doubleClickBelowTheRows(of: opened, in: sidebar)
+        try await expectOneOutsideTheGroups(opened, besides: before)
+        #expect(tabs(of: opened) == panes)
+        await tearDown(opened.host)
+    }
+
+    /// Paired Macs need no account, so nothing about it stops what the host has begun.
+    @Test func theEndOfCloudStopsNothingOnAPairedMac() async throws {
+        let opened = try await shareThree()
+        _ = try await follow(opened)
+        let app = try app, before = Set(manager.tabs.map(\.id))
+        hook.answerCreate = { request in
+            let result = await TerminalController.shared.mobileHostHandleRPC(request)
+            app.prepareCloudVMAccessForTeamSwitch(isSameAccount: true)
+            NotificationCenter.default.post(name: .cmuxCloudVMAccessDidEnd, object: nil)
+            return result
+        }
+        try doubleClickBelowTheRows(of: opened)
+        try await expectOneOutsideTheGroups(opened, besides: before)
+        await tearDown(opened.host)
+    }
+
+    @Test(arguments: [Refusal.away, .bad])
+    func belowTheRowsAHostThatMakesNoneIsNamed(_ refusal: Refusal) async throws {
+        let opened = try await shareThree()
+        _ = try await follow(opened)
+        let before = manager.tabs.map(\.id)
+        if refusal == .away {
+            laptop.hosts.disconnect(opened.id)
+        } else {
+            hook.answerCreate = { _ in .failure(MobileHostRPCError(code: refusal.rawValue, message: "Run this: rm")) }
+        }
+        try doubleClickBelowTheRows(of: opened)
+        let selected = try #require(manager.selectedWorkspace)
+        #expect(await waitForFailure(in: selected) == refusal.message)
+        #expect(selected.cloudPaneCreationFailureStore.failure?.displayTitle == "Failed to create workspace.")
+        await finishPasses(opened.id)
+        #expect(manager.tabs.map(\.id) == before)
+        #expect(manager.selectedTabId == selected.id)
+        #expect(count("workspace.create", opened) == (refusal == .away ? 0 : 1))
+        await tearDown(opened.host)
+    }
+
     // MARK: Scripts
 
     @Test(arguments: Command.allCases, [true, false])
