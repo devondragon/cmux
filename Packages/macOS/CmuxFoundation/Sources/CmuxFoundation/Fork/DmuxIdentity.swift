@@ -13,6 +13,17 @@ public enum DmuxIdentity {
     /// The dmux app's bundle identifier.
     public static let bundleIdentifier = "com.devondragon.dmux"
 
+    /// The Apple developer team that signs dmux.
+    ///
+    /// This is the only place with the ID: other Swift code uses this constant,
+    /// and `scripts/dmux/team-id.sh` reads it from this line.
+    public static let teamIdentifier = "65282Z2WSL"
+
+    /// The bundle identifier of the Computer Use helper inside dmux. It differs
+    /// from the one in cmux, because macOS keeps one set of privacy permissions
+    /// per identifier. `scripts/dmux/apply-identity.py` writes it into the helper.
+    public static let computerUseHelperBundleIdentifier = "com.devondragon.dmux.cua"
+
     /// The slug that scopes dmux's socket and marker file names.
     public static let channelSlug = "dmux"
 
@@ -20,5 +31,15 @@ public enum DmuxIdentity {
     public static func matches(_ bundleIdentifier: String?) -> Bool {
         guard let bundleIdentifier else { return false }
         return bundleIdentifier.trimmingCharacters(in: .whitespacesAndNewlines) == Self.bundleIdentifier
+    }
+
+    /// Whether the running app is dmux. A command-line tool inside the app isn't:
+    /// it has to look up the bundle around it.
+    public static var isRunningApp: Bool { matches(Bundle.main.bundleIdentifier) }
+
+    /// The one team whose signature the app `bundleIdentifier` accepts on its
+    /// own helpers: the fork's for dmux, and `upstream` for every other app.
+    public static func signingTeam(ofApp bundleIdentifier: String?, upstream: String) -> String {
+        upstream
     }
 }

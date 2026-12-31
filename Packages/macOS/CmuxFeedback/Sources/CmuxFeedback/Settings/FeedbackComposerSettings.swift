@@ -48,7 +48,8 @@ public struct FeedbackComposerSettings: Sendable, Equatable {
     /// Resolves the feedback endpoint, honoring the `endpointEnvironmentKey`
     /// environment override and falling back to ``defaultEndpoint``.
     public func endpointURL(
-        environment: [String: String] = ProcessInfo.processInfo.environment
+        environment: [String: String] = ProcessInfo.processInfo.environment,
+        appBundleIdentifier: String? = Bundle.main.bundleIdentifier // Fork
     ) -> URL? {
         if let override = environment[endpointEnvironmentKey]?.trimmingCharacters(in: .whitespacesAndNewlines),
            !override.isEmpty {

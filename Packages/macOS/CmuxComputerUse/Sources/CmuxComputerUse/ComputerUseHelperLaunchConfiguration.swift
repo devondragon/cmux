@@ -35,7 +35,8 @@ struct ComputerUseHelperLaunchConfiguration: Equatable, Sendable {
         profile: ComputerUseDaemonProfile = .native,
         rootProcessIdentity: AgentPIDProcessIdentity? = AgentPIDProcessIdentity(
             pid: ProcessInfo.processInfo.processIdentifier
-        )
+        ),
+        appBundleIdentifier: String? = Bundle.main.bundleIdentifier // Fork
     ) {
         guard let rootProcessIdentity else { return nil }
         var arguments = [
