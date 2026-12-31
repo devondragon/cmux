@@ -138,6 +138,9 @@ final class CloudTeamInviteModel {
             return (String(localized: "cloudInvite.notAdmin.short", defaultValue: "Only team admins can invite."), false)
         }
         if let limit = seatLimit, let open = openSeats {
+            if open == 0, !DmuxCloudPlans.areOffered { // Fork
+                return (String(localized: "dmux.cloudPlan.seatsFull", defaultValue: "No seats left on this plan."), true)
+            }
             if open == 0 {
                 return (String(localized: "cloudInvite.seatsFull.short", defaultValue: "No seats left on this plan. Upgrade to Team to invite more."), true)
             }

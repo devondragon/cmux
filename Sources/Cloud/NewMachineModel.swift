@@ -580,13 +580,14 @@ final class NewMachineModel {
               let shortfall = pool.shortfall(vcpus: size.vcpus, memoryMb: size.memoryMb) else { return nil }
         return CloudVMResourcePool.shortfallText(
             shortfall,
-            offersUpgrade: Self.normalizedPlanId(plan?.planId) != Self.maxPlanId
+            offersUpgrade: DmuxCloudPlans.areOffered && Self.normalizedPlanId(plan?.planId) != Self.maxPlanId // Fork
         )
     }
 
     /// The free plan's access window, so nobody is surprised a week later.
     var freeAccessNoteText: String? {
         guard let plan, !plan.isPaidPlan, plan.freeAccessWindowDays > 0 else { return nil }
+        guard DmuxCloudPlans.areOffered else { return DmuxCloudPlanText.freeAccessHelp } // Fork
         let format = String(
             localized: "machines.new.plan.freeWindow",
             defaultValue: "Free plan: this machine stays reachable for %d days. Upgrade to keep it."

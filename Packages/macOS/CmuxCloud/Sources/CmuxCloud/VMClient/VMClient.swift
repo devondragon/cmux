@@ -65,12 +65,11 @@ public func formattedCloudVMHTTPError(
     let displayMessage = cloudVMString(ui?["message"]) ?? message
     // A full resource pool gets the client's action so a Max upgrade carries
     // the attributed checkout link; the server's message still names the numbers.
-    // Fork: in dmux, so do the other plan limits, because the server's action can link to checkout.
-    let usesClientAction = errorCode == "vm_resource_pool_exceeded"
-        || (isDmux && ["vm_requires_pro", "vm_memory_requires_plan"].contains(errorCode))
-    let action = usesClientAction
+    // Fork: dmux leaves offers of a plan out of the server's action.
+    let serverAction = cloudVMString(object["action"])
+    let action = errorCode == "vm_resource_pool_exceeded"
         ? defaultCloudVMAction(status: status, errorCode: errorCode, response: object, isDmux: isDmux)
-        : cloudVMString(object["action"])
+        : (isDmux ? DmuxCloudPlanText.advice(from: serverAction, errorCode: errorCode) : serverAction)
             ?? defaultCloudVMAction(status: status, errorCode: errorCode, response: object, isDmux: isDmux)
     let retryAfterSeconds = cloudVMInt(object["retryAfterSeconds"])
         ?? cloudVMInt(ui?["retryAfterSeconds"])
@@ -134,7 +133,7 @@ public func defaultCloudVMAction(
     status: Int, errorCode: String, response: [String: Any] = [:],
     isDmux: Bool = DmuxIdentity.isRunningApp // Fork
 ) -> String {
-    if isDmux, let text = dmuxCloudVMPlanAction(errorCode: errorCode) { return text } // Fork
+    if isDmux, let text = DmuxCloudPlanText.advice(errorCode: errorCode) { return text } // Fork
     switch errorCode {
     case "vm_active_limit_exceeded":
         return "Run `cmux vm ls`, then stop or delete an active VM with `cmux vm rm <id>` before retrying."

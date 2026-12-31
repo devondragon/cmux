@@ -24,7 +24,7 @@ struct CloudMachineMenuVerbs {
         let id = machine.id
         if machine.freeAccess == .expired {
             guard DmuxCloudPlans.areOffered else { // Fork: say why there is nothing to open
-                return [.header(id: "machine.\(id).locked", title: String(localized: "machines.freeAccess.expired", defaultValue: "Free cloud access expired \u{00B7} Upgrade to Pro"))]
+                return [.header(id: "machine.\(id).locked", title: DmuxCloudPlanText.freeAccessExpired)]
             }
             return [action("upgrade", id, String(localized: "machines.menu.upgradeToReconnect", defaultValue: "Upgrade to Reconnect…")) { promptUpgrade() }]
         }

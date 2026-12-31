@@ -63,7 +63,8 @@ struct MachinesFreeAccessBanner: View {
     }
 
     private var helpText: String {
-        String(
+        guard DmuxCloudPlans.areOffered else { return DmuxCloudPlanText.freeAccessHelp } // Fork
+        return String(
             format: String(
                 localized: "machines.freeAccess.help",
                 defaultValue: "Free plans keep a machine reachable for %d days after it is created. Upgrade to Pro to keep using it."

@@ -666758,6 +666758,301 @@
           }
         }
       }
+    },
+    "dmux.cloudPlan.freeAccess.expired": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Free cloud access expired"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "انتهى الوصول المجاني إلى السحابة"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kostenloser Cloud-Zugang abgelaufen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El acceso gratuito a la nube ha caducado"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Accès gratuit au cloud expiré"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無料のクラウドアクセスは期限切れです"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "무료 클라우드 이용 기간이 만료되었습니다"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "免费云端访问已到期"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "免費雲端存取已到期"
+          }
+        }
+      }
+    },
+    "dmux.cloudPlan.access": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reconnecting needs cmux Pro. The machine and its files are kept. To delete it, run `cmux vm rm <id>`."
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تتطلب إعادة الاتصال cmux Pro. يتم الاحتفاظ بالجهاز وملفاته. لحذفه، شغّل `cmux vm rm <id>`."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zum erneuten Verbinden ist cmux Pro nötig. Die Maschine und ihre Dateien bleiben erhalten. Zum Löschen führen Sie `cmux vm rm <id>` aus."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Para volver a conectarse se necesita cmux Pro. La máquina y sus archivos se conservan. Para eliminarla, ejecute `cmux vm rm <id>`."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La reconnexion nécessite cmux Pro. La machine et ses fichiers sont conservés. Pour la supprimer, exécutez `cmux vm rm <id>`."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "再接続にはcmux Proが必要です。マシンとファイルは保持されます。削除するには`cmux vm rm <id>`を実行してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다시 연결하려면 cmux Pro가 필요합니다. 머신과 파일은 유지됩니다. 삭제하려면 `cmux vm rm <id>`를 실행하세요."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新连接需要 cmux Pro。机器及其文件会保留。如需删除，请运行 `cmux vm rm <id>`。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新連線需要 cmux Pro。機器及其檔案會保留。若要刪除，請執行 `cmux vm rm <id>`。"
+          }
+        }
+      }
+    },
+    "dmux.cloudPlan.freeAccess.help": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Free plans keep a machine reachable only for a limited time after it is created."
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "في الخطط المجانية، يمكن الوصول إلى الجهاز لفترة محدودة فقط بعد إنشائه."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mit kostenlosen Tarifen ist eine Maschine nach dem Erstellen nur für begrenzte Zeit erreichbar."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Con los planes gratuitos, una máquina solo es accesible durante un tiempo limitado tras crearla."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Avec un forfait gratuit, une machine n'est accessible que pendant une durée limitée après sa création."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無料プランでは、マシンの作成後、限られた期間だけ接続できます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "무료 요금제에서는 머신을 만든 후 제한된 기간 동안만 연결할 수 있습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用免费套餐时，机器创建后只能在有限时间内连接。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用免費方案時，機器建立後只能在有限時間內連線。"
+          }
+        }
+      }
+    },
+    "dmux.cloudPlan.size": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This size is larger than your plan includes. Choose a smaller size."
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "هذا الحجم أكبر مما تتضمنه خطتك. اختر حجمًا أصغر."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Größe übersteigt Ihren Tarif. Wählen Sie eine kleinere Größe."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este tamaño supera lo que incluye su plan. Elija un tamaño menor."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cette taille dépasse ce que votre forfait inclut. Choisissez une taille plus petite."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このサイズはプランの上限を超えています。小さいサイズを選んでください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 크기는 현재 요금제에 포함된 크기보다 큽니다. 더 작은 크기를 선택하세요."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此大小超出你的套餐范围。请选择较小的大小。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此大小超出你的方案範圍。請選擇較小的大小。"
+          }
+        }
+      }
+    },
+    "dmux.cloudPlan.seatsFull": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No seats left on this plan."
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لا توجد مقاعد متبقية في هذه الخطة."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In diesem Tarif sind keine Plätze mehr frei."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No quedan plazas en este plan."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plus aucune place disponible avec ce forfait."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このプランには空きシートがありません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 요금제에 남은 자리가 없습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此套餐已无剩余席位。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此方案已無剩餘席位。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

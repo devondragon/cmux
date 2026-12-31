@@ -7306,7 +7306,7 @@ struct CMUXCLI {
                         }
                         if Self.isInsideDmux { // Fork: the same news without the link to pricing
                             print(remaining <= 0
-                                ? String(localized: "machines.freeAccess.expired", defaultValue: "Free cloud access expired \u{00B7} Upgrade to Pro")
+                                ? String(localized: "dmux.cloudPlan.freeAccess.expired", defaultValue: "Free cloud access expired")
                                 : String(format: String(localized: "machines.freeAccess.expiresIn", defaultValue: "Free cloud access \u{00B7} expires in %@"), countdown(remaining)))
                         } else if remaining <= 0 {
                             let format = String(
