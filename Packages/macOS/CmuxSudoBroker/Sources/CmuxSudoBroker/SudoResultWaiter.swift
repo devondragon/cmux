@@ -30,10 +30,14 @@ struct SudoResultWaiter {
         guard queue >= 0 else { throw SudoResultWaitError.queue(errno) }
         defer { close(queue) }
 
+        // Fork: a result is final only when the files in all of these are gone, and the
+        // last two are emptied last. Without them the waiter slept until its deadline.
         let watchedDirectories = [
             store.paths.results,
             store.paths.requests,
             store.paths.states,
+            store.paths.executions,
+            store.paths.approved,
         ].map { directory in
             Darwin.open(directory.path, O_EVTONLY | O_CLOEXEC)
         }
