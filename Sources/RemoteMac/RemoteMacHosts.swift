@@ -30,6 +30,8 @@ final class RemoteMacHosts: PairedMacPaneOwner, RemoteMacHostList {
         var groups: [String: RemoteMacWorkspaceGroup] = [:]
         /// Whether its pairing is being removed. Nothing else can be done with it then.
         var isRemoving = false
+        /// Whether the host doesn't accept this Mac until they pair again.
+        var needsPairing = false
 
         var id: RemoteMacID { host.id }
     }
@@ -42,6 +44,11 @@ final class RemoteMacHosts: PairedMacPaneOwner, RemoteMacHostList {
         /// Someone else is removing it already.
         case alreadyRunning
     }
+
+    /// Makes a finder from a closure that asks the Mac at an address for its key.
+    typealias MakeFinder = @Sendable (
+        _ identify: @escaping @Sendable (RemoteMacAddress) async throws -> RemoteMacID
+    ) -> RemoteMacFinder
 
     private struct Link {
         let provider: DeviceSurfaceProvider
@@ -68,6 +75,7 @@ final class RemoteMacHosts: PairedMacPaneOwner, RemoteMacHostList {
     private let whenWindowsAreRestored: @MainActor () async -> Void
     private let clock: any Clock<Duration>
     private let makeDialer: @Sendable (RemoteMacIdentity) -> any RemoteMacDialing
+    private let makeFinder: MakeFinder?
 
     /// Opens workspaces and groups, one after another for each host, and keeps the groups in step.
     let follower: RemoteMacGroupFollower
@@ -103,6 +111,7 @@ final class RemoteMacHosts: PairedMacPaneOwner, RemoteMacHostList {
     ///     knows which workspaces of a followed group are open.
     ///   - clock: Limits how long a script waits for a new workspace.
     ///   - savedGroups: Opens the saved copies of followed groups.
+    ///   - makeFinder: Makes what searches for hosts. Without it, none are found.
     ///   - makeDialer: Makes the dialer, which must ask the same policy.
     init(
         store: PairedMacStore,
@@ -118,6 +127,7 @@ final class RemoteMacHosts: PairedMacPaneOwner, RemoteMacHostList {
         savedGroups: @escaping @MainActor () -> SavedWorkspaceGroupController? = {
             AppDelegate.shared?.savedWorkspaceGroupController
         },
+        makeFinder: MakeFinder? = nil,
         makeDialer: @escaping @Sendable (RemoteMacIdentity) -> any RemoteMacDialing
     ) {
         self.store = store
@@ -131,6 +141,7 @@ final class RemoteMacHosts: PairedMacPaneOwner, RemoteMacHostList {
         self.whenWindowsAreRestored = whenWindowsAreRestored
         self.clock = clock
         self.makeDialer = makeDialer
+        self.makeFinder = makeFinder
         follower = RemoteMacGroupFollower(
             catalog: catalog, managers: { AppDelegate.shared?.liveWorkspaceIdentityTabManagers() ?? [] },
             savedGroups: savedGroups, isUserElsewhere: { windows.isUserElsewhere },
@@ -168,6 +179,24 @@ final class RemoteMacHosts: PairedMacPaneOwner, RemoteMacHostList {
     }
 
     // MARK: Pairing
+
+    /// Searches for Macs to pair with until the stream has no consumer any more.
+    ///
+    /// macOS can show a keychain prompt first, once. Without the key, and when policy forbids connecting,
+    /// nothing is found.
+    func findHosts() -> AsyncStream<RemoteMacFindings> {
+        AsyncStream(bufferingPolicy: .bufferingNewest(1)) { continuation in
+            let search = Task { [keys, isAllowed, makeDialer, makeFinder] in
+                defer { continuation.finish() }
+                guard let makeFinder, isAllowed(), let identity = try? await keys.identity() else { return }
+                let dialer = makeDialer(identity)
+                for await findings in makeFinder({ try await dialer.identify($0) }).findings() {
+                    continuation.yield(findings)
+                }
+            }
+            continuation.onTermination = { _ in search.cancel() }
+        }
+    }
 
     /// Pairs with the host that shows a code, and connects to it.
     ///
@@ -694,7 +723,8 @@ final class RemoteMacHosts: PairedMacPaneOwner, RemoteMacHostList {
             groups: RemoteMacWorkspaceGroup.byWorkspace(
                 provider.link.mirror.workspaces.orderedRecords, groups: provider.link.mirror.groups.orderedRecords
             ),
-            isRemoving: removals.contains(host.id)
+            isRemoving: removals.contains(host.id),
+            needsPairing: provider.link.phase != .connected && provider.link.lastFailure?.needsPairing == true
         )
     }
 }

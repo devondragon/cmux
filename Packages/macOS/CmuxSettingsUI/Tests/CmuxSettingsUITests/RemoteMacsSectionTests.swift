@@ -23,6 +23,14 @@ import Testing
         #expect(host.cancels == 1)
     }
 
+    @Test func theKeepAwakeSwitchChangesOnlyThat() async throws {
+        defer { page.close() }
+        #expect(!host.snapshot.keepsAwake)
+        try await page.click(downFrom: 595) { host.snapshot.keepsAwake }
+        #expect(host.snapshot.isAllowed)
+        #expect(host.starts == 0)
+    }
+
     /// An agent could otherwise read the code from a screenshot of the settings.
     @Test func settingsCanNotBeCapturedWhileTheSheetIsOpen() async throws {
         defer { page.close() }

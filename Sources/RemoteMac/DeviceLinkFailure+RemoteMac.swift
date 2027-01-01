@@ -27,7 +27,7 @@ extension DeviceLinkFailure {
             return DeviceLinkFailure(kind: .unsupported, code: "remote-mac:pairings", message: message(for: error))
         case DeviceLinkError.identityMismatch where isPairedMac, DeviceLinkError.identityUnproven where isPairedMac:
             // The key is right, but dmux on the host now goes by another instance tag.
-            return DeviceLinkFailure(kind: .identity, code: "remote-mac:profile", message: String(
+            return DeviceLinkFailure(kind: .identity, code: profileCode, message: String(
                 format: String(
                     localized: "remoteMac.error.profile",
                     defaultValue: "Your pairing is for another copy of dmux on %@. To use the one that is running now, pair again with File > Connect to Remote dmux Host."
@@ -38,6 +38,12 @@ extension DeviceLinkFailure {
             return nil
         }
     }
+
+    /// Whether the two Macs have to pair again before they can connect.
+    var needsPairing: Bool { Self.pairingCodes.contains(code) }
+
+    private static let profileCode = "remote-mac:profile"
+    private static let pairingCodes: Set<String> = [profileCode, "remote-mac:\(RemoteMacConnectionError.notPaired)"]
 
     private static func message(for error: PairedMacStoreError) -> String {
         switch error {

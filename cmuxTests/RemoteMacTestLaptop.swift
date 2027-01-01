@@ -40,9 +40,15 @@ final class RemoteMacTestLaptop {
     /// The time that a script's new workspace may take. It stands still unless a test moves it.
     let clock = CloudReadManualClock()
     private let dialer: (any RemoteMacDialing)?
+    /// Searches for hosts. Without it, none are found.
+    private let makeFinder: RemoteMacHosts.MakeFinder?
 
     /// - Parameter dialer: Used in place of the real one.
-    init(showsKeychainPrompt: Bool = false, dialer: (any RemoteMacDialing)? = nil) {
+    init(
+        showsKeychainPrompt: Bool = false, dialer: (any RemoteMacDialing)? = nil,
+        makeFinder: RemoteMacHosts.MakeFinder? = nil
+    ) {
+        self.makeFinder = makeFinder
         let key = P256.Signing.PrivateKey()
         identity = RemoteMacIdentity(privateKey: key)
         keychain = RemoteMacTestKeychain(key: key.rawRepresentation, showsPrompt: showsKeychainPrompt)
@@ -73,6 +79,7 @@ final class RemoteMacTestLaptop {
             whenWindowsAreRestored: { [restoreGate] in await restoreGate.wait() },
             clock: clock,
             savedGroups: { [savedGroups] in savedGroups.controller },
+            makeFinder: makeFinder,
             makeDialer: { [resolver, dialer] in
                 dialer ?? RemoteMacDialer(
                     identity: $0, rules: RemoteMacAddressRules(allowsLoopback: true), resolver: resolver,

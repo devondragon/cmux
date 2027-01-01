@@ -55,6 +55,12 @@ final class RemoteMacHost {
         access(keyPath: \.port)
         return preferences.port
     }
+    /// Whether this Mac stays awake for paired Macs while it is on power. Unlike ``preferences``, this
+    /// can be observed.
+    var keepsAwake: Bool {
+        access(keyPath: \.keepsAwake)
+        return preferences.keepsAwake
+    }
     /// Whether this Mac should listen and doesn't yet, and nobody knows a reason why it can't.
     ///
     /// This can last as long as a keychain prompt.
@@ -82,7 +88,10 @@ final class RemoteMacHost {
     private let isBanned: @Sendable () -> Bool
     private let profile: @Sendable () async -> RemoteMacProfile
     private let handleLayout: @Sendable (MobileHostRPCRequest) async -> MobileHostRPCResult?
-    private let keepAwake: @MainActor () -> @MainActor () -> Void
+    private let avoidAppNap: @MainActor () -> @MainActor () -> Void
+    private let preventSleep: @MainActor () -> @MainActor () -> Void
+    private let power: @Sendable () -> AsyncStream<Bool>
+    private let announce: @MainActor (_ name: String, _ port: UInt16) -> @MainActor () -> Void
     private let makeListener: MakeListener
     private let logger = Logger(subsystem: "com.devondragon.dmux", category: "remote-mac")
 
@@ -94,7 +103,18 @@ final class RemoteMacHost {
     @ObservationIgnored private var hostDeviceID: String?
     /// The last change to the listener. The next one waits for it, so they can't overtake each other.
     @ObservationIgnored private var listenerChange: Task<Void, Never>?
-    @ObservationIgnored private var endActivity: (@MainActor () -> Void)?
+    /// What this Mac is called, once it has a listener.
+    @ObservationIgnored private var name = ""
+    /// Lets App Nap come back.
+    @ObservationIgnored private var allowAppNap: (@MainActor () -> Void)?
+    /// Lets this Mac sleep again.
+    @ObservationIgnored private var allowSleep: (@MainActor () -> Void)?
+    /// Whether this Mac is on power, as last heard. Until then it may sleep.
+    @ObservationIgnored private var isOnPower = false
+    /// Whether there is a pairing code that works, as last heard.
+    @ObservationIgnored private var isShowingCode = false
+    /// The port that the local network is told about, and how to end that.
+    @ObservationIgnored private var announcement: (port: UInt16, end: @MainActor () -> Void)?
     @ObservationIgnored private var pairedSubscribers: [UUID: AsyncStream<PairedLaptop>.Continuation] = [:]
 
     /// Makes a host that does nothing until ``start()``.
@@ -104,7 +124,10 @@ final class RemoteMacHost {
     ///   - isBanned: Whether a policy forbids connections to this Mac.
     ///   - profile: What to tell a laptop that pairs. Asked once, before the first time the host listens.
     ///   - handleLayout: Answers the layout requests, and returns nil for every other one.
-    ///   - keepAwake: Keeps App Nap away until the closure it returns is called.
+    ///   - avoidAppNap: Keeps App Nap away until the closure it returns is called.
+    ///   - preventSleep: Keeps this Mac from sleeping when it is idle until the closure it returns is called.
+    ///   - power: Yields whether this Mac is on power, now and after each change.
+    ///   - announce: Announces this Mac on the local network until the closure it returns is called.
     init(
         preferences: RemoteMacPreferences,
         store: PairedMacStore,
@@ -115,7 +138,10 @@ final class RemoteMacHost {
         isBanned: @escaping @Sendable () -> Bool,
         profile: @escaping @Sendable () async -> RemoteMacProfile,
         handleLayout: @escaping @Sendable (MobileHostRPCRequest) async -> MobileHostRPCResult?,
-        keepAwake: @escaping @MainActor () -> @MainActor () -> Void,
+        avoidAppNap: @escaping @MainActor () -> @MainActor () -> Void,
+        preventSleep: @escaping @MainActor () -> @MainActor () -> Void,
+        power: @escaping @Sendable () -> AsyncStream<Bool>,
+        announce: @escaping @MainActor (_ name: String, _ port: UInt16) -> @MainActor () -> Void,
         makeListener: @escaping MakeListener
     ) {
         self.preferences = preferences
@@ -127,7 +153,10 @@ final class RemoteMacHost {
         self.isBanned = isBanned
         self.profile = profile
         self.handleLayout = handleLayout
-        self.keepAwake = keepAwake
+        self.avoidAppNap = avoidAppNap
+        self.preventSleep = preventSleep
+        self.power = power
+        self.announce = announce
         self.makeListener = makeListener
     }
 
@@ -146,6 +175,12 @@ final class RemoteMacHost {
             },
             Task { [weak self, store] in
                 for await pairings in await store.changes() { await self?.show(pairings) }
+            },
+            Task { [weak self, power] in
+                for await isOnPower in power() { self?.powerChanged(isOnPower) }
+            },
+            Task { [weak self, offers] in
+                for await isShowingCode in await offers.states() { self?.codeChanged(isShowingCode) }
             }
         ]
         await readPairings()
@@ -157,6 +192,9 @@ final class RemoteMacHost {
         isStarted = false
         for watch in watches { watch.cancel() }
         watches = []
+        // Nobody listens for either any more.
+        powerChanged(false)
+        codeChanged(false)
         await update()
     }
 
@@ -173,6 +211,12 @@ final class RemoteMacHost {
     func setPort(_ port: UInt16) async {
         withMutation(keyPath: \.port) { preferences.port = port }
         await update()
+    }
+
+    /// Changes whether this Mac stays awake for paired Macs while it listens and is on power.
+    func setKeepsAwake(_ on: Bool) {
+        withMutation(keyPath: \.keepsAwake) { preferences.keepsAwake = on }
+        updateSleep()
     }
 
     /// Ends every connection while the app quits. If the quit is stopped, the host listens again.
@@ -243,6 +287,7 @@ final class RemoteMacHost {
         listener = new
         keyError = nil
         hostDeviceID = identity.id.hex
+        name = profile.name
         Task { [weak self] in
             for await state in states { self?.show(state) }
         }
@@ -273,12 +318,51 @@ final class RemoteMacHost {
 
     private func show(_ new: RemoteMacListenerState) {
         state = new
-        if case .listening = new {
-            if endActivity == nil { endActivity = keepAwake() }
-        } else {
-            endActivity?()
-            endActivity = nil
+        if listeningPort == nil {
+            allowAppNap?()
+            allowAppNap = nil
+        } else if allowAppNap == nil {
+            allowAppNap = avoidAppNap()
         }
+        updateSleep()
+        updateAnnouncement()
+    }
+
+    private var listeningPort: UInt16? {
+        if case .listening(let port) = state { port } else { nil }
+    }
+
+    // MARK: Staying awake
+
+    private func powerChanged(_ isOnPower: Bool) {
+        self.isOnPower = isOnPower
+        updateSleep()
+    }
+
+    /// Keeps this Mac awake only while the setting, the listener and the power all say so.
+    private func updateSleep() {
+        if preferences.keepsAwake, isOnPower, listeningPort != nil {
+            if allowSleep == nil { allowSleep = preventSleep() }
+        } else {
+            allowSleep?()
+            allowSleep = nil
+        }
+    }
+
+    // MARK: Being found
+
+    private func codeChanged(_ isShowingCode: Bool) {
+        self.isShowingCode = isShowingCode
+        updateAnnouncement()
+    }
+
+    /// Announces this Mac only while someone can use a code. The rest of the time the local network
+    /// isn't told that this Mac accepts connections.
+    private func updateAnnouncement() {
+        let port = isShowingCode ? listeningPort : nil
+        guard port != announcement?.port else { return }
+        announcement?.end()
+        announcement = port.map { ($0, announce(name, $0)) }
     }
 
     // MARK: Pairings

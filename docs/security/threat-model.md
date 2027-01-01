@@ -112,6 +112,13 @@ and places to collect evidence.
   keep the code in memory, for one use within 10 minutes. Views that show or take
   a code carry [a mark](../../Packages/macOS/CmuxFoundation/Sources/CmuxFoundation/WindowCapture/WindowCaptureProtection.swift)
   that keeps their windows out of the app's own screenshots and recordings.
+- The laptop [finds hosts](../../Packages/macOS/CmuxRemoteMac/Sources/CmuxRemoteMac/Discovery/RemoteMacFinder.swift)
+  only while its pairing form is open. A host
+  [announces itself](../../Packages/macOS/CmuxRemoteMac/Sources/CmuxRemoteMac/Discovery/RemoteMacAnnouncer.swift)
+  on the local network only while it shows a code that works. Announcements are
+  not authenticated and grant nothing: the laptop reads a `.local` name and a port
+  from one, applies the address rules, and asks for the key. Pairing still needs
+  the code. On Tailscale, the laptop contacts only Macs with its own login.
 - The [pairings file](../../Packages/macOS/CmuxRemoteMac/Sources/CmuxRemoteMac/Pairings/PairedMacStore.swift)
   is read again for each decision. A missing file means no pairings, and a file
   that can't be read or trusted refuses every Mac.
@@ -161,14 +168,20 @@ owns these risks, which remain even when every protection above works:
   address and eight in total, for up to five seconds each. One device with
   several addresses, which is easy with IPv6, can hold all eight and keep paired
   Macs out for as long as it goes on.
+- While a host shows a code, everyone on its local network can read its name and
+  port. Any device there can announce Macs with names of its choice, and can fill
+  the ten places for local hosts in the laptop's list. If the user picks a false
+  one, pairing fails, because that device doesn't know the code. What it gets is
+  one proof, which can't be used with another key, and guessing 80 random bits
+  from it isn't practical. Macs on Tailscale and typed addresses are not affected.
 - Anyone who can answer at the host's address with another key stops the laptop's
   automatic reconnecting until the user clicks Connect. Whatever makes the
   app refresh the surface catalog also dials once, with the same key check, for
   example `cmux surface ls --refresh`, a socket `surface.catalog` call with
   `ensure_linked`, the Cloud tab's Refresh or a change to a cloud machine there.
   The laptop accepts only the key it stored, so this gives no access.
-- Pairing sends the laptop's name to whoever answers at the typed address, before
-  that Mac has proved that it knows the code.
+- Pairing sends the laptop's name to whoever answers at the typed address or is
+  chosen from the list, before that Mac has proved that it knows the code.
 - The allowed private address ranges include work VPNs, so other devices there
   can reach the port. A Mac that gets a `100.64.0.0/10` address directly from its
   internet provider, and not from Tailscale, also accepts others in that range at

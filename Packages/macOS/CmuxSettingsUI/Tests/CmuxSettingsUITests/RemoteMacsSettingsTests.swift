@@ -20,6 +20,7 @@ import Testing
         #expect(index.match("pair a mac").first?.id == "setting:remoteMacs:pair")
         #expect(index.match("remote mac").first?.id == "section:remoteMacs")
         #expect(index.match("allow connections").first?.id == "setting:remoteMacs:allow-connections")
+        #expect(index.match("keep this mac awake").first?.id == "setting:remoteMacs:keep-awake")
     }
 
     /// The pairing settings must stay out of the config file, which agents can edit.

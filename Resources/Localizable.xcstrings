@@ -663864,65 +663864,6 @@
         }
       }
     },
-    "remoteMac.pairing.instructions": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "On the other Mac, open Settings > Remote Macs in dmux and choose Pair a Mac… Then enter the address and the code it shows."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Öffnen Sie auf dem anderen Mac in dmux „Einstellungen“ > „Remote-Macs“ und wählen Sie „Mac koppeln …“. Geben Sie dann die Adresse und den Code ein, die dort angezeigt werden."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sur l’autre Mac, ouvrez Réglages > Mac distants dans dmux et choisissez « Associer un Mac… ». Saisissez ensuite l’adresse et le code affichés."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "En el otro Mac, abre Ajustes > Mac remotos en dmux y elige «Emparejar un Mac…». Después, introduce la dirección y el código que se muestran."
-          }
-        },
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "على جهاز Mac الآخر، افتح الإعدادات > أجهزة Mac البعيدة في dmux واختر «إقران جهاز Mac…». ثم أدخل العنوان والرمز المعروضين."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "もう一方の Mac の dmux で「設定」>「リモート Mac」を開き、「Mac をペアリング…」を選択してください。次に、表示されたアドレスとコードを入力してください。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "다른 Mac의 dmux에서 설정 > 원격 Mac을 열고 “Mac 페어링…”을 선택하세요. 그런 다음 표시되는 주소와 코드를 입력하세요."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "在另一台 Mac 的 dmux 中打开“设置”>“远程 Mac”，然后选择“配对 Mac…”。接着输入其中显示的地址和配对码。"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "在另一部 Mac 的 dmux 中開啟「設定」>「遠端 Mac」，然後選擇「配對 Mac…」。接著輸入其中顯示的位址和配對碼。"
-          }
-        }
-      }
-    },
     "remoteMac.pairing.pair": {
       "extractionState": "manual",
       "localizations": {
@@ -667463,6 +667404,419 @@
           "stringUnit": {
             "state": "translated",
             "value": "此方案已無剩餘席位。"
+          }
+        }
+      }
+    },
+    "remoteMac.pairing.localNetworkDenied": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "dmux can't look for Macs on your local network. To allow it, turn on dmux in System Settings > Privacy & Security > Local Network."
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لا يمكن لـ dmux البحث عن أجهزة Mac على شبكتك المحلية. للسماح بذلك، فعّل dmux في إعدادات النظام > الخصوصية والأمن > الشبكة المحلية."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "dmux kann in Ihrem lokalen Netzwerk nicht nach Macs suchen. Um dies zu erlauben, aktivieren Sie dmux unter „Systemeinstellungen“ > „Datenschutz & Sicherheit“ > „Lokales Netzwerk“."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "dmux no puede buscar Mac en tu red local. Para permitirlo, activa dmux en Ajustes del Sistema > Privacidad y seguridad > Red local."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "dmux ne peut pas rechercher de Mac sur votre réseau local. Pour l’autoriser, activez dmux dans Réglages Système > Confidentialité et sécurité > Réseau local."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "dmux はローカルネットワーク上の Mac を検索できません。許可するには、「システム設定」>「プライバシーとセキュリティ」>「ローカルネットワーク」で dmux をオンにしてください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "dmux가 로컬 네트워크에서 Mac을 찾을 수 없습니다. 허용하려면 시스템 설정 > 개인정보 보호 및 보안 > 로컬 네트워크에서 dmux를 켜세요."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "dmux 无法在本地网络中查找 Mac。若要允许，请在“系统设置”>“隐私与安全性”>“本地网络”中打开 dmux。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "dmux 無法在區域網路中尋找 Mac。若要允許，請在「系統設定」>「隱私權與安全性」>「區域網路」中開啟 dmux。"
+          }
+        }
+      }
+    },
+    "remoteMac.pairing.mac": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mac"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mac"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mac"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mac"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mac"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mac"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mac"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mac"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mac"
+          }
+        }
+      }
+    },
+    "remoteMac.pairing.otherAddress": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Other address"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "عنوان آخر"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Andere Adresse"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otra dirección"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Autre adresse"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "別のアドレス"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다른 주소"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "其他地址"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "其他位址"
+          }
+        }
+      }
+    },
+    "remoteMac.pairing.searching": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Looking for your Macs… You can also enter an address."
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "جارٍ البحث عن أجهزة Mac الخاصة بك… يمكنك أيضًا إدخال عنوان."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ihre Macs werden gesucht … Sie können auch eine Adresse eingeben."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buscando tus Mac… También puedes introducir una dirección."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recherche de vos Mac… Vous pouvez aussi saisir une adresse."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mac を検索中… アドレスを入力することもできます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mac을 찾는 중… 주소를 입력할 수도 있습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在查找你的 Mac… 你也可以输入地址。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在尋找您的 Mac… 您也可以輸入位址。"
+          }
+        }
+      }
+    },
+    "remoteMac.pairing.source.localNetwork": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Local network"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الشبكة المحلية"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lokales Netzwerk"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Red local"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Réseau local"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ローカルネットワーク"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "로컬 네트워크"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本地网络"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "區域網路"
+          }
+        }
+      }
+    },
+    "remoteMac.pairing.source.tailscale": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tailscale"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tailscale"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tailscale"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tailscale"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tailscale"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tailscale"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tailscale"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tailscale"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tailscale"
+          }
+        }
+      }
+    },
+    "remoteMac.pairing.steps": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On the other Mac, open Settings > Remote Macs in dmux and choose Pair a Mac… Then choose that Mac here and enter the code it shows."
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "على جهاز Mac الآخر، افتح الإعدادات > أجهزة Mac البعيدة في dmux واختر «إقران جهاز Mac…». ثم اختر ذلك الجهاز هنا وأدخل الرمز المعروض."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Öffnen Sie auf dem anderen Mac in dmux „Einstellungen“ > „Remote-Macs“ und wählen Sie „Mac koppeln …“. Wählen Sie dann hier diesen Mac aus und geben Sie den dort angezeigten Code ein."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En el otro Mac, abre Ajustes > Mac remotos en dmux y elige «Emparejar un Mac…». Después, elige aquí ese Mac e introduce el código que se muestra."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sur l’autre Mac, ouvrez Réglages > Mac distants dans dmux et choisissez « Associer un Mac… ». Choisissez ensuite ce Mac ici et saisissez le code affiché."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "もう一方の Mac の dmux で「設定」>「リモート Mac」を開き、「Mac をペアリング…」を選択してください。次に、ここでその Mac を選択し、表示されたコードを入力してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다른 Mac의 dmux에서 설정 > 원격 Mac을 열고 “Mac 페어링…”을 선택하세요. 그런 다음 여기에서 해당 Mac을 선택하고 표시되는 코드를 입력하세요."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在另一台 Mac 的 dmux 中打开“设置”>“远程 Mac”，然后选择“配对 Mac…”。接着在此处选择那台 Mac，并输入其中显示的配对码。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在另一部 Mac 的 dmux 中開啟「設定」>「遠端 Mac」，然後選擇「配對 Mac…」。接著在此處選擇該部 Mac，並輸入其中顯示的配對碼。"
           }
         }
       }

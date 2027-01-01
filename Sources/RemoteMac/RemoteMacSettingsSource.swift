@@ -23,6 +23,7 @@ struct RemoteMacSettingsSource {
                 guard let port = UInt16(exactly: port) else { return }
                 await host.setPort(port)
             },
+            setKeepsAwake: { host.setKeepsAwake($0) },
             startPairing: { await startPairing() },
             cancelPairing: { await host.cancelPairing() },
             pairedNames: { pairedNames() },
@@ -79,6 +80,7 @@ struct RemoteMacSettingsSource {
             tailscaleAddress: addresses.current.tailscaleAddress,
             tailscaleName: addresses.current.tailscaleName,
             port: Int(host.port),
+            keepsAwake: host.keepsAwake,
             pairingsAreUnreadable: host.pairingsAreUnreadable || hosts.pairingsAreUnreadable,
             laptops: host.laptops.map {
                 .init(id: $0.id.hex, name: $0.name, pairedAt: $0.pairedAt, isConnected: connected.contains($0.id))

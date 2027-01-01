@@ -172,6 +172,10 @@
 	<string>A program running within cmux would like to perform system administration tasks.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>This app connects to your other Macs on your local network. Programs running in it may also look for devices there.</string>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_dmux-pair._tcp</string>
+	</array>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>

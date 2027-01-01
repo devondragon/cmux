@@ -313,6 +313,7 @@ extension MobileHostAuthorizationTests {
             let preferences = RemoteMacPreferences(defaults: defaults, domain: suite)
             #expect(!preferences.allowsConnections)
             #expect(preferences.port == 47611)
+            #expect(!preferences.keepsAwake)
             defaults.set("YES", forKey: "remoteMac.allowsConnections")
             #expect(!preferences.allowsConnections)
             for port in [0, -1, 65536] {
@@ -448,6 +449,81 @@ extension MobileHostAuthorizationTests {
             #expect(try await second.connect(second.pairedLaptop()).isAnswered())
             await first.tearDown()
             await second.tearDown()
+        }
+
+        /// The setting, the listener and the power all have to agree.
+        @Test func staysAwakeOnlyWhileListeningOnPowerWithTheSetting() async throws {
+            let test = RemoteMacTestHost()
+            await test.listen()
+            test.power.yield(true)
+            // Off by default. What comes after the power change shows that it has arrived.
+            test.host.setKeepsAwake(true)
+            await test.waitForSleepActivities(1)
+            #expect(test.preferences.keepsAwake)
+
+            test.power.yield(false)
+            await test.waitForSleepActivities(0)
+            test.power.yield(true)
+            await test.waitForSleepActivities(1)
+            test.power.yield(true)
+
+            test.host.setKeepsAwake(false)
+            #expect(test.sleepActivities == 0)
+            test.host.setKeepsAwake(true)
+            #expect(test.sleepActivities == 1)
+
+            await test.host.setAllowsConnections(false)
+            await test.waitForSleepActivities(0)
+            await test.listenOnAFreePort()
+            await test.waitForSleepActivities(1)
+            // App Nap has its own activity.
+            #expect(test.activities == 1)
+            await test.tearDown()
+            await test.waitForSleepActivities(0)
+        }
+
+        @Test func sleepsAsUsualWithoutTheSetting() async throws {
+            let test = RemoteMacTestHost()
+            await test.listen()
+            test.power.yield(true)
+            let laptop = try await test.pairedLaptop()
+            #expect(try await test.connect(laptop).isAnswered())
+            #expect(test.sleepActivities == 0)
+            await test.tearDown()
+        }
+
+        // MARK: Being found
+
+        /// The rest of the time, nobody on the network is told that this Mac accepts connections.
+        @Test func isAnnouncedOnlyWhileACodeWorks() async throws {
+            let test = RemoteMacTestHost()
+            await test.listen()
+            #expect(test.announcedPorts.isEmpty)
+            _ = try await test.host.startPairing()
+            await test.waitForAnnouncedPorts([test.preferences.port])
+            #expect(test.announcedName == "Studio")
+            _ = try await test.host.startPairing()
+            await test.host.cancelPairing()
+            await test.waitForAnnouncedPorts([])
+
+            // The one who knows the code has come.
+            let code = try await test.host.startPairing()
+            await test.waitForAnnouncedPorts([test.preferences.port])
+            let laptop = RemoteMacIdentity(privateKey: P256.Signing.PrivateKey())
+            _ = try await test.dialer(for: laptop).pair(at: test.saved.address, code: code, name: "Air")
+            await test.waitForAnnouncedPorts([])
+
+            // Another port, with the same code.
+            _ = try await test.host.startPairing()
+            let old = test.preferences.port
+            await test.waitForAnnouncedPorts([old])
+            await test.listenOnAFreePort()
+            #expect(test.preferences.port != old)
+            await test.waitForAnnouncedPorts([test.preferences.port])
+
+            await test.host.setAllowsConnections(false)
+            await test.waitForAnnouncedPorts([])
+            await test.tearDown()
         }
 
         // MARK: Pairing

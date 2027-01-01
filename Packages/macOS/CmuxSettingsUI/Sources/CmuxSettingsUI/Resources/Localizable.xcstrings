@@ -18971,6 +18971,124 @@
           }
         }
       }
+    },
+    "settings.remoteMacs.keepAwake": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep this Mac awake for remote connections"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إبقاء جهاز Mac هذا مستيقظًا للاتصالات البعيدة"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diesen Mac für Remote-Verbindungen wach halten"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mantener este Mac activo para las conexiones remotas"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Garder ce Mac éveillé pour les connexions à distance"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "リモート接続のためにこの Mac をスリープさせない"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "원격 연결을 위해 이 Mac을 깨어 있게 유지"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "为远程连接保持这台 Mac 唤醒"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "為遠端連線讓這部 Mac 保持喚醒"
+          }
+        }
+      }
+    },
+    "settings.remoteMacs.keepAwake.help": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Works while connections are allowed and this Mac is on power. The display can still sleep. Closing the lid still puts the Mac to sleep unless an external display is connected."
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يعمل ما دامت الاتصالات مسموحًا بها وجهاز Mac هذا موصولًا بالطاقة. يظل بإمكان الشاشة الدخول في وضع السكون. يؤدي إغلاق الغطاء إلى دخول جهاز Mac في وضع السكون ما لم تكن هناك شاشة خارجية موصولة."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gilt, solange Verbindungen erlaubt sind und dieser Mac am Stromnetz ist. Das Display kann weiterhin in den Ruhezustand wechseln. Wenn Sie den Deckel schließen, wechselt auch der Mac in den Ruhezustand, sofern kein externes Display angeschlossen ist."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Funciona mientras se permitan las conexiones y este Mac esté conectado a la corriente. La pantalla puede seguir entrando en reposo. Al cerrar la tapa, el Mac también entra en reposo, a menos que haya una pantalla externa conectada."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "S’applique tant que les connexions sont autorisées et que ce Mac est branché sur le secteur. L’écran peut toujours se mettre en veille. Si vous fermez le capot, le Mac se met aussi en veille, sauf si un écran externe est connecté."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "接続が許可されていて、この Mac が電源に接続されている間だけ有効です。ディスプレイは引き続きスリープできます。外部ディスプレイを接続していない場合、蓋を閉じると Mac もスリープします。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "연결이 허용되어 있고 이 Mac이 전원에 연결되어 있는 동안 작동합니다. 디스플레이는 계속 잠자기 상태가 될 수 있습니다. 외부 디스플레이가 연결되어 있지 않으면 덮개를 닫을 때 Mac도 잠자기 상태가 됩니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在允许连接且这台 Mac 接通电源时生效。显示器仍可进入睡眠。合上盖子时，除非连接了外接显示器，否则 Mac 仍会进入睡眠。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在允許連線且這部 Mac 接上電源時生效。顯示器仍可進入睡眠。闔上上蓋時，除非已連接外接顯示器，否則 Mac 仍會進入睡眠。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

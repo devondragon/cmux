@@ -34,6 +34,13 @@ final class RemoteMacTestHostList: RemoteMacHostList {
     @ObservationIgnored let attempts: AsyncStream<Void>
     @ObservationIgnored private let attempt: AsyncStream<Void>.Continuation
 
+    /// What pairing was asked to do.
+    private(set) var pairings: [String] = []
+    /// How many searches run now, and how many there were.
+    private(set) var runningSearches = 0
+    private(set) var searches = 0
+    @ObservationIgnored private var search: AsyncStream<RemoteMacFindings>.Continuation?
+
     init(_ entries: [RemoteMacHosts.Entry] = []) {
         self.entries = entries
         (attempts, attempt) = AsyncStream<Void>.makeStream()
@@ -59,7 +66,22 @@ final class RemoteMacTestHostList: RemoteMacHostList {
     func setAddress(_ typed: String, for id: RemoteMacID) async throws {}
     func remove(_ id: RemoteMacID) async throws -> RemoteMacHosts.Removal { throw PairedMacStoreError.notSaved }
 
+    func findHosts() -> AsyncStream<RemoteMacFindings> {
+        let (findings, search) = AsyncStream<RemoteMacFindings>.makeStream()
+        self.search = search
+        searches += 1
+        runningSearches += 1
+        search.onTermination = { [weak self] _ in Task { @MainActor [weak self] in self?.runningSearches -= 1 } }
+        return findings
+    }
+
+    /// Tells the latest search what there is.
+    func find(_ hosts: RemoteMacFoundHost..., isLocalNetworkDenied: Bool = false) {
+        search?.yield(RemoteMacFindings(hosts: hosts, isLocalNetworkDenied: isLocalNetworkDenied))
+    }
+
     func pair(address: String, code: String) async throws -> PairedHost {
+        pairings.append(address)
         attempt.yield()
         if let pairingError { throw pairingError }
         let (forever, end) = AsyncStream<Void>.makeStream()

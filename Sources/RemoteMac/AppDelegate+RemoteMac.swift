@@ -70,6 +70,11 @@ extension AppDelegate {
 
     func makeRemoteMacController() -> RemoteMacController {
         let policy = RemoteMacPolicy()
+        let makeFinder: RemoteMacHosts.MakeFinder = { identify in
+            RemoteMacFinder(
+                tailscaleStatus: { try? await SystemTailscaleStatusProvider().statusJSON() }, identify: identify
+            )
+        }
         return RemoteMacController(
             defaults: .standard,
             pairingsFile: Self.remoteMacPairingsFile(),
@@ -92,6 +97,8 @@ extension AppDelegate {
                     instanceTag: MobileHostIdentity.instanceTag()
                 )
             },
+            // Tests must not search the real network.
+            makeFinder: SessionRestorePolicy.isRunningUnderAutomatedTests() ? nil : makeFinder,
             whenWindowsAreRestored: { [startupRestoreGate] in await startupRestoreGate.wait() },
             handleLayout: { await MobileHostIrxRuntime.shared.deviceWorkspaceLayouts.handle($0) }
         )

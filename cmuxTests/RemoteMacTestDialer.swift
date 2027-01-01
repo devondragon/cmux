@@ -57,6 +57,8 @@ actor RemoteMacTestDialer: RemoteMacDialing {
         return answersPairing ? .paired(host) : .unknown
     }
 
+    func identify(_ address: RemoteMacAddress) async throws -> RemoteMacID { host.id }
+
     func unpair(from host: PairedHost) async throws {
         unpaired.append(host.id)
         await withCheckedContinuation {

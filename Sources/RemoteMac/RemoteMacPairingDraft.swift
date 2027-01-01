@@ -1,10 +1,24 @@
+import CmuxRemoteMac
 import Foundation
 
-/// Fork: what the user typed to pair with a host.
+/// Fork: what the user chose and typed to pair with a host.
 ///
 /// Whoever has the code can pair, so printing or dumping a draft doesn't show it.
 struct RemoteMacPairingDraft: Identifiable, Equatable {
+    /// Which Mac to pair with.
+    enum Choice: Hashable {
+        /// The user hasn't chosen, so the best of the Macs that were found is selected.
+        case automatic
+        case found(RemoteMacID)
+        /// The one at the typed address.
+        case address
+    }
+
     let id = UUID()
+    /// The Macs that were found so far.
+    var findings = RemoteMacFindings()
+    var choice = Choice.automatic
+    /// The address as typed, for a Mac that wasn't found.
     var address = ""
     /// The code as typed. It is emptied as soon as pairing ends.
     var code = ""
@@ -12,9 +26,23 @@ struct RemoteMacPairingDraft: Identifiable, Equatable {
     var problem: String?
     var isPairing = false
 
-    var canPair: Bool {
-        !isPairing && [address, code].allSatisfy { $0.contains { !$0.isWhitespace } }
+    /// The Mac to pair with, or nil when it is the one at the typed address.
+    ///
+    /// Without a choice, this is a Mac that shows a code now, or else the first one. Whoever has typed an
+    /// address keeps it.
+    var selectedHost: RemoteMacFoundHost? {
+        switch choice {
+        case .automatic: hasText(address) ? nil : findings.hosts.first(where: \.showsCode) ?? findings.hosts.first
+        case .found(let id): findings.hosts.first { $0.id == id }
+        case .address: nil
+        }
     }
+
+    var canPair: Bool {
+        !isPairing && hasText(code) && (selectedHost != nil || hasText(address))
+    }
+
+    private func hasText(_ text: String) -> Bool { text.contains { !$0.isWhitespace } }
 }
 
 extension RemoteMacPairingDraft: CustomStringConvertible, CustomDebugStringConvertible, CustomReflectable {
