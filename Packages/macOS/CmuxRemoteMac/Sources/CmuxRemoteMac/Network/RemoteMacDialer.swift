@@ -80,6 +80,18 @@ public struct RemoteMacDialer: Sendable {
         RemoteMacTransport { try await connect(to: host) }
     }
 
+    /// Asks whoever is at an address to prove its key, and leaves without sending a message.
+    ///
+    /// - Parameter address: Where a Mac might be.
+    /// - Returns: The identity of that Mac.
+    /// - Throws: ``RemoteMacConnectionError``, which is ``RemoteMacConnectionError/thisMac`` when the
+    ///   address leads back here. `CancellationError` when the task is canceled.
+    public func identify(_ address: RemoteMacAddress) async throws -> RemoteMacID {
+        let (link, host) = try await reach(address, expecting: nil)
+        await link.connection.close()
+        return host
+    }
+
     /// Asks the host that shows a code to pair.
     ///
     /// Canceling the task ends the dial. Once the host is about to get the message, it can save the

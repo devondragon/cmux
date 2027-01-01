@@ -37,6 +37,23 @@ import Testing
         await host.tearDown()
     }
 
+    @Test func identifyingAHostSendsItNothing() async throws {
+        let host = try await AnsweringHost { _, _ in .accepted }
+        #expect(try await dialer(FakeResolver([.ipv4(.loopback)])).identify(host.address) == host.identity.id)
+        host.stop()
+        // A message would have been noted before the connection ended.
+        #expect(await host.purposes.reduce(into: []) { $0.append($1) } == [])
+    }
+
+    @Test func thisMacIsNotAnotherHost() async throws {
+        let host = AdmissionHost(identity: laptop)
+        let port = try await host.start()
+        await #expect(throws: RemoteMacConnectionError.thisMac) {
+            try await dialer(FakeResolver([.ipv4(.loopback)])).identify(host.address(at: port))
+        }
+        await host.tearDown()
+    }
+
     @Test func dialsAllowedAddressesWithIPv4First() {
         let dialer = dialer(FakeResolver(), allowsLoopback: false)
         #expect(dialer.dialable([

@@ -1,0 +1,45 @@
+/// What a search has found so far.
+public struct RemoteMacFindings: Equatable, Sendable {
+    /// More than anyone has, so a device that announces many Macs can't flood the list.
+    static let maximumHosts = 10
+
+    /// The Macs in the order in which they were found. None of them goes away during a search.
+    public private(set) var hosts: [RemoteMacFoundHost]
+    /// Whether macOS doesn't let the app look at the local network.
+    public internal(set) var isLocalNetworkDenied: Bool
+
+    /// Makes findings. Without arguments there are none.
+    ///
+    /// - Parameters:
+    ///   - hosts: The Macs in the order in which they were found.
+    ///   - isLocalNetworkDenied: Whether macOS doesn't let the app look at the local network.
+    public init(hosts: [RemoteMacFoundHost] = [], isLocalNetworkDenied: Bool = false) {
+        self.hosts = hosts
+        self.isLocalNetworkDenied = isLocalNetworkDenied
+    }
+
+    /// Adds a Mac that proved its key. One that is known already keeps its place.
+    mutating func add(_ id: RemoteMacID, from candidate: RemoteMacCandidate) {
+        guard let index = hosts.firstIndex(where: { $0.id == id }) else {
+            guard hosts.count < Self.maximumHosts else { return }
+            hosts.append(RemoteMacFoundHost(
+                id: id, name: candidate.name, address: candidate.address, source: candidate.source, showsCode: false
+            ))
+            return
+        }
+        switch candidate.source {
+        case .tailscale:
+            // This address works from any network.
+            hosts[index].address = candidate.address
+            hosts[index].source = .tailscale
+        case .localNetwork:
+            // dmux chose this name itself. Tailscale has its own.
+            hosts[index].name = RemoteMacProfile.cleanedName(candidate.name)
+        }
+    }
+
+    /// Notes which Macs are showing a code now.
+    mutating func showCodes(of ids: Set<RemoteMacID>) {
+        for index in hosts.indices { hosts[index].showsCode = ids.contains(hosts[index].id) }
+    }
+}
