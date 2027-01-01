@@ -1,7 +1,8 @@
 /// What a search has found so far.
 public struct RemoteMacFindings: Equatable, Sendable {
-    /// More than anyone has, so a device that announces many Macs can't flood the list.
-    static let maximumHosts = 10
+    /// How many Macs can be listed from the local network, where any device can announce as many as it
+    /// likes. The Macs on Tailscale are the user's own, so they don't count and always have a place.
+    static let maximumLocalHosts = 10
 
     /// The Macs in the order in which they were found. None of them goes away during a search.
     public private(set) var hosts: [RemoteMacFoundHost]
@@ -21,7 +22,8 @@ public struct RemoteMacFindings: Equatable, Sendable {
     /// Adds a Mac that proved its key. One that is known already keeps its place.
     mutating func add(_ id: RemoteMacID, from candidate: RemoteMacCandidate) {
         guard let index = hosts.firstIndex(where: { $0.id == id }) else {
-            guard hosts.count < Self.maximumHosts else { return }
+            guard candidate.source == .tailscale
+                || hosts.count(where: { $0.source == .localNetwork }) < Self.maximumLocalHosts else { return }
             hosts.append(RemoteMacFoundHost(
                 id: id, name: candidate.name, address: candidate.address, source: candidate.source, showsCode: false
             ))

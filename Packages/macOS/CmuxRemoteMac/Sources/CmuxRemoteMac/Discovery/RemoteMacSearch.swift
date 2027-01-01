@@ -11,6 +11,10 @@ actor RemoteMacSearch {
     /// Until the next look at Tailscale's list, and at the candidates that didn't answer.
     private static let interval: Duration = .seconds(10)
 
+    /// How many addresses from the local network one search asks at all. A device there could otherwise
+    /// keep this Mac busy by announcing new ones.
+    private static let maximumLocalAddresses = 30
+
     private let identify: @Sendable (RemoteMacAddress) async throws -> RemoteMacID
     private let report: @Sendable (RemoteMacFindings) -> Void
     private var findings = RemoteMacFindings()
@@ -18,6 +22,7 @@ actor RemoteMacSearch {
     private var announced: [RemoteMacCandidate] = []
     private var answers: [RemoteMacAddress: Answer] = [:]
     private var asking: Set<RemoteMacAddress> = []
+    private var localAddresses: Set<RemoteMacAddress> = []
 
     init(
         identify: @escaping @Sendable (RemoteMacAddress) async throws -> RemoteMacID,
@@ -58,7 +63,7 @@ actor RemoteMacSearch {
     private func handle(_ event: RemoteMacLocalSearchEvent) -> [RemoteMacCandidate] {
         switch event {
         case .candidates(let candidates):
-            announced = Array(candidates.prefix(RemoteMacFindings.maximumHosts))
+            announced = Array(candidates.prefix(RemoteMacFindings.maximumLocalHosts))
             update { _ in }
             return announced
         case .isDenied(let isDenied):
@@ -69,7 +74,12 @@ actor RemoteMacSearch {
 
     /// Takes a candidate's turn, unless it has one or has answered already.
     private func startAsking(_ candidate: RemoteMacCandidate) -> Bool {
-        answers[candidate.address] == nil && asking.insert(candidate.address).inserted
+        guard answers[candidate.address] == nil else { return false }
+        if candidate.source == .localNetwork, !localAddresses.contains(candidate.address) {
+            guard localAddresses.count < Self.maximumLocalAddresses else { return false }
+            localAddresses.insert(candidate.address)
+        }
+        return asking.insert(candidate.address).inserted
     }
 
     private func ask(_ candidate: RemoteMacCandidate) async {

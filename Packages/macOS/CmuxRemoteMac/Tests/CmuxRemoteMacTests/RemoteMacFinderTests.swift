@@ -81,15 +81,25 @@ import Testing
         #expect(await macs.asked.filter { $0 != "Mini.local" }.sorted() == ["Air.local", "Studio.local"])
     }
 
-    @Test func aFloodIsCut() async throws {
-        let names = (0..<30).map { "mac\($0)" }
-        for name in names { await macs.put(FakeMacs.id(), at: "\(name).local") }
-        let results = FirstValue(stream: findings())
-        local.send(.candidates(names.map {
-            RemoteMacCandidate(name: $0, address: RemoteMacAddress(host: "\($0).local", port: 47611), source: .localNetwork)
-        }))
-        #expect(try await results.next { $0.hosts.count >= 10 }.hosts.count == 10)
-        #expect(await macs.asked.count == 10)
+    /// Any device on the local network can announce as many Macs as it likes.
+    @Test func aFloodLeavesRoomForTailscaleAndEnds() async throws {
+        let waves = (0..<6).map { wave in (0..<10).map { "mac\(wave)-\($0)" } }
+        for name in waves.joined() { await macs.put(FakeMacs.id(), at: "\(name).local") }
+        let results = FirstValue(stream: findings(tailscale: ["studio": "100.64.0.1"]))
+        for wave in waves {
+            local.send(.candidates(wave.map {
+                RemoteMacCandidate(
+                    name: $0, address: RemoteMacAddress(host: "\($0).local", port: 47611), source: .localNetwork
+                )
+            }))
+        }
+        _ = try await results.next { $0.hosts.count == 10 }
+        await macs.put(studio, at: "100.64.0.1")
+        try await clock.waitForSleepers()
+        clock.advance(by: .seconds(10))
+        let hosts = try await results.next { $0.hosts.contains { $0.id == studio } }.hosts
+        #expect(hosts.count == 11)
+        #expect(await macs.asked.filter { $0.hasSuffix(".local") }.count == 30)
     }
 
     @Test func aRefusalByMacOSIsReportedUntilItEnds() async throws {
