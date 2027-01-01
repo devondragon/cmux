@@ -52,17 +52,19 @@ Over Tailscale:
 In both cases:
 
 - The laptop connects, lets TLS prove the host's key, and closes the connection
-  without sending a message. Hosts with dmux 1.0 answer this too.
+  without sending a message. Hosts with dmux 1.0 answer this too. It uses a new key
+  each time, so a stranger's device can't recognize the laptop.
 - This Mac isn't listed. Neither is a host that is paired already, unless the
   host no longer has the pairing.
 - A host found both ways is listed once, with its Tailscale address, because that
-  works from anywhere.
+  works from anywhere, and its name there, because others can't change that one.
 - A Mac stays in the list until the form closes, so the rows don't jump.
-- Until the user chooses something, the form selects a Mac that shows a code, or
-  else the first one.
+- Until the user chooses something or begins to type, the form selects a Mac that
+  shows a code, or else the first one.
 - The search runs only while the form is open, and only if policy allows
   connecting to other Macs.
 
+An announcement leads only to addresses on the local network, never to Tailscale's.
 What is found is a hint and grants nothing. Anyone on the network can announce a
 Mac with any name. Pairing still needs the code, and the laptop saves a host only
 if the host proves that it knows the code too.

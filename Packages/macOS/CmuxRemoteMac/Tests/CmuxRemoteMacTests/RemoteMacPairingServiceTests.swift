@@ -10,7 +10,7 @@ import Testing
         let address = RemoteMacAddress(host: "Studio.local", port: port)
         let service = try #require(RemoteMacPairingService(name: "Studio", address: address))
         let read = try #require(RemoteMacPairingService(name: "Studio (2)", record: service.record))
-        #expect(read.address == address)
+        #expect(read.address == RemoteMacAddress(host: "studio.local", port: port))
         #expect(read.name == "Studio (2)")
     }
 

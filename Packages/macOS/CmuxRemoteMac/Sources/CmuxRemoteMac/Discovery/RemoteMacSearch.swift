@@ -15,7 +15,7 @@ actor RemoteMacSearch {
     /// keep this Mac busy by announcing new ones.
     private static let maximumLocalAddresses = 30
 
-    private let identify: @Sendable (RemoteMacAddress) async throws -> RemoteMacID
+    private let identify: @Sendable (RemoteMacCandidate) async throws -> RemoteMacID
     private let report: @Sendable (RemoteMacFindings) -> Void
     private var findings = RemoteMacFindings()
     /// What the local network announces now.
@@ -25,7 +25,7 @@ actor RemoteMacSearch {
     private var localAddresses: Set<RemoteMacAddress> = []
 
     init(
-        identify: @escaping @Sendable (RemoteMacAddress) async throws -> RemoteMacID,
+        identify: @escaping @Sendable (RemoteMacCandidate) async throws -> RemoteMacID,
         report: @escaping @Sendable (RemoteMacFindings) -> Void
     ) {
         self.identify = identify
@@ -85,7 +85,7 @@ actor RemoteMacSearch {
     private func ask(_ candidate: RemoteMacCandidate) async {
         defer { asking.remove(candidate.address) }
         do {
-            let id = try await identify(candidate.address)
+            let id = try await identify(candidate)
             answers[candidate.address] = .host(id)
             update { $0.add(id, from: candidate) }
         } catch RemoteMacConnectionError.thisMac {

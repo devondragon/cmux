@@ -19,7 +19,8 @@ struct RemoteMacPowerSource: Sendable {
     }
 
     private var isOnPower: Bool {
-        let info = IOPSCopyPowerSourcesInfo().takeRetainedValue()
+        // Unlike its declaration says, this is NULL after an error. Then the Mac may sleep as usual.
+        guard let info = IOPSCopyPowerSourcesInfo()?.takeRetainedValue() else { return false }
         return IOPSGetProvidingPowerSourceType(info).takeUnretainedValue() as String == kIOPMACPowerKey
     }
 }

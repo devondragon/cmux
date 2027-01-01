@@ -35,7 +35,10 @@ public struct RemoteMacPairingService: Equatable, Sendable {
     ///
     /// Only a `.local` name counts, so an announcement can't make this Mac look up other names.
     init?(name: String, record: NWTXTRecord) {
-        guard let typed = record[Self.addressKey], let address = RemoteMacAddress(typed: typed) else { return nil }
+        // In lowercase, so one Mac has one address.
+        guard let typed = record[Self.addressKey]?.lowercased(), let address = RemoteMacAddress(typed: typed) else {
+            return nil
+        }
         self.init(name: name, address: address)
     }
 

@@ -2,6 +2,7 @@ import AppKit
 import CmuxCloud
 import CmuxCommandPalette
 import CmuxRemoteMac
+import CmuxSettings
 import CmuxSettingsUI
 import CmuxSurfaceCatalogModel
 import Foundation
@@ -622,6 +623,70 @@ extension MobileHostAuthorizationTests {
             model.pairing?.choice = .address
             #expect(model.pairing?.selectedHost == nil)
             model.endPairing()
+            await tearDown()
+        }
+
+        /// Someone else can show a code at the same time, or a device can claim to.
+        @Test func whoeverIsTypingKeepsWhatIsSelected() async throws {
+            let list = RemoteMacTestHostList()
+            let model = RemoteMacConnectModel(hosts: list)
+            let mini = found("Mini"), studio = found("Studio", .localNetwork, showsCode: true)
+            model.startPairing()
+            #expect(await eventually { list.searches == 1 })
+            list.find(mini)
+            #expect(await eventually { model.pairing?.selectedHost == mini })
+            model.pairing?.code = "K7"
+            list.find(mini, studio)
+            #expect(await eventually { model.pairing?.findings.hosts.count == 2 })
+            #expect(model.pairing?.selectedHost == mini)
+            model.endPairing()
+
+            // The address field must not go away while the user corrects what is in it.
+            model.startPairing()
+            #expect(await eventually { list.searches == 2 })
+            model.pairing?.address = "o"
+            list.find(studio)
+            #expect(await eventually { model.pairing?.findings.hosts.count == 1 })
+            model.pairing?.address = ""
+            #expect(model.pairing?.selectedHost == nil)
+            model.endPairing()
+            await tearDown()
+        }
+
+        /// Also ends a search that is running, and the form then asks only for an address.
+        @Test func policyForbidsSearching() async throws {
+            struct Nothing: RemoteMacLocalSearching {
+                let started: AsyncStream<Bool>.Continuation
+                func events() -> AsyncStream<RemoteMacLocalSearchEvent> {
+                    let (events, event) = AsyncStream<RemoteMacLocalSearchEvent>.makeStream()
+                    started.yield(true)
+                    event.onTermination = { [started] _ in started.yield(false) }
+                    return events
+                }
+            }
+            let (changes, change) = AsyncStream<Bool>.makeStream()
+            var running = changes.makeAsyncIterator()
+            let finding = RemoteMacTestLaptop(makeFinder: { identify in
+                RemoteMacFinder(local: Nothing(started: change), tailscaleStatus: { nil }, identify: identify)
+            })
+            await finding.hosts.start()
+            let model = RemoteMacConnectModel(hosts: finding.hosts)
+            model.startPairing()
+            #expect(await running.next() == true)
+            #expect(model.pairing?.isSearching == true)
+            finding.ban.turnOn()
+            finding.center.post(name: ManagedDevicePolicy.didChangeNotification, object: nil)
+            #expect(await running.next() == false)
+            await finding.wait { model.pairing?.isSearching == false }
+            model.endPairing()
+
+            model.startPairing()
+            await finding.wait { model.pairing?.isSearching == false }
+            model.endPairing()
+            // It would have started by now.
+            change.finish()
+            #expect(await running.next() == nil)
+            finding.tearDown()
             await tearDown()
         }
 

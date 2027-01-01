@@ -117,8 +117,10 @@ and places to collect evidence.
   [announces itself](../../Packages/macOS/CmuxRemoteMac/Sources/CmuxRemoteMac/Discovery/RemoteMacAnnouncer.swift)
   on the local network only while it shows a code that works. Announcements are
   not authenticated and grant nothing: the laptop reads a `.local` name and a port
-  from one, applies the address rules, and asks for the key. Pairing still needs
-  the code. On Tailscale, the laptop contacts only Macs with its own login.
+  from one, applies the address rules without Tailscale's ranges, and asks for the
+  key. It uses a new key of its own each time, so nobody can recognize the laptop
+  by it. Pairing still needs the code. On Tailscale, the laptop looks only at Macs
+  with its own login.
 - The [pairings file](../../Packages/macOS/CmuxRemoteMac/Sources/CmuxRemoteMac/Pairings/PairedMacStore.swift)
   is read again for each decision. A missing file means no pairings, and a file
   that can't be read or trusted refuses every Mac.
@@ -173,7 +175,11 @@ owns these risks, which remain even when every protection above works:
   the ten places for local hosts in the laptop's list. If the user picks a false
   one, pairing fails, because that device doesn't know the code. What it gets is
   one proof, which can't be used with another key, and guessing 80 random bits
-  from it isn't practical. Macs on Tailscale and typed addresses are not affected.
+  from it isn't practical. It can also make a real Mac look as if it showed a code,
+  and give it another name unless it is on Tailscale too.
+- An announcement can make the laptop open a TLS connection to any private address,
+  which includes a work VPN, and any port. Nothing else is sent, and this happens
+  only while the pairing form is open, for at most 30 addresses.
 - Anyone who can answer at the host's address with another key stops the laptop's
   automatic reconnecting until the user clicks Connect. Whatever makes the
   app refresh the surface catalog also dials once, with the same key check, for

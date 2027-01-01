@@ -39,19 +39,61 @@ import Testing
 
     @Test func identifyingAHostSendsItNothing() async throws {
         let host = try await AnsweringHost { _, _ in .accepted }
-        #expect(try await dialer(FakeResolver([.ipv4(.loopback)])).identify(host.address) == host.identity.id)
+        #expect(try await identify(host.address) == host.identity.id)
         host.stop()
         // A message would have been noted before the connection ended.
         #expect(await host.purposes.reduce(into: []) { $0.append($1) } == [])
     }
 
+    /// Anyone can announce a Mac, and must not learn from that which laptop is near.
+    @Test func whoeverIsOnlyIdentifiedSeesANewKeyEachTime() async throws {
+        let (seen, see) = AsyncStream<RemoteMacID>.makeStream()
+        let tls = RemoteMacTLS(identity: RemoteMacIdentity(privateKey: P256.Signing.PrivateKey()))
+        let host = try await GreetingHost(using: tls.parameters {
+            see.yield($0)
+            return true
+        })
+        let address = RemoteMacAddress(host: "127.0.0.1", port: host.port.rawValue)
+        // The host reads the laptop's key only after the laptop is done.
+        let keys = FirstValue(stream: seen)
+        _ = try await identify(address)
+        let first = try await keys.next()
+        _ = try await identify(address)
+        let second = try await keys.next()
+        host.stop()
+        #expect(Set([first, second, laptop.id]).count == 3)
+    }
+
     @Test func thisMacIsNotAnotherHost() async throws {
         let host = AdmissionHost(identity: laptop)
         let port = try await host.start()
-        await #expect(throws: RemoteMacConnectionError.thisMac) {
-            try await dialer(FakeResolver([.ipv4(.loopback)])).identify(host.address(at: port))
-        }
+        await #expect(throws: RemoteMacConnectionError.thisMac) { try await identify(host.address(at: port)) }
         await host.tearDown()
+    }
+
+    /// An announced name can lead to someone else's Mac on Tailscale.
+    @Test func anAnnouncementLeadsOnlyToTheLocalNetwork() async throws {
+        let resolver = FakeResolver(["100.64.0.1", "fd7a:115c:a1e0::1"])
+        let candidate = RemoteMacCandidate(
+            name: "Studio", address: RemoteMacAddress(host: "studio.local", port: 47611), source: .localNetwork
+        )
+        await #expect(throws: RemoteMacConnectionError.addressNotAllowed) {
+            try await dialer(resolver).identify(candidate)
+        }
+        let rules = RemoteMacAddressRules(allowsLoopback: false)
+        for address in ["192.168.1.2", "10.0.0.1", "fe80::1", "fd00::1"] as [NWEndpoint.Host] {
+            #expect(rules.withoutTailscale().canDial(address))
+        }
+        for address in ["100.64.0.1", "::ffff:100.64.0.1", "fd7a:115c:a1e0::1"] as [NWEndpoint.Host] {
+            #expect(rules.canDial(address))
+            #expect(!rules.withoutTailscale().canDial(address))
+        }
+    }
+
+    private func identify(_ address: RemoteMacAddress) async throws -> RemoteMacID {
+        try await dialer(FakeResolver([.ipv4(.loopback)])).identify(
+            RemoteMacCandidate(name: "Studio", address: address, source: .localNetwork)
+        )
     }
 
     @Test func dialsAllowedAddressesWithIPv4First() {

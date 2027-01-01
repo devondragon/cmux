@@ -13,7 +13,8 @@ actor FakeMacs {
     func put(_ id: RemoteMacID, at hosts: String...) { for host in hosts { ids[host] = id } }
     func putThisMac(at host: String) { own.insert(host) }
 
-    func identify(_ address: RemoteMacAddress) throws -> RemoteMacID {
+    func identify(_ candidate: RemoteMacCandidate) throws -> RemoteMacID {
+        let address = candidate.address
         asked.append(address.host)
         if own.contains(address.host) { throw RemoteMacConnectionError.thisMac }
         guard let id = ids[address.host] else { throw RemoteMacConnectionError.unreachable }

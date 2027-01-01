@@ -8,7 +8,7 @@ protocol RemoteMacDialing: Sendable {
         at address: RemoteMacAddress, code: PairingCode, name: String
     ) async throws -> RemoteMacPairingAttempt
     func unpair(from host: PairedHost) async throws
-    func identify(_ address: RemoteMacAddress) async throws -> RemoteMacID
+    func identify(_ candidate: RemoteMacCandidate) async throws -> RemoteMacID
 }
 
 extension RemoteMacDialer: RemoteMacDialing {}

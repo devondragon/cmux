@@ -45,9 +45,9 @@ final class RemoteMacHosts: PairedMacPaneOwner, RemoteMacHostList {
         case alreadyRunning
     }
 
-    /// Makes a finder from a closure that asks the Mac at an address for its key.
+    /// Makes a finder from a closure that asks the Mac at a candidate's address for its key.
     typealias MakeFinder = @Sendable (
-        _ identify: @escaping @Sendable (RemoteMacAddress) async throws -> RemoteMacID
+        _ identify: @escaping @Sendable (RemoteMacCandidate) async throws -> RemoteMacID
     ) -> RemoteMacFinder
 
     private struct Link {
@@ -97,6 +97,8 @@ final class RemoteMacHosts: PairedMacPaneOwner, RemoteMacHostList {
     /// A look at the restored panes that hasn't begun, so many restored workspaces need only one.
     @ObservationIgnored private var restoredPanesCheck: Task<Void, Never>?
     @ObservationIgnored private var watches: [Task<Void, Never>] = []
+    /// Searches for Macs to pair with, which a policy can end.
+    @ObservationIgnored private var searches: [UUID: Task<Void, Never>] = [:]
 
     /// Makes an empty list that does nothing until ``start()``.
     ///
@@ -182,20 +184,25 @@ final class RemoteMacHosts: PairedMacPaneOwner, RemoteMacHostList {
 
     /// Searches for Macs to pair with until the stream has no consumer any more.
     ///
-    /// macOS can show a keychain prompt first, once. Without the key, and when policy forbids connecting,
-    /// nothing is found.
+    /// macOS can show a keychain prompt first, once. The stream ends at once without the key, and as soon
+    /// as policy forbids connecting.
     func findHosts() -> AsyncStream<RemoteMacFindings> {
-        AsyncStream(bufferingPolicy: .bufferingNewest(1)) { continuation in
-            let search = Task { [keys, isAllowed, makeDialer, makeFinder] in
-                defer { continuation.finish() }
-                guard let makeFinder, isAllowed(), let identity = try? await keys.identity() else { return }
-                let dialer = makeDialer(identity)
-                for await findings in makeFinder({ try await dialer.identify($0) }).findings() {
-                    continuation.yield(findings)
-                }
-            }
-            continuation.onTermination = { _ in search.cancel() }
+        let id = UUID()
+        let (results, result) = AsyncStream<RemoteMacFindings>.makeStream(bufferingPolicy: .bufferingNewest(1))
+        let search = Task { [keys, isAllowed, makeDialer, makeFinder] in
+            defer { result.finish() }
+            guard let makeFinder, isAllowed(), let identity = try? await keys.identity() else { return }
+            // The prompt can stay for hours, and the search must not begin after its form has closed.
+            guard !Task.isCancelled, isAllowed() else { return }
+            let dialer = makeDialer(identity)
+            for await findings in makeFinder({ try await dialer.identify($0) }).findings() { result.yield(findings) }
         }
+        searches[id] = search
+        result.onTermination = { [weak self] _ in
+            search.cancel()
+            Task { @MainActor [weak self] in self?.searches[id] = nil }
+        }
+        return results
     }
 
     /// Pairs with the host that shows a code, and connects to it.
@@ -620,6 +627,7 @@ final class RemoteMacHosts: PairedMacPaneOwner, RemoteMacHostList {
     /// link stops there with the reason.
     private func policyMayHaveChanged() {
         guard !isAllowed() else { return }
+        for search in searches.values { search.cancel() }
         for link in links.values {
             switch link.provider.link.phase {
             case .idle, .blocked: break

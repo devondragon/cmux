@@ -489,6 +489,35 @@ extension MobileHostAuthorizationTests {
             let laptop = try await test.pairedLaptop()
             #expect(try await test.connect(laptop).isAnswered())
             #expect(test.sleepActivities == 0)
+            // The power was known all along.
+            test.host.setKeepsAwake(true)
+            await test.waitForSleepActivities(1)
+            await test.tearDown()
+        }
+
+        enum HostEnd: CaseIterable, Sendable { case policy, quit, stop }
+
+        @Test(arguments: HostEnd.allCases)
+        func anEndOfListeningEndsTheAnnouncementAndLetsTheMacSleep(_ end: HostEnd) async throws {
+            MobileRemoteControlPolicy.overrideForTesting = false
+            defer { MobileRemoteControlPolicy.overrideForTesting = nil }
+            let test = RemoteMacTestHost()
+            await test.listen()
+            test.power.yield(true)
+            test.host.setKeepsAwake(true)
+            _ = try await test.host.startPairing()
+            await test.waitForSleepActivities(1)
+            await test.waitForAnnouncedPorts([test.preferences.port])
+            switch end {
+            case .policy:
+                MobileRemoteControlPolicy.overrideForTesting = true
+                test.center.post(name: ManagedDevicePolicy.didChangeNotification, object: nil)
+            case .quit: test.host.setQuitting(true)
+            case .stop: await test.host.stop()
+            }
+            await test.waitForSleepActivities(0)
+            await test.waitForAnnouncedPorts([])
+            #expect(test.preferences.keepsAwake)
             await test.tearDown()
         }
 

@@ -16,7 +16,9 @@ struct RemoteMacPairingDraft: Identifiable, Equatable {
 
     let id = UUID()
     /// The Macs that were found so far.
-    var findings = RemoteMacFindings()
+    private(set) var findings = RemoteMacFindings()
+    /// Whether more Macs may be found.
+    var isSearching = true
     var choice = Choice.automatic
     /// The address as typed, for a Mac that wasn't found.
     var address = ""
@@ -36,6 +38,19 @@ struct RemoteMacPairingDraft: Identifiable, Equatable {
         case .found(let id): findings.hosts.first { $0.id == id }
         case .address: nil
         }
+    }
+
+    /// Shows what was found. Whoever has begun to type keeps what is selected, because that is what they
+    /// type it for.
+    mutating func show(_ new: RemoteMacFindings) {
+        if choice == .automatic {
+            if hasText(address) {
+                choice = .address
+            } else if hasText(code), let selectedHost {
+                choice = .found(selectedHost.id)
+            }
+        }
+        findings = new
     }
 
     var canPair: Bool {

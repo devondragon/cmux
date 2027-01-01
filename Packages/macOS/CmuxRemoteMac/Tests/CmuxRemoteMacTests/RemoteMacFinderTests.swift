@@ -38,7 +38,13 @@ import Testing
         let results = FirstValue(stream: findings(tailscale: ["studio-1": "100.64.0.1"]))
         _ = try await results.next { $0.hosts == [host(studio, "studio-1", "100.64.0.1", .tailscale, showsCode: false)] }
         local.announce("Studio")
-        _ = try await results.next { $0.hosts == [host(studio, "Studio", "100.64.0.1", .tailscale, showsCode: true)] }
+        _ = try await results.next { $0.hosts == [host(studio, "studio-1", "100.64.0.1", .tailscale, showsCode: true)] }
+        // Anyone on the local network can call it something else.
+        local.send(.candidates([RemoteMacCandidate(
+            name: "Mini", address: RemoteMacAddress(host: "Studio.local", port: 47611), source: .localNetwork
+        )]))
+        local.send(.isDenied(true))
+        #expect(try await results.next { $0.isLocalNetworkDenied }.hosts.map(\.name) == ["studio-1"])
     }
 
     @Test func theTailscaleAddressReplacesTheLocalOneInPlace() async throws {
@@ -54,7 +60,7 @@ import Testing
         try await clock.waitForSleepers()
         clock.advance(by: .seconds(10))
         _ = try await results.next { $0.hosts == [
-            host(studio, "Studio", "100.64.0.1", .tailscale, showsCode: true),
+            host(studio, "studio-1", "100.64.0.1", .tailscale, showsCode: true),
             host(mini, "Mini", "Mini.local", .localNetwork, showsCode: true)
         ] }
     }

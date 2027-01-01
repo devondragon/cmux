@@ -1,5 +1,6 @@
 import CMUXMobileCore
 import CmuxMobileTransport
+import CryptoKit
 import Foundation
 import Network
 
@@ -80,15 +81,25 @@ public struct RemoteMacDialer: Sendable {
         RemoteMacTransport { try await connect(to: host) }
     }
 
-    /// Asks whoever is at an address to prove its key, and leaves without sending a message.
+    /// Asks whoever is at a candidate's address to prove its key, and leaves without sending a message.
     ///
-    /// - Parameter address: Where a Mac might be.
+    /// Nobody chose to contact that Mac yet. So it sees a key that is used only this once, and can't
+    /// recognize this Mac by it.
+    ///
+    /// - Parameter candidate: Where a Mac might be. One from the local network is asked only there,
+    ///   because anyone can announce an address that leads to someone else's Mac on Tailscale.
     /// - Returns: The identity of that Mac.
     /// - Throws: ``RemoteMacConnectionError``, which is ``RemoteMacConnectionError/thisMac`` when the
     ///   address leads back here. `CancellationError` when the task is canceled.
-    public func identify(_ address: RemoteMacAddress) async throws -> RemoteMacID {
-        let (link, host) = try await reach(address, expecting: nil)
+    public func identify(_ candidate: RemoteMacCandidate) async throws -> RemoteMacID {
+        let stranger = RemoteMacDialer(
+            identity: RemoteMacIdentity(privateKey: P256.Signing.PrivateKey()),
+            rules: candidate.source == .localNetwork ? rules.withoutTailscale() : rules,
+            resolver: resolver, clock: clock, isAllowed: isAllowed
+        )
+        let (link, host) = try await stranger.reach(candidate.address, expecting: nil)
         await link.connection.close()
+        guard host != identity.id else { throw RemoteMacConnectionError.thisMac }
         return host
     }
 

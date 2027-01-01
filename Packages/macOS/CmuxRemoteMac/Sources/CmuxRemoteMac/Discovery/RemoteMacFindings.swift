@@ -29,15 +29,13 @@ public struct RemoteMacFindings: Equatable, Sendable {
             ))
             return
         }
-        switch candidate.source {
-        case .tailscale:
-            // This address works from any network.
-            hosts[index].address = candidate.address
-            hosts[index].source = .tailscale
-        case .localNetwork:
-            // dmux chose this name itself. Tailscale has its own.
-            hosts[index].name = RemoteMacProfile.cleanedName(candidate.name)
-        }
+        // Tailscale's address works from any network, and only Tailscale's name can be trusted: anyone on
+        // the local network can announce another name for this Mac.
+        guard candidate.source == .tailscale else { return }
+        hosts[index] = RemoteMacFoundHost(
+            id: id, name: candidate.name, address: candidate.address, source: .tailscale,
+            showsCode: hosts[index].showsCode
+        )
     }
 
     /// Notes which Macs are showing a code now.

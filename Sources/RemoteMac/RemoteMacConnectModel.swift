@@ -171,8 +171,10 @@ final class RemoteMacConnectModel {
         search = Task { [weak self, hosts] in
             for await findings in hosts.findHosts() {
                 guard !Task.isCancelled, let self, pairing?.id == draft.id else { return }
-                pairing?.findings = withoutPairedHosts(findings)
+                pairing?.show(withoutPairedHosts(findings))
             }
+            guard let self, pairing?.id == draft.id else { return }
+            pairing?.isSearching = false
         }
     }
 

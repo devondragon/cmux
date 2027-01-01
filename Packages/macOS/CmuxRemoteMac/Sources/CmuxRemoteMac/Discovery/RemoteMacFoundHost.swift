@@ -12,12 +12,12 @@ public struct RemoteMacFoundHost: Identifiable, Equatable, Sendable {
 
     /// The identity of the key that the Mac proved.
     public let id: RemoteMacID
-    /// What the Mac is called, safe to show.
-    public internal(set) var name: String
+    /// What the Mac is called, safe to show. With both kinds of address, this is its name on Tailscale.
+    public let name: String
     /// Where to reach it. With both kinds of address, this is the one on Tailscale.
-    public internal(set) var address: RemoteMacAddress
+    public let address: RemoteMacAddress
     /// What kind of address it is.
-    public internal(set) var source: Source
+    public let source: Source
     /// Whether the Mac is announcing that it shows a code. Over Tailscale alone this isn't known.
     public internal(set) var showsCode: Bool
 

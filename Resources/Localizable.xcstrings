@@ -667591,55 +667591,55 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Looking for your Macs… You can also enter an address."
+            "value": "Looking for your Macs…"
           }
         },
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "جارٍ البحث عن أجهزة Mac الخاصة بك… يمكنك أيضًا إدخال عنوان."
+            "value": "جارٍ البحث عن أجهزة Mac الخاصة بك…"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ihre Macs werden gesucht … Sie können auch eine Adresse eingeben."
+            "value": "Ihre Macs werden gesucht …"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Buscando tus Mac… También puedes introducir una dirección."
+            "value": "Buscando tus Mac…"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Recherche de vos Mac… Vous pouvez aussi saisir une adresse."
+            "value": "Recherche de vos Mac…"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mac を検索中… アドレスを入力することもできます。"
+            "value": "Mac を検索中…"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mac을 찾는 중… 주소를 입력할 수도 있습니다."
+            "value": "Mac을 찾는 중…"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "正在查找你的 Mac… 你也可以输入地址。"
+            "value": "正在查找你的 Mac…"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "正在尋找您的 Mac… 您也可以輸入位址。"
+            "value": "正在尋找您的 Mac…"
           }
         }
       }

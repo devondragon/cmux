@@ -22,9 +22,11 @@ struct RemoteMacPairingForm: View {
             ))
             .fixedSize(horizontal: false, vertical: true)
             Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 10, verticalSpacing: 10) {
-                GridRow {
-                    Text(macLabel).gridColumnAlignment(.trailing)
-                    macs
+                if draft.isSearching || !draft.findings.hosts.isEmpty {
+                    GridRow {
+                        Text(macLabel)
+                        macs
+                    }
                 }
                 if draft.selectedHost == nil {
                     GridRow {
@@ -35,7 +37,7 @@ struct RemoteMacPairingForm: View {
                     }
                 }
                 GridRow {
-                    Text(codeLabel)
+                    Text(codeLabel).gridColumnAlignment(.trailing)
                     TextField(codeLabel, text: $draft.code, prompt: Text(verbatim: "XXXX-XXXX-XXXX-XXXX"))
                         .font(.body.monospaced())
                         .focused($focus, equals: .code)
@@ -91,7 +93,7 @@ struct RemoteMacPairingForm: View {
                 ProgressView().controlSize(.small)
                 Text(String(
                     localized: "remoteMac.pairing.searching",
-                    defaultValue: "Looking for your Macs… You can also enter an address."
+                    defaultValue: "Looking for your Macs…"
                 ))
                 .foregroundStyle(.secondary)
             }
