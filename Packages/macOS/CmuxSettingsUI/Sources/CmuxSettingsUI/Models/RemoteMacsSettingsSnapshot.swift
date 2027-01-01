@@ -39,6 +39,8 @@ public struct RemoteMacsSettingsSnapshot: Equatable, Sendable {
     public var tailscaleName: String?
     /// The port to listen on.
     public var port: Int
+    /// Whether this Mac stays awake while it accepts connections and is on power.
+    public var keepsAwake: Bool
     /// Why this Mac isn't listening although it should, or nil.
     public var listenerMessage: String?
     /// Why this Mac's key can't be used, or nil.
@@ -64,6 +66,7 @@ public struct RemoteMacsSettingsSnapshot: Equatable, Sendable {
     ///   - tailscaleAddress: This Mac's Tailscale address.
     ///   - tailscaleName: The name that leads to `tailscaleAddress`.
     ///   - port: The port to listen on.
+    ///   - keepsAwake: Whether this Mac stays awake while it accepts connections and is on power.
     ///   - listenerMessage: Why this Mac isn't listening although it should.
     ///   - keyMessage: Why this Mac's key can't be used.
     ///   - pairingsAreUnreadable: Whether the list of paired Macs can't be used.
@@ -78,6 +81,7 @@ public struct RemoteMacsSettingsSnapshot: Equatable, Sendable {
         tailscaleAddress: String? = nil,
         tailscaleName: String? = nil,
         port: Int = RemoteMacsSettingsSnapshot.defaultPort,
+        keepsAwake: Bool = false,
         listenerMessage: String? = nil,
         keyMessage: String? = nil,
         pairingsAreUnreadable: Bool = false,
@@ -92,6 +96,7 @@ public struct RemoteMacsSettingsSnapshot: Equatable, Sendable {
         self.tailscaleAddress = tailscaleAddress
         self.tailscaleName = tailscaleName
         self.port = port
+        self.keepsAwake = keepsAwake
         self.listenerMessage = listenerMessage
         self.keyMessage = keyMessage
         self.pairingsAreUnreadable = pairingsAreUnreadable

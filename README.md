@@ -30,7 +30,9 @@ See [workspace groups](docs/workspace-groups.md) for details, including what can
 **Two Macs**
 
 - Pair two Macs with a one-time code and work in the live workspaces of one from the other, over the local network or Tailscale. Neither Mac needs an account for this.
+- dmux finds your other Macs for pairing, on the local network and in your Tailscale account.
 - Open a whole workspace group from the other Mac at once.
+- The host can stay awake for remote connections while it is on power.
 
 This is off by default. Turn it on under **Settings > Remote Macs** on the Mac that you want to reach, then choose **File > Connect to Remote dmux Host…** on the other one. A paired Mac can run commands on the host, so pair only Macs that you trust.
 

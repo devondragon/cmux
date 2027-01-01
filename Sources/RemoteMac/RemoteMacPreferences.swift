@@ -1,6 +1,6 @@
 import Foundation
 
-/// Fork: whether paired Macs may connect to this one, and on which port.
+/// Fork: whether paired Macs may connect to this one, on which port, and whether it stays awake for them.
 ///
 /// These settings are not in `SettingCatalog` on purpose. The CLI, the automation socket and
 /// `cmux.json` can change what is listed there, and agents and projects can use all three.
@@ -11,6 +11,7 @@ struct RemoteMacPreferences: Sendable {
 
     private static let allowsConnectionsKey = "remoteMac.allowsConnections"
     private static let portKey = "remoteMac.port"
+    private static let keepsAwakeKey = "remoteMac.keepsAwake"
 
     // UserDefaults is documented as thread-safe but isn't marked Sendable. The reference never changes.
     nonisolated(unsafe) private let defaults: UserDefaults
@@ -38,6 +39,12 @@ struct RemoteMacPreferences: Sendable {
             return port
         }
         nonmutating set { defaults.set(Int(newValue), forKey: Self.portKey) }
+    }
+
+    /// Whether this Mac stays awake while it listens and is on power. Off by default.
+    var keepsAwake: Bool {
+        get { saved(Self.keepsAwakeKey) as? Bool ?? false }
+        nonmutating set { defaults.set(newValue, forKey: Self.keepsAwakeKey) }
     }
 
     /// The value that the app saved.

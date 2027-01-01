@@ -27,6 +27,7 @@ final class FakePairingHost {
     var actions: RemoteMacsSettingsActions {
         RemoteMacsSettingsActions(
             updates: { self.sendSnapshots() },
+            setKeepsAwake: { self.snapshot.keepsAwake = $0 },
             startPairing: { await self.start() },
             cancelPairing: { self.log.append("cancel") },
             pairedNames: { self.subscribe() },

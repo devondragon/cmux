@@ -37,8 +37,9 @@ public struct SystemTailscaleStatusProvider: TailscaleStatusProviding, Sendable 
         }
         let result = await commands.run(
             directory: "/",
-            executable: executable,
-            arguments: ["status", "--json"],
+            // Fork: without this variable, the program in Tailscale's app tries to open the app instead.
+            executable: "/usr/bin/env",
+            arguments: ["TAILSCALE_BE_CLI=1", executable, "status", "--json"],
             timeout: Self.commandTimeout
         )
         guard result.executionError == nil,

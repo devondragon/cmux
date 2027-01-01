@@ -15,6 +15,8 @@ public actor PairingOffers {
     private struct Offer {
         let code: PairingCode
         let hasExpired: @Sendable () -> Bool
+        /// Returns once it has expired, or throws when the task is canceled.
+        let waitForExpiry: @Sendable () async throws -> Void
     }
 
     /// How long a code works unless the host is made with another lifetime: 10 minutes.
@@ -25,6 +27,10 @@ public actor PairingOffers {
     /// Checked when no code is active, so that every refusal does the same work.
     private let decoy: PairingCode
     private var offer: Offer?
+    private var isOpen = false
+    private var subscribers = RemoteMacSubscribers<Bool>()
+    /// Tells the subscribers when the current code expires. Nothing else depends on it.
+    private var expiry: Task<Void, Never>?
 
     /// Makes a host that shows no code yet.
     ///
@@ -41,19 +47,36 @@ public actor PairingOffers {
         self.decoy = decoy
     }
 
+    deinit {
+        expiry?.cancel()
+        subscribers.finish()
+    }
+
+    /// Watches whether there is a code that works.
+    ///
+    /// - Returns: The current answer and then every change. It ends when this object goes away.
+    public func states() -> AsyncStream<Bool> {
+        let states = subscribers.subscribe(startingWith: isOpen)
+        if let offer { tellWhenItExpires(offer) }
+        return states
+    }
+
     /// Makes a new code, which replaces any current one.
     ///
     /// - Returns: The code to show.
     public func start() -> PairingCode {
         let code = PairingCode()
         // Without `self.`, Darwin's `clock()` function also matches and this doesn't compile.
-        offer = Offer(code: code, hasExpired: expiry(on: self.clock))
+        let offer = offer(code, on: self.clock)
+        self.offer = offer
+        report()
+        tellWhenItExpires(offer)
         return code
     }
 
     /// Ends the current code, if there is one.
     public func cancel() {
-        offer = nil
+        end()
     }
 
     /// Uses up the code when a laptop's proof is right.
@@ -68,17 +91,48 @@ public actor PairingOffers {
     public func redeem(_ proof: Data, host: RemoteMacID, laptop: RemoteMacID) -> Data? {
         // Nothing here may suspend. Two right proofs at once must not both find the code.
         let active = offer.flatMap { $0.hasExpired() ? nil : $0 }
-        if active == nil { offer = nil }
+        if active == nil { end() }
         // A quicker refusal without a code would tell the network whether pairing is open.
         let isRight = (active?.code ?? decoy).accepts(proof, role: .laptop, host: host, laptop: laptop)
         guard let active, isRight else { return nil }
-        offer = nil
+        end()
         return active.code.proof(.host, host: host, laptop: laptop)
     }
 
+    private func end() {
+        offer = nil
+        expiry?.cancel()
+        expiry = nil
+        report()
+    }
+
+    private func report() {
+        guard isOpen != (offer != nil) else { return }
+        isOpen.toggle()
+        subscribers.send(isOpen)
+    }
+
+    /// Replaces the wait for an earlier code. Without subscribers there is nobody to tell.
+    private func tellWhenItExpires(_ offer: Offer) {
+        guard !subscribers.isEmpty else { return }
+        expiry?.cancel()
+        expiry = Task { [weak self] in
+            guard (try? await offer.waitForExpiry()) != nil else { return }
+            await self?.endIfExpired()
+        }
+    }
+
+    private func endIfExpired() {
+        guard let offer, offer.hasExpired() else { return }
+        end()
+    }
+
     /// Reads the clock on every check, so a late timer can't extend a code.
-    private func expiry(on clock: some Clock<Duration>) -> @Sendable () -> Bool {
+    private func offer(_ code: PairingCode, on clock: some Clock<Duration>) -> Offer {
         let deadline = clock.now.advanced(by: lifetime)
-        return { clock.now >= deadline }
+        return Offer(
+            code: code, hasExpired: { clock.now >= deadline },
+            waitForExpiry: { try await clock.sleep(until: deadline, tolerance: nil) }
+        )
     }
 }

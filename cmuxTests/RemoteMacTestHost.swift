@@ -15,6 +15,7 @@ import Testing
 /// A host with its own file, settings, keychain and connections. It listens on 127.0.0.1 only,
 /// unless a test gives it another address.
 @MainActor
+@Observable
 final class RemoteMacTestHost {
     nonisolated static let profile = RemoteMacProfile(name: "Studio", instanceTag: "tag-1")
 
@@ -36,6 +37,14 @@ final class RemoteMacTestHost {
     private(set) var host: RemoteMacHost!
     /// How many App Nap exceptions the host holds.
     private(set) var activities = 0
+    /// How many times the host keeps this Mac from sleeping at the moment.
+    private(set) var sleepActivities = 0
+    /// Says whether this Mac is on power. Until a test does, the host doesn't know.
+    let power: AsyncStream<Bool>.Continuation
+    /// The ports that are announced on the local network now.
+    private(set) var announcedPorts: [UInt16] = []
+    /// What the host calls itself there.
+    private(set) var announcedName: String?
     private let suiteName = "remote-mac-host-\(UUID().uuidString)"
 
     var pairingsFile: URL { folder.appendingPathComponent("pairings.json") }
@@ -58,6 +67,8 @@ final class RemoteMacTestHost {
         let store = store
         let offers = PairingOffers()
         let pairingGate = pairingGate
+        let (powerChanges, power) = AsyncStream<Bool>.makeStream()
+        self.power = power
         host = RemoteMacHost(
             preferences: preferences,
             store: store,
@@ -68,9 +79,19 @@ final class RemoteMacTestHost {
             isBanned: { MobileRemoteControlPolicy.isDisabled },
             profile: { profile },
             handleLayout: handleLayout,
-            keepAwake: { [weak self] in
+            avoidAppNap: { [weak self] in
                 self?.activities += 1
                 return { self?.activities -= 1 }
+            },
+            preventSleep: { [weak self] in
+                self?.sleepActivities += 1
+                return { self?.sleepActivities -= 1 }
+            },
+            power: { powerChanges },
+            announce: { [weak self] name, port in
+                self?.announcedName = name
+                self?.announcedPorts.append(port)
+                return { self?.announcedPorts.removeAll { $0 == port } }
             },
             makeListener: { identity, profile, isAllowed, serve in
                 RemoteMacListener(
@@ -133,6 +154,18 @@ final class RemoteMacTestHost {
                 break
             }
         }
+    }
+
+    /// Waits until the host keeps this Mac awake that many times.
+    func waitForSleepActivities(_ count: Int) async {
+        await wait { sleepActivities == count }
+        #expect(sleepActivities == count)
+    }
+
+    /// Waits until exactly these ports are announced on the local network.
+    func waitForAnnouncedPorts(_ ports: [UInt16]) async {
+        await wait { announcedPorts == ports }
+        #expect(announcedPorts == ports)
     }
 
     // MARK: Laptops

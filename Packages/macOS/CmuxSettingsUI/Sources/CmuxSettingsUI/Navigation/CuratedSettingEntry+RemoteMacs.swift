@@ -16,6 +16,13 @@ extension Array where Element == CuratedSettingEntry {
             ),
             .init(
                 section: .remoteMacs,
+                id: "keep-awake",
+                title: control.keepAwakeTitle,
+                detailText: control.keepAwakeHelp,
+                synonyms: "keep awake sleep caffeine idle power battery lid"
+            ),
+            .init(
+                section: .remoteMacs,
                 id: "port",
                 title: String(localized: "settings.remoteMacs.port", defaultValue: "Port for paired Macs", bundle: .module),
                 synonyms: "port listen address network"

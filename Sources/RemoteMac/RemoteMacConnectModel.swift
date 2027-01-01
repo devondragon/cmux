@@ -16,7 +16,9 @@ final class RemoteMacConnectModel {
     /// The group that is being opened.
     private(set) var openingGroup: RemoteMacGroupProgress?
     /// The pairing form, while it is open.
-    var pairing: RemoteMacPairingDraft?
+    var pairing: RemoteMacPairingDraft? {
+        didSet { if pairing == nil { search?.cancel() } }
+    }
     /// The address form, while it is open.
     var addressEdit: RemoteMacAddressDraft?
     /// The host that the user is asked about before it is removed.
@@ -30,6 +32,8 @@ final class RemoteMacConnectModel {
 
     @ObservationIgnored private let hosts: any RemoteMacHostList
     @ObservationIgnored private var pairingRun: Task<Void, Never>?
+    /// Looks for Macs while the pairing form is open.
+    @ObservationIgnored private var search: Task<Void, Never>?
 
     init(hosts: any RemoteMacHostList) {
         self.hosts = hosts
@@ -162,7 +166,24 @@ final class RemoteMacConnectModel {
 
     func startPairing() {
         guard pairing == nil else { return }
-        pairing = RemoteMacPairingDraft()
+        let draft = RemoteMacPairingDraft()
+        pairing = draft
+        search = Task { [weak self, hosts] in
+            for await findings in hosts.findHosts() {
+                guard !Task.isCancelled, let self, pairing?.id == draft.id else { return }
+                pairing?.show(withoutPairedHosts(findings))
+            }
+            guard let self, pairing?.id == draft.id else { return }
+            pairing?.isSearching = false
+        }
+    }
+
+    /// A paired host is in the list of hosts already, unless it has forgotten this Mac.
+    private func withoutPairedHosts(_ findings: RemoteMacFindings) -> RemoteMacFindings {
+        let paired = Set(hosts.entries.filter { !$0.needsPairing }.map(\.id))
+        return RemoteMacFindings(
+            hosts: findings.hosts.filter { !paired.contains($0.id) }, isLocalNetworkDenied: findings.isLocalNetworkDenied
+        )
     }
 
     /// Checks what was typed, and then pairs.
@@ -171,7 +192,9 @@ final class RemoteMacConnectModel {
     @discardableResult
     func pair() -> Task<Void, Never>? {
         guard let draft = pairing, draft.canPair else { return nil }
-        let (address, code) = (draft.address, draft.code)
+        let host = draft.selectedHost
+        let (address, code) = (host?.address.display ?? draft.address, draft.code)
+        let name = host?.name ?? address.trimmingCharacters(in: .whitespacesAndNewlines)
         // A typo is easier to fix while both fields are still filled in.
         guard RemoteMacAddress(typed: address) != nil else {
             pairing?.problem = message(for: RemoteMacHosts.Failure.invalidAddress, hostName: address)
@@ -183,6 +206,8 @@ final class RemoteMacConnectModel {
         }
         pairing?.problem = nil
         pairing?.isPairing = true
+        // What is found from here on must not change what the form shows.
+        pairing?.choice = host.map { .found($0.id) } ?? .address
         let run = Task {
             do {
                 let host = try await hosts.pair(address: address, code: code)
@@ -193,9 +218,7 @@ final class RemoteMacConnectModel {
                 guard pairing?.id == draft.id else { return }
                 pairing?.code = ""
                 pairing?.isPairing = false
-                pairing?.problem = message(
-                    for: error, hostName: address.trimmingCharacters(in: .whitespacesAndNewlines)
-                )
+                pairing?.problem = message(for: error, hostName: name)
             }
         }
         pairingRun = run

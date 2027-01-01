@@ -22,6 +22,7 @@ public struct RemoteMacAddressRules: Sendable {
     }
 
     private let allowsLoopback: Bool
+    private var allowsCarrierRange = true
 
     /// Makes the rules.
     ///
@@ -29,6 +30,13 @@ public struct RemoteMacAddressRules: Sendable {
     ///   Pass true only in debug builds and tests.
     public init(allowsLoopback: Bool) {
         self.allowsLoopback = allowsLoopback
+    }
+
+    /// The same rules without Tailscale's IPv4 range and without its part of the IPv6 unique local range.
+    func withoutTailscale() -> RemoteMacAddressRules {
+        var rules = self
+        rules.allowsCarrierRange = false
+        return rules
     }
 
     /// Whether a host may keep an incoming connection.
@@ -79,7 +87,7 @@ public struct RemoteMacAddressRules: Sendable {
         case (10, _), (172, 16...31), (192, 168), (169, 254):
             return .localNetwork
         case (100, 64...127):
-            return .carrierRange
+            return allowsCarrierRange ? .carrierRange : nil
         case (127, _):
             return allowsLoopback ? .loopback : nil
         default:
@@ -93,6 +101,8 @@ public struct RemoteMacAddressRules: Sendable {
         if bytes[0..<10].allSatisfy({ $0 == 0 }), bytes[10] == 0xFF, bytes[11] == 0xFF {
             return kind(ofIPv4: Array(bytes[12...]))
         }
+        // Tailscale's is `fd7a:115c:a1e0::/48`.
+        if !allowsCarrierRange, bytes.starts(with: [0xFD, 0x7A, 0x11, 0x5C, 0xA1, 0xE0]) { return nil }
         // Unique local is `fc00::/7`, link-local is `fe80::/10`.
         if bytes[0] & 0xFE == 0xFC || (bytes[0] == 0xFE && bytes[1] & 0xC0 == 0x80) {
             return .localNetwork

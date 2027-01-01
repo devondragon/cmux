@@ -83,6 +83,9 @@ extension MobileHostAuthorizationTests {
             let port = Int(host.preferences.port)
             await host.wait { page.snapshot?.isAllowed == true && page.snapshot?.port == port }
             #expect(page.snapshot?.listenerMessage == nil)
+            #expect(page.snapshot?.keepsAwake == false)
+            actions.setKeepsAwake(true)
+            await host.wait { page.snapshot?.keepsAwake == true }
 
             // A Mac that pairs, connects, and is removed.
             let identity = try await host.pairedLaptop()

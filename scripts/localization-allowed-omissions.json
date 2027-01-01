@@ -5149,6 +5149,14 @@
       "fr": "Established UI or technical term with the same spelling in this locale; a translated entry is still required."
     }
   },
+  "remoteMac.pairing.mac": {
+    "class": "brand",
+    "source": "Mac"
+  },
+  "remoteMac.pairing.source.tailscale": {
+    "class": "brand",
+    "source": "Tailscale"
+  },
   "settings.remoteMacs.address.tailscale": {
     "class": "brand",
     "source": "Tailscale"

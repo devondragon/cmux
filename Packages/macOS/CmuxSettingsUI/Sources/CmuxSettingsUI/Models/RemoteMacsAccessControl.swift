@@ -33,4 +33,20 @@ struct RemoteMacsAccessControl {
             bundle: .module
         )
     }
+
+    var keepAwakeTitle: String {
+        String(
+            localized: "settings.remoteMacs.keepAwake",
+            defaultValue: "Keep this Mac awake for remote connections",
+            bundle: .module
+        )
+    }
+
+    var keepAwakeHelp: String {
+        String(
+            localized: "settings.remoteMacs.keepAwake.help",
+            defaultValue: "Works while connections are allowed and this Mac is on power. The display can still sleep. Closing the lid still puts the Mac to sleep unless an external display is connected.",
+            bundle: .module
+        )
+    }
 }

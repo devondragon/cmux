@@ -2,6 +2,7 @@ import AppKit
 import CmuxCloud
 import CmuxCommandPalette
 import CmuxRemoteMac
+import CmuxSettings
 import CmuxSettingsUI
 import CmuxSurfaceCatalogModel
 import Foundation
@@ -559,6 +560,222 @@ extension MobileHostAuthorizationTests {
             #expect(model.pairing == nil)
             controller.window?.close()
             await tearDown()
+        }
+
+        // MARK: Finding hosts
+
+        private func found(
+            _ name: String, _ source: RemoteMacFoundHost.Source = .tailscale, showsCode: Bool = false,
+            id: RemoteMacID = MobileHostAuthorizationTests.newMacID(), port: UInt16 = 47611
+        ) -> RemoteMacFoundHost {
+            RemoteMacFoundHost(
+                id: id, name: name,
+                address: RemoteMacAddress(host: source == .tailscale ? "100.64.0.1" : "\(name.lowercased()).local", port: port),
+                source: source, showsCode: showsCode
+            )
+        }
+
+        @Test func aFoundHostNeedsOnlyItsCode() async throws {
+            let list = RemoteMacTestHostList()
+            list.pairingError = RemoteMacConnectionError.unreachable
+            let model = RemoteMacConnectModel(hosts: list)
+            model.startPairing()
+            #expect(await eventually { list.searches == 1 })
+            #expect(model.pairing?.selectedHost == nil)
+            let mini = found("Mini"), studio = found("Studio", .localNetwork, showsCode: true, port: 5000)
+            list.find(mini)
+            #expect(await eventually { model.pairing?.selectedHost == mini })
+            #expect(model.pairing?.canPair == false)
+            // The one that shows a code is the one that the user is about to pair with.
+            list.find(mini, studio)
+            #expect(await eventually { model.pairing?.selectedHost == studio })
+            model.pairing?.code = PairingCode().display
+            #expect(model.pairing?.canPair == true)
+            await model.pair()?.value
+            #expect(list.pairings == ["studio.local:5000"])
+            #expect(model.pairing?.problem == "Couldn't reach Studio. Check that it's awake and that dmux there allows connections from your other Macs.")
+
+            // It was chosen by pairing with it, so what is found later doesn't change that.
+            list.find(mini, found("Air", .localNetwork, showsCode: true), studio)
+            #expect(await eventually { model.pairing?.findings.hosts.count == 3 })
+            #expect(model.pairing?.selectedHost == studio)
+            model.endPairing()
+            await tearDown()
+        }
+
+        @Test func whatTheUserTypedOrChoseStays() async throws {
+            let list = RemoteMacTestHostList()
+            list.pairingError = RemoteMacConnectionError.unreachable
+            let model = RemoteMacConnectModel(hosts: list)
+            model.startPairing()
+            #expect(await eventually { list.searches == 1 })
+            model.pairing?.address = "office.local"
+            let studio = found("Studio", .localNetwork, showsCode: true), mini = found("Mini")
+            list.find(studio, mini)
+            #expect(await eventually { model.pairing?.findings.hosts.count == 2 })
+            #expect(model.pairing?.selectedHost == nil)
+            model.pairing?.code = PairingCode().display
+            await model.pair()?.value
+            #expect(list.pairings == ["office.local"])
+
+            model.pairing?.choice = .found(mini.id)
+            #expect(model.pairing?.selectedHost == mini)
+            model.pairing?.choice = .address
+            #expect(model.pairing?.selectedHost == nil)
+            model.endPairing()
+            await tearDown()
+        }
+
+        /// Someone else can show a code at the same time, or a device can claim to.
+        @Test func whoeverIsTypingKeepsWhatIsSelected() async throws {
+            let list = RemoteMacTestHostList()
+            let model = RemoteMacConnectModel(hosts: list)
+            let mini = found("Mini"), studio = found("Studio", .localNetwork, showsCode: true)
+            model.startPairing()
+            #expect(await eventually { list.searches == 1 })
+            list.find(mini)
+            #expect(await eventually { model.pairing?.selectedHost == mini })
+            model.pairing?.code = "K7"
+            list.find(mini, studio)
+            #expect(await eventually { model.pairing?.findings.hosts.count == 2 })
+            #expect(model.pairing?.selectedHost == mini)
+            model.endPairing()
+
+            // A code that was there first isn't Mini's just because Mini is found first.
+            model.startPairing()
+            #expect(await eventually { list.searches == 2 })
+            model.pairing?.code = PairingCode().display
+            list.find(mini)
+            #expect(await eventually { model.pairing?.selectedHost == mini })
+            list.find(mini, studio)
+            #expect(await eventually { model.pairing?.selectedHost == studio })
+            model.endPairing()
+
+            // The address field must not go away while the user corrects what is in it.
+            model.startPairing()
+            #expect(await eventually { list.searches == 3 })
+            model.pairing?.address = "o"
+            list.find(studio)
+            #expect(await eventually { model.pairing?.findings.hosts.count == 1 })
+            model.pairing?.address = ""
+            #expect(model.pairing?.selectedHost == nil)
+            model.endPairing()
+            await tearDown()
+        }
+
+        /// Also ends a search that is running, and the form then asks only for an address.
+        @Test func policyForbidsSearching() async throws {
+            struct Nothing: RemoteMacLocalSearching {
+                let started: AsyncStream<Bool>.Continuation
+                func events() -> AsyncStream<RemoteMacLocalSearchEvent> {
+                    let (events, event) = AsyncStream<RemoteMacLocalSearchEvent>.makeStream()
+                    started.yield(true)
+                    event.onTermination = { [started] _ in started.yield(false) }
+                    return events
+                }
+            }
+            let (changes, change) = AsyncStream<Bool>.makeStream()
+            var running = changes.makeAsyncIterator()
+            let finding = RemoteMacTestLaptop(makeFinder: { identify in
+                RemoteMacFinder(local: Nothing(started: change), tailscaleStatus: { nil }, identify: identify)
+            })
+            await finding.hosts.start()
+            let model = RemoteMacConnectModel(hosts: finding.hosts)
+            model.startPairing()
+            #expect(await running.next() == true)
+            #expect(model.pairing?.isSearching == true)
+            finding.ban.turnOn()
+            finding.center.post(name: ManagedDevicePolicy.didChangeNotification, object: nil)
+            #expect(await running.next() == false)
+            await finding.wait { model.pairing?.isSearching == false }
+            model.endPairing()
+
+            model.startPairing()
+            await finding.wait { model.pairing?.isSearching == false }
+            model.endPairing()
+            // It would have started by now.
+            change.finish()
+            #expect(await running.next() == nil)
+            finding.tearDown()
+            await tearDown()
+        }
+
+        @Test func pairedHostsAreLeftOutUnlessTheyHaveToPairAgain() async throws {
+            let paired = entry("Studio")
+            var forgotten = entry("Mini")
+            forgotten.needsPairing = true
+            let list = RemoteMacTestHostList([paired, forgotten])
+            let model = RemoteMacConnectModel(hosts: list)
+            model.startPairing()
+            #expect(await eventually { list.searches == 1 })
+            let again = found("Mini", id: forgotten.id), new = found("Air")
+            list.find(found("Studio", .localNetwork, showsCode: true, id: paired.id), again, new, isLocalNetworkDenied: true)
+            #expect(await eventually { model.pairing?.findings.hosts == [again, new] })
+            #expect(model.pairing?.findings.isLocalNetworkDenied == true)
+            model.endPairing()
+            await tearDown()
+        }
+
+        enum SearchEnd: CaseIterable, Sendable { case cancel, sheet, window }
+
+        /// macOS asks for access to the local network with the first search, so there is none before.
+        @Test(arguments: SearchEnd.allCases)
+        func theSearchRunsOnlyWhileTheFormIsOpen(_ end: SearchEnd) async throws {
+            let list = RemoteMacTestHostList()
+            let controller = RemoteMacConnectWindowController(hosts: list)
+            await controller.show().value
+            let model = try #require(controller.model)
+            #expect(list.searches == 0)
+            model.startPairing()
+            #expect(await eventually { list.runningSearches == 1 })
+            switch end {
+            case .cancel: model.endPairing()
+            case .sheet: model.pairing = nil
+            case .window: controller.window?.close()
+            }
+            #expect(await eventually { list.runningSearches == 0 })
+            #expect(list.searches == 1)
+            controller.window?.close()
+            await tearDown()
+        }
+
+        /// The real finder, dialer and host, without the real network's search.
+        @Test func aHostIsFoundThroughItsKeyAndPaired() async throws {
+            struct Announcements: RemoteMacLocalSearching {
+                let port: UInt16
+                func events() -> AsyncStream<RemoteMacLocalSearchEvent> {
+                    AsyncStream { $0.yield(.candidates([RemoteMacCandidate(
+                        name: "Studio", address: RemoteMacAddress(host: "studio.local", port: port), source: .localNetwork
+                    )])) }
+                }
+            }
+            let host = makeHost()
+            await host.listen()
+            let port = host.preferences.port
+            let finding = RemoteMacTestLaptop(makeFinder: { identify in
+                RemoteMacFinder(local: Announcements(port: port), tailscaleStatus: { nil }, identify: identify)
+            })
+            await finding.hosts.start()
+            let model = RemoteMacConnectModel(hosts: finding.hosts)
+            model.startPairing()
+            await finding.wait { model.pairing?.selectedHost?.id == host.identity.id }
+            // Looking is not connecting.
+            #expect(host.host.connected.isEmpty)
+            #expect(try await host.store.pairings().laptops.isEmpty)
+            model.pairing?.code = try await host.host.startPairing().display
+            await model.pair()?.value
+            #expect(model.pairing == nil)
+            #expect(model.selection == host.identity.id)
+
+            // It is paired now, and not offered again until it has forgotten this Mac.
+            await finding.wait { finding.hosts.entries.first?.phase == .connected }
+            try await host.host.remove(finding.identity.id)
+            await finding.wait { finding.hosts.entries.first?.needsPairing == true }
+            model.startPairing()
+            await finding.wait { model.pairing?.selectedHost?.id == host.identity.id }
+            model.endPairing()
+            finding.tearDown()
+            await tearDown(host)
         }
 
         // MARK: Changing a pairing

@@ -25,6 +25,7 @@ final class RemoteMacController {
     ///   - isBanned: Whether a policy forbids connections to this Mac.
     ///   - allowsConnecting: Whether policy allows connections to other Macs.
     ///   - profile: What to tell a laptop that pairs. Its name also goes to a host when pairing with one.
+    ///   - makeFinder: Makes what searches for hosts to pair with. Without it, none are found.
     ///   - whenWindowsAreRestored: Returns once this Mac's windows are back after a start.
     ///   - handleLayout: Answers the layout requests, and returns nil for every other one.
     init(
@@ -40,6 +41,7 @@ final class RemoteMacController {
         isBanned: @escaping @Sendable () -> Bool,
         allowsConnecting: @escaping @Sendable () -> Bool,
         profile: @escaping @Sendable () async -> RemoteMacProfile,
+        makeFinder: RemoteMacHosts.MakeFinder? = nil,
         whenWindowsAreRestored: @escaping @MainActor () async -> Void,
         handleLayout: @escaping @Sendable (MobileHostRPCRequest) async -> MobileHostRPCResult?
     ) {
@@ -56,13 +58,29 @@ final class RemoteMacController {
             isBanned: isBanned,
             profile: profile,
             handleLayout: handleLayout,
-            keepAwake: {
+            avoidAppNap: {
                 // In the background, a host that naps took 2 to 5 seconds to answer each keystroke.
                 // The Mac itself can still go to sleep.
                 let activity = ProcessInfo.processInfo.beginActivity(
                     options: .userInitiatedAllowingIdleSystemSleep, reason: "Accepting connections from paired Macs"
                 )
                 return { ProcessInfo.processInfo.endActivity(activity) }
+            },
+            preventSleep: {
+                // The display can still sleep, and closing the lid still puts the Mac to sleep.
+                let activity = ProcessInfo.processInfo.beginActivity(
+                    options: .idleSystemSleepDisabled, reason: "Staying awake for paired Macs"
+                )
+                return { ProcessInfo.processInfo.endActivity(activity) }
+            },
+            power: { RemoteMacPowerSource().changes() },
+            announce: { name, port in
+                let announcement = Task.detached(priority: .userInitiated) {
+                    let address = RemoteMacAddress(host: RemoteMacLocalAddresses.current().hostName, port: port)
+                    guard let service = RemoteMacPairingService(name: name, address: address) else { return }
+                    await RemoteMacAnnouncer().announce(service)
+                }
+                return { announcement.cancel() }
             },
             makeListener: { identity, profile, isAllowed, serve in
                 RemoteMacListener(
@@ -82,6 +100,7 @@ final class RemoteMacController {
             windows: RemoteMacAppWindows(),
             whenWindowsAreRestored: whenWindowsAreRestored,
             clock: clock,
+            makeFinder: makeFinder,
             makeDialer: { RemoteMacDialer(identity: $0, rules: rules, isAllowed: allowsConnecting) }
         )
     }

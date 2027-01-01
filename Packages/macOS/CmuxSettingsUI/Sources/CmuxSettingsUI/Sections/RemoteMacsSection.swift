@@ -95,6 +95,8 @@ struct RemoteMacsSection: View {
                 }
             }
             SettingsCardDivider()
+            keepAwakeRow
+            SettingsCardDivider()
             portRow
         }
     }
@@ -110,6 +112,24 @@ struct RemoteMacsSection: View {
                 .foregroundStyle(.secondary)
                 .accessibilityIdentifier("SettingsRemoteMacsAddress")
         }
+    }
+
+    private var keepAwakeRow: some View {
+        SettingsCardRow(
+            configurationReview: .settingsOnly,
+            searchAnchorID: "setting:remoteMacs:keep-awake",
+            access.keepAwakeTitle,
+            subtitle: access.keepAwakeHelp
+        ) {
+            Toggle(access.keepAwakeTitle, isOn: Binding(
+                get: { snapshot.keepsAwake }, set: { actions.setKeepsAwake($0) }
+            ))
+            .labelsHidden()
+            .toggleStyle(.switch)
+            .controlSize(.small)
+            .accessibilityIdentifier("SettingsRemoteMacsKeepAwakeToggle")
+        }
+        .disabled(!access.isOn)
     }
 
     private var portField: RemoteMacsPortField {

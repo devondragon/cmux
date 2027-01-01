@@ -2,6 +2,9 @@
 struct RemoteMacSubscribers<Element: Sendable> {
     private var continuations: [AsyncStream<Element>.Continuation] = []
 
+    /// Whether nobody has subscribed.
+    var isEmpty: Bool { continuations.isEmpty }
+
     /// Makes a stream of `first`, if there is one, and everything that is sent from now on.
     mutating func subscribe(startingWith first: Element? = nil) -> AsyncStream<Element> {
         let (stream, continuation) = AsyncStream<Element>.makeStream()
