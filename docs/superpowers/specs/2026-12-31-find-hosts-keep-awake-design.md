@@ -64,7 +64,8 @@ In both cases:
 - The search runs only while the form is open, and only if policy allows
   connecting to other Macs.
 
-An announcement leads only to addresses on the local network, never to Tailscale's.
+An announcement makes the search look only on the local network, never at
+Tailscale's addresses.
 What is found is a hint and grants nothing. Anyone on the network can announce a
 Mac with any name. Pairing still needs the code, and the laptop saves a host only
 if the host proves that it knows the code too.

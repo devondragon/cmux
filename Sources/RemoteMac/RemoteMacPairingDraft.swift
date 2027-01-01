@@ -23,7 +23,14 @@ struct RemoteMacPairingDraft: Identifiable, Equatable {
     /// The address as typed, for a Mac that wasn't found.
     var address = ""
     /// The code as typed. It is emptied as soon as pairing ends.
-    var code = ""
+    ///
+    /// Typing it chooses the Mac that is selected then, because it is that Mac's code. A code that was there
+    /// before any Mac was found says nothing about which one it is for.
+    var code = "" {
+        didSet {
+            if choice == .automatic, hasText(code), let selectedHost { choice = .found(selectedHost.id) }
+        }
+    }
     /// Why it didn't work, or nil.
     var problem: String?
     var isPairing = false
@@ -40,16 +47,10 @@ struct RemoteMacPairingDraft: Identifiable, Equatable {
         }
     }
 
-    /// Shows what was found. Whoever has begun to type keeps what is selected, because that is what they
-    /// type it for.
+    /// Shows what was found. Whoever has begun to type an address keeps the field for it, even while it is empty
+    /// again.
     mutating func show(_ new: RemoteMacFindings) {
-        if choice == .automatic {
-            if hasText(address) {
-                choice = .address
-            } else if hasText(code), let selectedHost {
-                choice = .found(selectedHost.id)
-            }
-        }
+        if choice == .automatic, hasText(address) { choice = .address }
         findings = new
     }
 

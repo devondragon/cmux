@@ -641,9 +641,19 @@ extension MobileHostAuthorizationTests {
             #expect(model.pairing?.selectedHost == mini)
             model.endPairing()
 
-            // The address field must not go away while the user corrects what is in it.
+            // A code that was there first isn't Mini's just because Mini is found first.
             model.startPairing()
             #expect(await eventually { list.searches == 2 })
+            model.pairing?.code = PairingCode().display
+            list.find(mini)
+            #expect(await eventually { model.pairing?.selectedHost == mini })
+            list.find(mini, studio)
+            #expect(await eventually { model.pairing?.selectedHost == studio })
+            model.endPairing()
+
+            // The address field must not go away while the user corrects what is in it.
+            model.startPairing()
+            #expect(await eventually { list.searches == 3 })
             model.pairing?.address = "o"
             list.find(studio)
             #expect(await eventually { model.pairing?.findings.hosts.count == 1 })

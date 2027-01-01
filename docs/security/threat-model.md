@@ -179,7 +179,8 @@ owns these risks, which remain even when every protection above works:
   and give it another name unless it is on Tailscale too.
 - An announcement can make the laptop open a TLS connection to any private address,
   which includes a work VPN, and any port. Nothing else is sent, and this happens
-  only while the pairing form is open, for at most 30 addresses.
+  only while the pairing form is open, for at most 30 announced names, each of
+  which can lead to several addresses.
 - Anyone who can answer at the host's address with another key stops the laptop's
   automatic reconnecting until the user clicks Connect. Whatever makes the
   app refresh the surface catalog also dials once, with the same key check, for
