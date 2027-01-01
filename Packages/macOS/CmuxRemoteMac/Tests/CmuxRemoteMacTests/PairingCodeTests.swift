@@ -182,6 +182,46 @@ import Testing
         #expect(await offers.redeem(new, host: host, laptop: laptop) != nil)
     }
 
+    // MARK: Whether there is a code
+
+    @Test func saysWhenACodeBeginsAndEnds() async throws {
+        let offers = PairingOffers(clock: clock)
+        let states = FirstValue(stream: await offers.states())
+        #expect(try await !states.next())
+
+        let code = await offers.start()
+        #expect(try await states.next())
+        // Neither a wrong proof nor another code is a change, so the next news is the end.
+        _ = await offers.redeem(PairingCode().proof(.laptop, host: host, laptop: laptop), host: host, laptop: laptop)
+        let second = await offers.start()
+        _ = await offers.redeem(code.proof(.laptop, host: host, laptop: laptop), host: host, laptop: laptop)
+        #expect(await offers.redeem(second.proof(.laptop, host: host, laptop: laptop), host: host, laptop: laptop) != nil)
+        #expect(try await !states.next())
+
+        _ = await offers.start()
+        #expect(try await states.next())
+        await offers.cancel()
+        #expect(try await !states.next())
+    }
+
+    @Test func saysWhenACodeExpires() async throws {
+        let offers = PairingOffers(clock: clock)
+        _ = await offers.start()
+        // Someone who asks late hears about it too.
+        let states = FirstValue(stream: await offers.states())
+        #expect(try await states.next())
+        try await clock.waitForSleepers()
+        clock.advance(by: .seconds(599))
+        // A new code has its own ten minutes.
+        _ = await offers.start()
+        clock.advance(by: .seconds(1))
+        let late = await offers.states()
+        #expect(try await FirstValue(stream: late).next())
+        try await clock.waitForSleepers()
+        clock.advance(by: .seconds(599))
+        #expect(try await !states.next())
+    }
+
     // MARK: Printing
 
     @Test func printingACodeHidesIt() throws {
