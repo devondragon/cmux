@@ -65,6 +65,16 @@ final class SudoApprovalWindowController: NSWindowController, NSWindowDelegate {
         close()
     }
 
+    /// Fork: closing the window without a choice denies the request, so the command doesn't
+    /// wait for its timeout. AppKit asks this only when the user closes the window, not when
+    /// the app does. The window goes away like after Deny, when the request is settled.
+    func windowShouldClose(_ sender: NSWindow) -> Bool {
+        let review = hostingController.rootView
+        guard review.presentation.canDecide else { return true }
+        Task { await review.deny() }
+        return false
+    }
+
     func windowWillClose(_ notification: Notification) {
         didClose()
     }
